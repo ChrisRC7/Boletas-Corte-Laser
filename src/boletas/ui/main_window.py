@@ -87,12 +87,10 @@ class App(ctk.CTk):
         ctk.CTkLabel(banner, text="CONTROL DE IMPRESIONES", font=theme.font(22),
                      text_color=theme.TEXT).pack(side="left", pady=12)
 
-        ctk.CTkButton(banner, text="🗑  Borrar", width=110, font=theme.font(13, "bold"),
-                      fg_color=theme.DANGER, hover_color=theme.darken(theme.DANGER),
-                      command=self.delete_selected_boleta).pack(side="right", padx=(6, 20))
+        # No hay opción de borrar boletas: así no se pierde ninguna (ni su historial de impresiones).
         ctk.CTkButton(banner, text="🕘  Historial y demanda", width=180, font=theme.font(13, "bold"),
                       fg_color=theme.NEUTRAL, hover_color=theme.darken(theme.NEUTRAL),
-                      command=self.open_historial_window).pack(side="right", padx=6)
+                      command=self.open_historial_window).pack(side="right", padx=(6, 20))
         ctk.CTkButton(banner, text="📋  Orden de impresión", width=170, font=theme.font(13, "bold"),
                       fg_color=theme.PHASE_COLORS[2], hover_color=theme.darken(theme.PHASE_COLORS[2]),
                       command=self.open_plan_window).pack(side="right", padx=6)
@@ -295,28 +293,6 @@ class App(ctk.CTk):
         if not item_values:
             return
         BoletaForm(self, boleta_id=int(item_values[0]))
-
-    def delete_selected_boleta(self):
-        selected_item = self.tree.focus()
-        if not selected_item:
-            messagebox.showwarning("Sin selección", "Por favor, seleccione una boleta para borrar.")
-            return
-        boleta_id = int(self.tree.item(selected_item, 'values')[0])
-        if not messagebox.askyesno(
-            "Confirmar Borrado",
-            f"¿Está seguro de que desea borrar permanentemente la boleta #{boleta_id}?",
-        ):
-            return
-        try:
-            borrada = self.repo.delete(boleta_id)
-        except Exception as error:
-            self._avisar_error_guardado(error)
-            return
-        if borrada:
-            self.show_all_boletas()
-            messagebox.showinfo("Éxito", f"La boleta #{boleta_id} ha sido borrada.")
-        else:
-            messagebox.showerror("Error", f"No se pudo encontrar la boleta #{boleta_id} para borrar.")
 
     # --- API usada por BoletaForm -----------------------------------------
     def get_next_id(self):

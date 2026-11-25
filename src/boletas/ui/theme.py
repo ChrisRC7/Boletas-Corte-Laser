@@ -24,7 +24,7 @@ HINT = "#6B7280"       # Texto de ayuda (gris)
 ACCENT_RED = "#C0392B" # Textos en rojo de la boleta
 SEPARATOR = "#D5DAE1"  # Líneas entre filas
 SUCCESS = "#2E9B47"    # Botón de guardar / añadir
-DANGER = "#C0392B"     # Botón de borrar
+DANGER = "#C0392B"     # Acciones delicadas (p. ej. regresar a Impresión)
 NEUTRAL = "#6B7280"    # Botones secundarios
 
 FONT_FAMILY = "Segoe UI"

@@ -4,7 +4,7 @@
 guardan en una base de datos SQLite. Toda la interfaz trabaja contra estos
 métodos y recibe diccionarios `{columna: valor}` (los vacíos como '').
 
-- Cada alta, edición o borrado es una transacción que se escribe al momento y
+- Cada alta o edición es una transacción que se escribe al momento y
   solo toca la fila de esa boleta: dos PCs con la misma base de datos no se
   pisan los cambios de boletas distintas. Cada consulta lee la base de datos,
   así que siempre se ve lo último que guardó cualquier equipo.
@@ -262,8 +262,3 @@ class BoletaRepository:
             return cursor.rowcount > 0
 
         return self._escribir(cambio)
-
-    def delete(self, boleta_id):
-        """Borra una boleta por su ID. Devuelve True si existía."""
-        return self._escribir(lambda conexion: conexion.execute(
-            f"DELETE FROM {TABLA} WHERE {_q(ID)} = ?", (int(boleta_id),)).rowcount > 0)

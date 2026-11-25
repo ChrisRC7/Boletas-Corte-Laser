@@ -36,6 +36,9 @@ en una sola vista, una debajo de otra, cada una con su barra de color que se
 - Registra una lista de **fallos de impresión** con fecha, hora y operador. Una
   vez registrado, un fallo **no se puede eliminar** (queda en el historial de la boleta).
 - Tiene un campo de **notas de impresión** en la Fase 3.
+- **Las boletas no se pueden borrar** desde la aplicación: así no se pierde
+  ninguna ni su historial de impresiones. Una boleta que no sigue se pasa a la
+  fase de Cancelación con su motivo.
 - **↩ Regresar a Impresión** (en el Despegado y la Entrega): devuelve la pieza
   a la Impresión para volver a imprimirla. Hay que escribir el **motivo** (y el
   operador). El intento anterior (impresora, operador, fecha, filamento,
@@ -233,7 +236,7 @@ repositorio, pero la lógica de datos no sabe nada de la interfaz.
 | Capa / módulo        | Responsabilidad                                                                 | Patrón |
 |----------------------|---------------------------------------------------------------------------------|--------|
 | `config.py`          | Único lugar con las constantes del dominio (fases, columnas, opciones, precio). | Configuración centralizada |
-| `repository.py`      | Toda la lectura/escritura de la base SQLite y las consultas (CRUD, búsqueda, filtros). | **Repository** |
+| `repository.py`      | Toda la lectura/escritura de la base SQLite y las consultas (alta, edición, búsqueda, filtros; no se borran boletas). | **Repository** |
 | `metricas.py` · `reporte.py` | Calculan las métricas de las boletas y las escriben en el reporte de Excel (con gráficos). | Servicios |
 | `services.py`        | Cálculos reutilizables sin interfaz: precio, detección de la fase actual y autocompletado de usuarios (historial → AD). | Servicios |
 | `directorio_ad.py`   | Búsquedas de estudiantes en el Active Directory (solo lectura).                  | Adaptador |

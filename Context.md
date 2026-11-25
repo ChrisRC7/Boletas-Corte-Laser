@@ -212,6 +212,9 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
 
 ## Historial de impresiones y demanda (implementado)
 
+- **No hay opción de borrar boletas** (se quitó el botón 🗑 Borrar y
+  `BoletaRepository.delete`): como el historial se deriva de las boletas,
+  borrar una borraba sus impresiones. Lo que no sigue se cancela (Fase 6).
 - `historial.py` (sin UI) arma el historial **a partir de las boletas**, sin
   tabla aparte: el intento actual (si tiene `Impresora_Num`) más los intentos
   archivados en `Reimpresiones`. Así las boletas viejas ya aparecen y no hay

@@ -74,7 +74,7 @@ src/boletas/ajustes.py      → configuracion.json: opciones editables desde la 
 src/boletas/catalogo.py     → consultas sobre opciones (usos/prioridad, colores, impresoras, obligatorios)
 src/boletas/fechas.py       → normaliza y lee fechas/horas escritas a mano (sin UI)
 src/boletas/planificador.py → orden óptimo de impresión del día (sin UI)
-src/boletas/repository.py   → BoletaRepository (CRUD/búsqueda/filtro sobre SQLite; cada cambio se guarda al momento; devuelve diccionarios)
+src/boletas/repository.py   → BoletaRepository (alta/edición/búsqueda/filtro sobre SQLite, sin borrado; cada cambio se guarda al momento; devuelve diccionarios)
 src/boletas/excel_antiguo.py → lee el Excel de versiones anteriores para importarlo una vez (sin UI)
 src/boletas/metricas.py     → totales y desgloses de las boletas para el reporte (sin UI)
 src/boletas/reporte.py      → reporte en Excel con resumen, gráficos y detalle (openpyxl, sin UI)
