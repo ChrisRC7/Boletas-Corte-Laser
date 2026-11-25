@@ -42,6 +42,17 @@ def _fase_impresion(form):
     return form.phases[config.FASES.index(config.FASE_REIMPRESION)]
 
 
+def aplicar_reimpresion(form, motivo, operador, fase_origen):
+    """Archiva el intento actual, vacía sus campos y regresa la boleta a la Impresión."""
+    datos = {clave: var.get() for clave, var in form.vars.items()}
+    entrada = reimpresion.nueva_entrada(datos, motivo, operador, fase_origen)
+    _fase_impresion(form).agregar_reimpresion(entrada)
+    for clave, valor in reimpresion.valores_vacios().items():
+        if clave in form.vars:
+            form.vars[clave].set(valor)
+    form.regresar_a_fase(config.FASES.index(config.FASE_REIMPRESION))
+
+
 def _abrir_dialogo(section):
     form = section.form
     fase_origen = config.FASES[section.index]
@@ -80,14 +91,8 @@ def _abrir_dialogo(section):
         if not operador:
             messagebox.showwarning("Campo vacío", "Indique el operador.", parent=dialog)
             return
-        datos = {clave: var.get() for clave, var in form.vars.items()}
-        entrada = reimpresion.nueva_entrada(datos, motivo, operador, fase_origen)
-        _fase_impresion(form).agregar_reimpresion(entrada)
-        for clave, valor in reimpresion.valores_vacios().items():
-            if clave in form.vars:
-                form.vars[clave].set(valor)
         dialog.destroy()
-        form.regresar_a_fase(config.FASES.index(config.FASE_REIMPRESION))
+        aplicar_reimpresion(form, motivo, operador, fase_origen)
         messagebox.showinfo(
             "Regresar a Impresión",
             "La pieza regresó a la Impresión y el intento anterior quedó en el historial.\n\n"
