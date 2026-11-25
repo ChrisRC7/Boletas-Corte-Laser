@@ -3,7 +3,8 @@
 Esta clase es el "controlador" de la interfaz: reacciona a los botones y delega
 el acceso a datos en `BoletaRepository` y la edición en `BoletaForm`. No conoce
 detalles de la base de datos. También abre la Configuración, el Orden de
-impresión del día y exporta el reporte en Excel.
+impresión del día, el Historial de impresiones y demanda de material, y exporta
+el reporte en Excel.
 """
 
 import os
@@ -22,6 +23,7 @@ from ..services import UsuarioService
 from . import theme
 from .boleta_form import BoletaForm
 from .config_window import ConfigWindow
+from .historial_window import HistorialWindow
 from .plan_window import PlanWindow
 
 
@@ -88,6 +90,9 @@ class App(ctk.CTk):
         ctk.CTkButton(banner, text="🗑  Borrar", width=110, font=theme.font(13, "bold"),
                       fg_color=theme.DANGER, hover_color=theme.darken(theme.DANGER),
                       command=self.delete_selected_boleta).pack(side="right", padx=(6, 20))
+        ctk.CTkButton(banner, text="🕘  Historial y demanda", width=180, font=theme.font(13, "bold"),
+                      fg_color=theme.NEUTRAL, hover_color=theme.darken(theme.NEUTRAL),
+                      command=self.open_historial_window).pack(side="right", padx=6)
         ctk.CTkButton(banner, text="📋  Orden de impresión", width=170, font=theme.font(13, "bold"),
                       fg_color=theme.PHASE_COLORS[2], hover_color=theme.darken(theme.PHASE_COLORS[2]),
                       command=self.open_plan_window).pack(side="right", padx=6)
@@ -245,6 +250,9 @@ class App(ctk.CTk):
 
     def open_config_window(self):
         ConfigWindow(self, al_guardar=self.show_all_boletas)
+
+    def open_historial_window(self):
+        HistorialWindow(self, abrir_boleta=lambda numero: BoletaForm(self, boleta_id=numero))
 
     def open_plan_window(self):
         PlanWindow(self, PlanificadorService(self.repo))

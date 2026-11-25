@@ -85,6 +85,19 @@ en una sola vista, una debajo de otra, cada una con su barra de color que se
   con `prusa-slicer-console.exe`. Si el perfil no tiene densidad de filamento
   los gramos se estiman con el volumen × densidad (`DENSIDAD_FILAMENTO`).
 - **📋 Orden de impresión**: calcula e imprime el orden óptimo del día (ver abajo).
+- **🕘 Historial y demanda** (solo consulta), en dos pestañas:
+  - **Historial de impresiones**: cada vez que una pieza se puso en una
+    impresora —incluidos los intentos que se reimprimieron, con su motivo—:
+    fecha, hora, boleta, impresora (y su tipo), material, color, gramos,
+    tiempo, operador, usuario y resultado (En impresión, Despegada, Entregada,
+    Cancelada o Reimpresa). Se filtra por impresora, material, color y un
+    texto (boleta, carné, usuario, pieza, operador o motivo). Doble clic abre
+    la boleta.
+  - **Demanda de material**: por material y color, cuántas boletas y gramos
+    están pendientes de imprimir (y rollos estimados), cuántas aún no tienen
+    gramos, cuántas se están imprimiendo, si el color está disponible y lo
+    consumido en los últimos 30 días y en total. Al elegir una fila se listan
+    sus boletas pendientes.
 
 ### Orden de impresión del día
 
@@ -162,6 +175,8 @@ Boletas Corte Laser/
     │   ├── reporte.py         # Reporte en Excel: resumen, gráficos y detalle
     │   ├── services.py        # Lógica de negocio (precio, fase, autocompletado de usuarios)
     │   ├── reimpresion.py     # Regresar una pieza a Impresión: archiva el intento y su motivo
+    │   ├── historial.py       # Historial de impresiones (impresora, filamento...) desde las boletas
+    │   ├── demanda.py         # Demanda de filamento por material y color
     │   ├── directorio_ad.py   # Consultas al Active Directory (solo lectura)
     │   ├── prusaslicer.py     # Gramos y tiempo desde G-code/3MF de PrusaSlicer
     │   ├── correos.py         # Plantillas de los correos al usuario (autorización, inicio, finalización)
@@ -177,6 +192,7 @@ Boletas Corte Laser/
     │       ├── importar_slicer.py # Botón «Desde PrusaSlicer…» (Recepción → también Revisión)
     │       ├── enviar_correo.py # Botones «✉ …» que abren los correos en Outlook (Impresión, Despegado)
     │       ├── regresar_impresion.py # Botón «↩ Regresar a Impresión» (Despegado, Entrega)
+    │       ├── historial_window.py # Ventana «Historial y demanda» (dos pestañas)
     │       └── phases/        # Una fase por archivo (cada sección es independiente)
     │           ├── __init__.py            # Registro de fases (PHASE_CLASSES)
     │           ├── base.py                # PhaseSection: clase base de una fase

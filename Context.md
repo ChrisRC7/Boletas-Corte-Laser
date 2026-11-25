@@ -210,6 +210,22 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
 - El tiempo se redondea hacia arriba al minuto.
 - Probado con PrusaSlicer 2.9.6.
 
+## Historial de impresiones y demanda (implementado)
+
+- `historial.py` (sin UI) arma el historial **a partir de las boletas**, sin
+  tabla aparte: el intento actual (si tiene `Impresora_Num`) más los intentos
+  archivados en `Reimpresiones`. Así las boletas viejas ya aparecen y no hay
+  nada que sincronizar entre PCs. El resultado del intento actual sale de los
+  operadores (F6 → Cancelada, F5 → Entregada, F4 → Despegada, si no En
+  impresión).
+- `demanda.py` (sin UI) agrupa por `catalogo.filamento_de` (material, o el
+  detalle de «Otro», y color). Pendiente = fase < Impresión o Impresión sin
+  impresora, sin canceladas; En impresión = Impresión con impresora;
+  Consumido = gramos del historial (total y `DIAS_RECIENTES` = 30 días).
+  Rollos = `ceil(gramos pendientes / GRAMOS_POR_ROLLO)`.
+- Ventana `ui/historial_window.py`, botón «🕘 Historial y demanda» de la
+  ventana principal.
+
 ## Notas de diseño para lo que viene
 
 - **SQLite / Jetson:** reemplazar solo `repository.py` manteniendo la misma
