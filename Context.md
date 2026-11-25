@@ -24,9 +24,9 @@ _Última revisión: 2026-11-13._
 |---|------|--------------|
 | 1 | Recepción | operador, fecha/hora, nombre del usuario, cuenta, carrera, carné, teléfono, uso (+detalle), pieza, **color del filamento**, observaciones, copias, material, resolución, relleno |
 | 2 | Revisión y Preparación | gramos de material, tiempo de impresión, **precio** (= g × `PRECIO_POR_GRAMO`, 50 ₡), **tipo de impresora** (MK4S / Core One Plus / Cualquiera) |
-| 3 | Impresión | confirmación del usuario (botón ✉ solicitar autorización), impresora (solo del tipo pedido), envío de correo (botón ✉ inicio), **lista de fallos** con fecha/hora/operador (solo se agregan, no se eliminan; JSON en `Fallo_Lista`), **notas de impresión** |
-| 4 | Despegado de Piezas | observaciones, ¿imprimió bien?, correo (botón ✉ finalización) |
-| 5 | Entrega de Piezas | verificación de cobro, recibido conforme |
+| 3 | Impresión | confirmación del usuario (botón ✉ solicitar autorización), impresora (solo del tipo pedido), envío de correo (botón ✉ inicio), **lista de fallos** con fecha/hora/operador (solo se agregan, no se eliminan; JSON en `Fallo_Lista`), **notas de impresión**, **reimpresiones** (solo lectura; JSON en `Reimpresiones`) |
+| 4 | Despegado de Piezas | observaciones, ¿imprimió bien?, correo (botón ✉ finalización), botón ↩ Regresar a Impresión |
+| 5 | Entrega de Piezas | verificación de cobro, recibido conforme, botón ↩ Regresar a Impresión |
 | 6 | Cancelación | motivo de cancelación |
 
 - **La fase «Reimpresión» se eliminó.** Al importar un Excel con el formato de
@@ -35,6 +35,17 @@ _Última revisión: 2026-11-13._
   «6. Reimpresión» pasan a «5. Entrega de Piezas» y los datos de la antigua
   Reimpresión se conservan en columnas `Reimpresion_Antigua_*` de la base de
   datos (se descartan si estaban vacías).
+
+- **Regresar a Impresión (reimpresión):** desde `config.FASES_PUEDEN_REIMPRIMIR`
+  (Despegado, Entrega) el botón de `ui/regresar_impresion.py` pide motivo y
+  operador, archiva el intento actual con `reimpresion.nueva_entrada` en la
+  lista de la Fase 3 (columna `Reimpresiones`, solo se agregan), vacía
+  `config.CAMPOS_REINICIO_REIMPRESION` (F3 operador/fecha/hora/impresora/correo
+  y todo F4/F5; fallos, notas y confirmación se conservan) y llama a
+  `BoletaForm.regresar_a_fase(2)`, el único caso en que una boleta retrocede
+  (`_fase_maxima` baja). Se aplica al pulsar «Guardar Cambios». Como F3 queda
+  sin operador, `PhaseDetector` da Revisión, pero `Fase Actual` se guarda
+  como Impresión y el planificador la vuelve a listar como pendiente.
 
 - La fase actual se guarda en `Fase Actual`; `PhaseDetector` puede deducirla
   como la fase más avanzada con operador.

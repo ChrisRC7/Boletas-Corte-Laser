@@ -25,7 +25,7 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
-from . import config, metricas
+from . import config, metricas, reimpresion
 from .fechas import leer_fecha_hora
 
 # --- Apariencia ----------------------------------------------------------------
@@ -50,6 +50,7 @@ ETIQUETAS = {
     'Material_Otro_Detalle': 'Otro material', 'Autoriza_Recoger': 'Autoriza a recoger',
     'Precio': 'Precio (₡)', 'Confirmacion_Usuario': 'Confirmación del usuario',
     'F3_Envio_Correo': 'Correo de inicio enviado', 'Fallo_Lista': 'N.º de fallos',
+    'Reimpresiones': 'N.º de reimpresiones',
     'F3_Notas': 'Notas de impresión', 'Observaciones_Despegado': 'Observaciones del despegado',
     'F4_Imprimio_Correctamente': 'Se imprimió correctamente', 'F4_Envio_Correo': 'Correo de finalización enviado',
     'Verificacion_Cobro': 'Cobro verificado', 'Recibido_Conforme': 'Recibido conforme',
@@ -359,6 +360,8 @@ def _valor_boleta(columna, boleta):
         return boleta.fase
     if columna == 'Fallo_Lista':
         return len(boleta.fallos)
+    if columna == 'Reimpresiones':
+        return len(reimpresion.leer(texto)) or None
     if not texto:
         return None
     if columna in COLUMNAS_SI_NO:

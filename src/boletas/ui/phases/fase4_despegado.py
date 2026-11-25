@@ -2,11 +2,13 @@
 
 El botón «Correo de finalización» abre en Outlook el aviso de que la pieza
 está lista para retirar y marca la casilla de notificación de finalización.
+«↩ Regresar a Impresión» devuelve la pieza a la Impresión con un motivo.
 """
 
 from ... import correos
 from .. import theme
 from ..enviar_correo import boton_correo
+from ..regresar_impresion import fila_regresar_impresion
 from .base import PhaseSection, PAD_X, PAD_Y
 
 
@@ -27,3 +29,5 @@ class Phase4Despegado(PhaseSection):
                       text_color=theme.ACCENT_RED).pack(side="left")
         boton_correo(self, correo, correos.FINALIZACION, "✉  Correo de finalización", width=170,
                      al_abrir=lambda: self.vars['F4_Envio_Correo'].set(True)).pack(side="left", padx=(10, 0))
+
+        fila_regresar_impresion(self)

@@ -15,6 +15,11 @@ completo de cada boleta y el proceso es transparente. Cada fallo guarda su
 descripción, fecha, hora y operador (`{"descripcion", "fecha", "hora",
 "operador"}`); los fallos de versiones anteriores, guardados solo como texto,
 se siguen mostrando.
+
+Las **reimpresiones** (pieza devuelta desde el Despegado o la Entrega con el
+botón «↩ Regresar a Impresión», ver `ui/regresar_impresion.py`) se muestran
+aquí en una lista de solo lectura y se guardan como JSON en la columna
+`Reimpresiones` (ver `reimpresion.py`). Tampoco se pueden eliminar.
 """
 
 import json
@@ -24,7 +29,7 @@ from tkinter import messagebox
 
 import customtkinter as ctk
 
-from ... import catalogo, config, correos
+from ... import catalogo, config, correos, reimpresion
 from .. import theme
 from ..enviar_correo import boton_correo
 from .base import PhaseSection, PAD_X, PAD_Y
@@ -36,6 +41,7 @@ class Phase3Impresion(PhaseSection):
     def __init__(self, form):
         super().__init__(form)
         self.fallos_lista = []
+        self.reimpresiones = []
 
     def build_widgets(self, frame):
         self.operator_row()
@@ -95,6 +101,19 @@ class Phase3Impresion(PhaseSection):
         ctk.CTkButton(botones, text="+ Agregar Fallo", width=120, fg_color=self.color,
                       hover_color=self.hover_color, command=self._agregar_fallo).pack(side="left")
 
+        # Reimpresiones (solo lectura): intentos anteriores y su motivo.
+        row = self.new_row()
+        self.label(row, 0, "REIMPRESIONES", "Motivo, desde qué fase\ny con qué impresora")
+        reimp_frame = self.cell(row, 1, colspan=3, sticky="ew")
+        reimp_frame.grid_columnconfigure(0, weight=1)
+        self.reimpresiones_listbox = tk.Listbox(
+            reimp_frame, height=3, font=(theme.FONT_FAMILY, 10), relief="flat",
+            highlightthickness=1, highlightbackground=theme.SEPARATOR, highlightcolor=self.color,
+            selectbackground=self.color, selectforeground="white", activestyle="none",
+        )
+        self.reimpresiones_listbox.grid(row=0, column=0, sticky="ew")
+        self._refrescar_reimpresiones()
+
         row = self.new_row()
         self.text_area(row, 'F3_Notas', "NOTAS DE\nIMPRESIÓN", "Observaciones sobre\nla impresión", height=90)
 
@@ -111,6 +130,8 @@ class Phase3Impresion(PhaseSection):
             # (los fallos nunca se pierden).
             self.fallos_lista = fallos if isinstance(fallos, list) else [str(fallo_lista_str)]
             self._refrescar_lista_fallos()
+        self.reimpresiones = reimpresion.leer(boleta_data.get('Reimpresiones', ''))
+        self._refrescar_reimpresiones()
 
     # --- Tipo de impresora ------------------------------------------------
     def _actualizar_tipo(self):
@@ -157,6 +178,20 @@ class Phase3Impresion(PhaseSection):
 
     def on_collect(self, form_data):
         form_data['Fallo_Lista'] = json.dumps(self.fallos_lista) if self.fallos_lista else ''
+        form_data['Reimpresiones'] = reimpresion.a_texto(self.reimpresiones)
+
+    # --- Reimpresiones --------------------------------------------------------
+    def agregar_reimpresion(self, entrada):
+        """Archiva un intento anterior (lo llama el botón «Regresar a Impresión»)."""
+        self.reimpresiones.append(entrada)
+        self._refrescar_reimpresiones()
+
+    def _refrescar_reimpresiones(self):
+        self.reimpresiones_listbox.delete(0, tk.END)
+        if not self.reimpresiones:
+            self.reimpresiones_listbox.insert(tk.END, "(ninguna)")
+        for i, entrada in enumerate(self.reimpresiones, 1):
+            self.reimpresiones_listbox.insert(tk.END, f"{i}. {reimpresion.texto_entrada(entrada)}")
 
     # --- Gestión de la lista de fallos ------------------------------------
     def _agregar_fallo(self):

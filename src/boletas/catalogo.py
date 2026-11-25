@@ -47,6 +47,19 @@ def material_tiene_colores(material):
     return bool(config.COLORES_POR_MATERIAL.get(material))
 
 
+SIN_MATERIAL = "(sin material)"
+SIN_COLOR = "(sin color)"
+
+
+def filamento_de(registro):
+    """(material, color) de una boleta; "Otro" se reemplaza por el detalle escrito."""
+    material = str(registro.get('Material', '') or '').strip()
+    if material == config.MATERIAL_OTRO:
+        material = str(registro.get('Material_Otro_Detalle', '') or '').strip() or config.MATERIAL_OTRO
+    color = str(registro.get('Color_Filamento', '') or '').strip() or SIN_COLOR
+    return material or SIN_MATERIAL, color
+
+
 # --- Parámetros que vienen de PrusaSlicer ------------------------------------
 def material_desde_slicer(tipo):
     """Opción de material para el `filament_type` de PrusaSlicer: (material, detalle).

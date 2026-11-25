@@ -118,7 +118,7 @@ COLUMNAS = [
     'Tipo_Impresora',
     # Fase 3
     'F3_Operador', 'F3_Fecha', 'F3_Hora', 'Confirmacion_Usuario', 'Impresora_Num', 'F3_Envio_Correo',
-    'Fallo_Lista', 'F3_Notas',
+    'Fallo_Lista', 'F3_Notas', 'Reimpresiones',
     # Fase 4 (Despegado)
     'F4_Operador', 'F4_Fecha', 'F4_Hora', 'Observaciones_Despegado', 'F4_Imprimio_Correctamente', 'F4_Envio_Correo',
     # Fase 5 (Entrega)
@@ -148,6 +148,7 @@ FIELD_NAMES = {
 
     'F3_Operador': 'Operador (Impresión)', 'Impresora_Num': 'Número de Impresora',
     'F3_Fecha': 'Fecha (Impresión)', 'F3_Hora': 'Hora (Impresión)',
+    'Reimpresiones': 'Reimpresiones',
 
     'F4_Operador': 'Operador (Despegado)',
     'F4_Fecha': 'Fecha (Despegado)', 'F4_Hora': 'Hora (Despegado)',
@@ -171,6 +172,21 @@ REQUIRED_FIELDS = {
     4: ['F5_Operador', 'F5_Fecha', 'F5_Hora'],
     5: ['F6_Operador', 'F6_Fecha', 'F6_Hora', 'F6_Motivo_Cancelacion'],
 }
+
+
+# --- Regresar a Impresión (reimpresión) -------------------------------------
+# Desde estas fases se puede devolver la pieza a la Impresión (escribiendo el
+# motivo). El intento anterior se archiva en la columna `Reimpresiones` (JSON)
+# y luego se vacían estos campos para registrar la impresión nueva. Los fallos,
+# las notas y la confirmación del usuario se conservan.
+FASE_REIMPRESION = "3. Impresión"
+FASES_PUEDEN_REIMPRIMIR = ["4. Despegado de Piezas", "5. Entrega de Piezas"]
+CAMPOS_REINICIO_REIMPRESION = [
+    'F3_Operador', 'F3_Fecha', 'F3_Hora', 'Impresora_Num', 'F3_Envio_Correo',
+    'F4_Operador', 'F4_Fecha', 'F4_Hora', 'Observaciones_Despegado', 'F4_Imprimio_Correctamente',
+    'F4_Envio_Correo',
+    'F5_Operador', 'F5_Fecha', 'F5_Hora', 'Verificacion_Cobro', 'Recibido_Conforme',
+]
 
 
 # Fases a las que se puede pasar desde cualquier punto (sin completar las

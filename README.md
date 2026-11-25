@@ -36,6 +36,13 @@ en una sola vista, una debajo de otra, cada una con su barra de color que se
 - Registra una lista de **fallos de impresión** con fecha, hora y operador. Una
   vez registrado, un fallo **no se puede eliminar** (queda en el historial de la boleta).
 - Tiene un campo de **notas de impresión** en la Fase 3.
+- **↩ Regresar a Impresión** (en el Despegado y la Entrega): devuelve la pieza
+  a la Impresión para volver a imprimirla. Hay que escribir el **motivo** (y el
+  operador). El intento anterior (impresora, operador, fecha, filamento,
+  gramos, tiempo y datos del despegado/entrega) queda archivado en la boleta
+  —se ve en la Fase 3, en «Reimpresiones»— y en el historial de impresiones;
+  se vacían los datos de Impresión, Despegado y Entrega para registrar la
+  impresión nueva. Se confirma con «Guardar Cambios».
 - **Autocompleta con el Active Directory** (solo lectura):
   - En **OPERADOR** se puede escribir el usuario del correo (con o sin
     `@estudiantec.cr`) o el carné: se sustituye por el nombre completo.
@@ -154,6 +161,7 @@ Boletas Corte Laser/
     │   ├── metricas.py        # Métricas del servicio (totales y desgloses) para el reporte
     │   ├── reporte.py         # Reporte en Excel: resumen, gráficos y detalle
     │   ├── services.py        # Lógica de negocio (precio, fase, autocompletado de usuarios)
+    │   ├── reimpresion.py     # Regresar una pieza a Impresión: archiva el intento y su motivo
     │   ├── directorio_ad.py   # Consultas al Active Directory (solo lectura)
     │   ├── prusaslicer.py     # Gramos y tiempo desde G-code/3MF de PrusaSlicer
     │   ├── correos.py         # Plantillas de los correos al usuario (autorización, inicio, finalización)
@@ -168,6 +176,7 @@ Boletas Corte Laser/
     │       ├── tabla_editable.py # Tabla de filas editable (usada en la Configuración)
     │       ├── importar_slicer.py # Botón «Desde PrusaSlicer…» (Recepción → también Revisión)
     │       ├── enviar_correo.py # Botones «✉ …» que abren los correos en Outlook (Impresión, Despegado)
+    │       ├── regresar_impresion.py # Botón «↩ Regresar a Impresión» (Despegado, Entrega)
     │       └── phases/        # Una fase por archivo (cada sección es independiente)
     │           ├── __init__.py            # Registro de fases (PHASE_CLASSES)
     │           ├── base.py                # PhaseSection: clase base de una fase

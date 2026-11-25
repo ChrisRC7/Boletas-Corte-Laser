@@ -351,6 +351,19 @@ class BoletaForm(ctk.CTkToplevel):
         self.phases[current_index].collapse()
         self.set_current_phase(siguiente)
 
+    def regresar_a_fase(self, index):
+        """Hace que la boleta vuelva a la fase `index` (p. ej. una reimpresión).
+
+        A diferencia de "Anterior", la boleta sí retrocede: la fase más
+        avanzada alcanzada pasa a ser `index` y las posteriores se bloquean
+        según sus campos. Quien la llama debe vaciar antes los campos de las
+        fases posteriores; el cambio se guarda con «Guardar Cambios».
+        """
+        for phase in self.phases:
+            phase.collapse()
+        self._fase_maxima = index
+        self.set_current_phase(index)
+
     def _previous_phase(self):
         anterior = self._fase_anterior(self.current_index())
         if anterior is not None:
