@@ -1,9 +1,12 @@
 """Botón "Desde PrusaSlicer…": llena datos de la boleta a partir del slicer.
 
-Según la fase donde se ponga, el botón llena:
-- **gramos y tiempo** (`gramos_key`, `tiempo_key`): Revisión.
+El botón está en la Recepción y llena, con un solo archivo (normalmente el
+G-code):
 - **parámetros** (`parametros=True`): material, resolución (altura de capa) y
-  relleno de la Recepción. La capa y el relleno se ajustan a la opción más
+  relleno de la Recepción.
+- **gramos y tiempo** (`gramos_key`, `tiempo_key`): los de la Revisión (las
+  variables del formulario son compartidas, así que se llenan aunque esa fase
+  todavía esté bloqueada; el precio se recalcula solo). La capa y el relleno se ajustan a la opción más
   cercana de la boleta; un filamento que no está en la lista va a "Otro".
 
 Abre un selector de archivo, llama a `prusaslicer.leer_trabajo` en segundo
@@ -37,9 +40,9 @@ def fila_prusaslicer(section, gramos_key=None, tiempo_key=None, parametros=False
     if parametros:
         que.append("material, resolución y relleno")
     if gramos_key:
-        que.append("gramos y tiempo")
+        que.append("gramos y tiempo (Revisión)")
     row = section.new_row()
-    section.label(row, 0, "PRUSASLICER", "Llena " + " + ".join(que))
+    section.label(row, 0, "PRUSASLICER", "Llena " + "\n+ ".join(que))
     celda = section.cell(row, 1, colspan=3)
     boton_prusaslicer(section, celda, gramos_key, tiempo_key, parametros).pack(side="left")
     ctk.CTkLabel(celda, text="G-code (.gcode/.bgcode), proyecto .3mf o modelo .stl",

@@ -179,8 +179,10 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
 ## PrusaSlicer (implementado)
 
 - Módulo `src/boletas/prusaslicer.py` (sin UI) y botón en
-  `ui/importar_slicer.py`. Recepción: material (`filament_type`), resolución
-  (`layer_height`) y relleno (`fill_density`). Revisión: eso + gramos y tiempo.
+  `ui/importar_slicer.py`. El botón solo está en la Recepción y llena material
+  (`filament_type`), resolución (`layer_height`) y relleno (`fill_density`),
+  más los gramos y el tiempo de la Revisión (variables compartidas del
+  formulario). La Revisión ya no tiene botón propio.
 - La conversión a opciones de la boleta está en `catalogo.material_desde_slicer`
   (FLEX → «Flex (TPU)» por coincidir con una palabra; desconocido → «Otro» con
   el tipo en el detalle) y `catalogo.opcion_cercana` (capa 0.3 → 0.28).

@@ -68,8 +68,10 @@ en una sola vista, una debajo de otra, cada una con su barra de color que se
   Cada botón abre en Outlook clásico un **borrador** ya lleno (para
   `<cuenta>@estudiantec.cr`, con el asunto y texto de siempre); el operador lo
   revisa y pulsa Enviar. Los textos están en `src/boletas/correos.py`.
-- **Desde PrusaSlicer…**: en la Recepción llena material, resolución y relleno;
-  en la Revisión, eso más los gramos y el tiempo. La capa y el relleno se marcan en la opción más cercana y un
+- **Desde PrusaSlicer…** (solo en la Recepción): con el G-code llena
+  material, resolución y relleno de la Recepción y, además, los gramos y el
+  tiempo de la Revisión (el precio se calcula solo). La Revisión ya no tiene
+  botón propio: sus campos se pueden corregir a mano. La capa y el relleno se marcan en la opción más cercana y un
   filamento que no está en la lista va a «Otro»; si cambia algo ya lleno, lo
   avisa. Lee el G-code exportado (`.gcode` o `.bgcode`), o sliceando
   un proyecto `.3mf` (o un `.stl` si hay un perfil `.ini` en la Configuración)
@@ -164,7 +166,7 @@ Boletas Corte Laser/
     │       ├── config_window.py # Ventana de Configuración
     │       ├── plan_window.py # Ventana del orden de impresión
     │       ├── tabla_editable.py # Tabla de filas editable (usada en la Configuración)
-    │       ├── importar_slicer.py # Botón «Desde PrusaSlicer…» (Recepción y Revisión)
+    │       ├── importar_slicer.py # Botón «Desde PrusaSlicer…» (Recepción → también Revisión)
     │       ├── enviar_correo.py # Botones «✉ …» que abren los correos en Outlook (Impresión, Despegado)
     │       └── phases/        # Una fase por archivo (cada sección es independiente)
     │           ├── __init__.py            # Registro de fases (PHASE_CLASSES)

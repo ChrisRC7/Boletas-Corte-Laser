@@ -10,7 +10,8 @@ Registra los datos del usuario y de la pieza. Tiene lógica propia:
 - Habilita campos de detalle según el "Uso" y el "Material" seleccionados.
 - Ofrece los colores disponibles del material elegido (`config.COLORES_POR_MATERIAL`).
 - Material, resolución y relleno se pueden tomar de PrusaSlicer (botón
-  «Desde PrusaSlicer…», ver `ui/importar_slicer.py`).
+  «Desde PrusaSlicer…», ver `ui/importar_slicer.py`). El mismo botón llena
+  también los gramos y el tiempo de la Revisión a partir del G-code.
 """
 
 import tkinter as tk
@@ -113,7 +114,8 @@ class Phase1Recepcion(PhaseSection):
         self.radio_group(self.cell(row, 3), 'Relleno', config.RELLENO_OPTIONS,
                          per_row=7, default=config.RELLENO_DEFAULT, item_width=50)
 
-        fila_prusaslicer(self, parametros=True)
+        # Llena también los gramos y el tiempo de la Revisión (Fase 2).
+        fila_prusaslicer(self, 'Uso_Material_g', 'Tiempo_Impresion_HHMM', parametros=True)
 
         row = self.new_row()
         self.field(row, 0, 'Autoriza_Recoger', "AUTORIZA A RECOGER", "Nombre y # identificación", colspan=3)
