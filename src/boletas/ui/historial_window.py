@@ -60,11 +60,11 @@ class HistorialWindow(ctk.CTkToplevel):
 
         botones = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=0)
         botones.pack(side="bottom", fill="x")
-        neutral = dict(fg_color=theme.NEUTRAL, hover_color=theme.darken(theme.NEUTRAL))
+        secundario = theme.boton_secundario()
         ctk.CTkButton(botones, text="🔄  Actualizar", width=130, command=self.actualizar,
-                      **neutral).pack(side="left", padx=12, pady=10)
+                      **secundario).pack(side="left", padx=12, pady=10)
         ctk.CTkButton(botones, text="Cerrar", width=100, command=self.destroy,
-                      **neutral).pack(side="right", padx=12, pady=10)
+                      **secundario).pack(side="right", padx=12, pady=10)
 
         self.pestanas = ctk.CTkTabview(self, fg_color=theme.BG, segmented_button_selected_color=COLOR,
                                        segmented_button_selected_hover_color=theme.darken(COLOR))
@@ -108,8 +108,8 @@ class HistorialWindow(ctk.CTkToplevel):
                                placeholder_text="Boleta, carné, usuario, motivo…")
         entrada.pack(side="left")
         self.texto_var.trace_add('write', lambda *_: self._mostrar_historial())
-        ctk.CTkButton(filtros, text="Limpiar", width=80, fg_color=theme.NEUTRAL,
-                      hover_color=theme.darken(theme.NEUTRAL), command=self._limpiar_filtros).pack(side="left", padx=6)
+        ctk.CTkButton(filtros, text="Limpiar", width=80, command=self._limpiar_filtros,
+                      **theme.boton_secundario()).pack(side="left", padx=6)
         self.historial_total = ctk.CTkLabel(filtros, text="", font=theme.font(12), text_color=theme.TEXT)
         self.historial_total.pack(side="right", padx=8)
 

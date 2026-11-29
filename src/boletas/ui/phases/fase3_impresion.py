@@ -61,12 +61,6 @@ class Phase3Impresion(PhaseSection):
         self.tipo_label = ctk.CTkLabel(frame, text="", font=theme.font(14, "bold"),
                                        text_color=theme.ACCENT_RED, anchor="w")
         self.tipo_label.grid(row=row, column=1, sticky="w", padx=(0, PAD_X), pady=PAD_Y)
-        correo = self.cell(row, 2, colspan=2)
-        self.checkbox(correo, 'F3_Envio_Correo', "Envío de correo de notificación de inicio",
-                      text_color=theme.ACCENT_RED).pack(side="left")
-        boton_correo(self, correo, correos.INICIO, "✉  Correo de inicio", width=140,
-                     antes=self._fecha_si_vacia,
-                     al_abrir=lambda: self.vars['F3_Envio_Correo'].set(True)).pack(side="left", padx=(10, 0))
 
         row = self.new_row()
         self.label(row, 0, "IMPRESORA", "Solo las del tipo indicado")
@@ -79,6 +73,16 @@ class Phase3Impresion(PhaseSection):
         )
         self.vars['Tipo_Impresora'].trace_add('write', lambda *_: self._actualizar_tipo())
         self._actualizar_tipo()
+
+        # Aviso al usuario de que empezó la impresión: botón + la casilla que marca.
+        row = self.new_row()
+        self.label(row, 0, "AVISO DE INICIO", "Correo al usuario cuando\nempieza la impresión")
+        correo = self.cell(row, 1, colspan=3)
+        boton_correo(self, correo, correos.INICIO, "✉  Correo de inicio", width=150,
+                     antes=self._fecha_si_vacia,
+                     al_abrir=lambda: self.vars['F3_Envio_Correo'].set(True)).pack(side="left")
+        self.checkbox(correo, 'F3_Envio_Correo', "Envío de correo de notificación de inicio",
+                      text_color=theme.ACCENT_RED).pack(side="left", padx=(14, 0))
 
         # Sistema dinámico de fallos
         row = self.new_row()
@@ -98,8 +102,9 @@ class Phase3Impresion(PhaseSection):
 
         botones = ctk.CTkFrame(fallos_frame, fg_color="transparent")
         botones.grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
-        ctk.CTkButton(botones, text="+ Agregar Fallo", width=120, fg_color=self.color,
+        ctk.CTkButton(botones, text="+ Registrar fallo", width=130, fg_color=self.color,
                       hover_color=self.hover_color, command=self._agregar_fallo).pack(side="left")
+        self._refrescar_lista_fallos()
 
         # Reimpresiones (solo lectura): intentos anteriores y su motivo.
         row = self.new_row()
@@ -196,7 +201,7 @@ class Phase3Impresion(PhaseSection):
     # --- Gestión de la lista de fallos ------------------------------------
     def _agregar_fallo(self):
         dialog = ctk.CTkToplevel(self.form)
-        dialog.title("Agregar Fallo")
+        dialog.title("Registrar fallo")
         dialog.geometry("420x300")
         dialog.configure(fg_color=theme.PAPER)
         dialog.transient(self.form)
@@ -238,13 +243,15 @@ class Phase3Impresion(PhaseSection):
 
         btn_frame = ctk.CTkFrame(dialog, fg_color="transparent")
         btn_frame.pack(pady=10)
-        ctk.CTkButton(btn_frame, text="Guardar", width=100, fg_color=self.color,
+        ctk.CTkButton(btn_frame, text="Cancelar", width=100, command=dialog.destroy,
+                      **theme.boton_secundario()).pack(side="left", padx=5)
+        ctk.CTkButton(btn_frame, text="Registrar fallo", width=130, fg_color=self.color,
                       hover_color=self.hover_color, command=guardar_fallo).pack(side="left", padx=5)
-        ctk.CTkButton(btn_frame, text="Cancelar", width=100, fg_color=theme.NEUTRAL,
-                      hover_color=theme.darken(theme.NEUTRAL), command=dialog.destroy).pack(side="left", padx=5)
 
     def _refrescar_lista_fallos(self):
         self.fallos_listbox.delete(0, tk.END)
+        if not self.fallos_lista:
+            self.fallos_listbox.insert(tk.END, "(sin fallos registrados)")
         for i, fallo in enumerate(self.fallos_lista, 1):
             self.fallos_listbox.insert(tk.END, f"{i}. {self._texto_fallo(fallo)}")
 

@@ -51,11 +51,11 @@ class PlanWindow(ctk.CTkToplevel):
 
         botones = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=0)
         botones.pack(side="bottom", fill="x")
-        neutral = dict(fg_color=theme.NEUTRAL, hover_color=theme.darken(theme.NEUTRAL))
+        secundario = theme.boton_secundario()
         ctk.CTkButton(botones, text="🔄  Recalcular", width=130, command=lambda: self.recalcular(releer=True),
-                      **neutral).pack(side="left", padx=12, pady=10)
+                      **secundario).pack(side="left", padx=12, pady=10)
         ctk.CTkButton(botones, text="Cerrar", width=100, command=self.destroy,
-                      **neutral).pack(side="right", padx=12, pady=10)
+                      **secundario).pack(side="right", padx=12, pady=10)
         ctk.CTkButton(botones, text="🖨  Imprimir", width=130, font=theme.font(13, "bold"),
                       fg_color=COLOR, hover_color=theme.darken(COLOR),
                       command=self.imprimir).pack(side="right", pady=10)

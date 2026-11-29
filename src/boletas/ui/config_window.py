@@ -62,14 +62,14 @@ class ConfigWindow(ctk.CTkToplevel):
 
         botones = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=0)
         botones.pack(side="bottom", fill="x")
-        neutral = dict(fg_color=theme.NEUTRAL, hover_color=theme.darken(theme.NEUTRAL))
+        secundario = theme.boton_secundario()
         ctk.CTkButton(botones, text="Restaurar valores por defecto", width=200, command=self._restaurar,
-                      **neutral).pack(side="left", padx=12, pady=10)
+                      **secundario).pack(side="left", padx=12, pady=10)
         ctk.CTkButton(botones, text="💾  Guardar", width=130, font=theme.font(13, "bold"),
                       fg_color=theme.SUCCESS, hover_color=theme.darken(theme.SUCCESS),
                       command=self._guardar).pack(side="right", padx=12, pady=10)
         ctk.CTkButton(botones, text="Cancelar", width=100, command=self.destroy,
-                      **neutral).pack(side="right", pady=10)
+                      **secundario).pack(side="right", pady=10)
 
         self.pestanas = ctk.CTkTabview(self, fg_color=theme.PAPER, segmented_button_selected_color=COLOR,
                                        command=self._al_cambiar_pestana)

@@ -30,6 +30,7 @@ import customtkinter as ctk
 from .. import catalogo, config, fechas
 from ..services import PhaseDetector
 from . import theme
+from .menu_boton import MenuBoton
 from .phases import build_phases
 
 
@@ -59,8 +60,8 @@ class BoletaForm(ctk.CTkToplevel):
         self.minsize(900, 560)
         self.configure(fg_color=theme.BG)
 
-        self._build_banner()
-        self._build_controls()  # Se empaca abajo antes que el área con scroll.
+        self._build_banner(copiar_de)
+        self._build_controls()  # Se empaca arriba, antes que el área con scroll.
 
         self.scroll = ctk.CTkScrollableFrame(self, fg_color=theme.BG, corner_radius=0)
         self.scroll.pack(expand=True, fill="both", padx=6, pady=(0, 4))
@@ -109,51 +110,69 @@ class BoletaForm(ctk.CTkToplevel):
         self.destroy()
 
     # --- Construcción de la ventana ---------------------------------------
-    def _build_banner(self):
-        """Encabezado como el de la boleta: LAIMI · CONTROL DE IMPRESIONES · Boleta N."""
+    def _build_banner(self, copiar_de=None):
+        """Encabezado: LAIMI · Boleta N y, debajo, si es nueva, copia o una edición."""
         banner = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=0, height=64)
         banner.pack(fill="x")
 
         ctk.CTkLabel(banner, text="▪ ▚ LAIMI", font=theme.font(24, "bold"),
-                     text_color=theme.TEXT).pack(side="left", padx=(20, 30), pady=12)
-        ctk.CTkLabel(banner, text="CONTROL DE IMPRESIONES", font=theme.font(22),
-                     text_color=theme.TEXT).pack(side="left", pady=12)
+                     text_color=theme.TEXT).pack(side="left", padx=(20, 24), pady=12)
+        tk.Frame(banner, width=1, bg=theme.SEPARATOR).pack(side="left", fill="y", pady=14)
 
         numero = self.boleta_id if self.boleta_id else self.parent_app.get_next_id()
-        estado = "" if self.boleta_id else "  (nueva)"
-        ctk.CTkLabel(banner, text=f"Boleta {numero}{estado}", font=theme.font(16, "bold"),
-                     text_color=theme.ACCENT_RED).pack(side="right", padx=20, pady=12)
+        if self.boleta_id:
+            detalle = "Los cambios se guardan al pulsar «Guardar cambios»."
+        elif copiar_de:
+            detalle = f"Nueva, con los datos de la boleta {copiar_de}. Se crea al pulsar «Guardar cambios»."
+        else:
+            detalle = "Nueva. Se crea al pulsar «Guardar cambios»."
+        titulo = ctk.CTkFrame(banner, fg_color="transparent")
+        titulo.pack(side="left", padx=20, pady=8)
+        ctk.CTkLabel(titulo, text=f"Boleta {numero}", font=theme.font(20, "bold"), text_color=theme.TEXT,
+                     anchor="w", height=26).pack(anchor="w")
+        ctk.CTkLabel(titulo, text=detalle, font=theme.font(11), text_color=theme.HINT,
+                     anchor="w", height=16).pack(anchor="w")
 
     def _build_controls(self):
+        """Barra de acciones, agrupada de izquierda a derecha:
+
+        [◀ Anterior] [Fase actual ▾] [Siguiente ▶]  ·  [Vista ▾]  ·····  [Cerrar] [💾 Guardar cambios]
+        """
         controls = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=0)
         controls.pack(side="top", fill="x")
+        tk.Frame(self, height=1, bg=theme.SEPARATOR).pack(side="top", fill="x")
+        secundario = theme.boton_secundario()
 
-        neutral = dict(fg_color=theme.NEUTRAL, hover_color=theme.darken(theme.NEUTRAL))
-
-        self.prev_button = ctk.CTkButton(controls, text="◀  Anterior", width=110,
-                                         command=self._previous_phase, **neutral)
-        self.prev_button.pack(side="left", padx=(12, 4), pady=10)
-        self.next_button = ctk.CTkButton(controls, text="Siguiente  ▶", width=110,
-                                         command=self._next_phase, **neutral)
-        self.next_button.pack(side="left", padx=4, pady=10)
-
-        ctk.CTkLabel(controls, text="Fase Actual:", font=theme.font(12, "bold"),
-                     text_color=theme.TEXT).pack(side="left", padx=(16, 6))
+        # Navegación entre fases: los tres controles juntos, el selector en medio.
+        ctk.CTkLabel(controls, text="Fase actual", font=theme.font(12, "bold"),
+                     text_color=theme.TEXT).pack(side="left", padx=(16, 8))
+        self.prev_button = ctk.CTkButton(controls, text="◀  Anterior", width=100,
+                                         command=self._previous_phase, **secundario)
+        self.prev_button.pack(side="left", padx=(0, 4), pady=10)
         self.fase_menu = ctk.CTkOptionMenu(
             controls, values=config.FASES, variable=self.vars['Fase Actual'], width=220,
-            font=theme.font(12), dynamic_resizing=False,
+            font=theme.font(12, "bold"), dynamic_resizing=False,
             command=self._on_fase_menu,
         )
-        self.fase_menu.pack(side="left")
+        self.fase_menu.pack(side="left", padx=4)
+        self.next_button = ctk.CTkButton(controls, text="Siguiente  ▶", width=100,
+                                         command=self._next_phase, **secundario)
+        self.next_button.pack(side="left", padx=4, pady=10)
 
-        ctk.CTkButton(controls, text="Expandir todo", width=100, command=self.expand_all,
-                      **neutral).pack(side="left", padx=(16, 4))
-        ctk.CTkButton(controls, text="Contraer todo", width=100, command=self.collapse_all,
-                      **neutral).pack(side="left", padx=4)
+        # Mostrar u ocultar secciones: no cambia datos, va agrupado en un menú.
+        MenuBoton(controls, "Vista", [
+            ("Expandir todas las fases", self.expand_all),
+            ("Contraer todas las fases", self.collapse_all),
+            None,
+            ("Ir a la fase actual", lambda: self.show_phase(self.current_index())),
+        ], width=100, **secundario).pack(side="left", padx=(20, 4))
 
-        ctk.CTkButton(controls, text="💾  Guardar Cambios", width=150, font=theme.font(13, "bold"),
-                      fg_color=theme.SUCCESS, hover_color=theme.darken(theme.SUCCESS),
-                      command=self.guardar_cambios).pack(side="right", padx=12, pady=10)
+        ctk.CTkButton(controls, text="💾  Guardar cambios", width=160, font=theme.font(13, "bold"),
+                      command=self.guardar_cambios, **theme.boton_primario()).pack(side="right", padx=(6, 16), pady=10)
+        ctk.CTkButton(controls, text="Cerrar", width=90, command=self._al_cerrar,
+                      **secundario).pack(side="right", padx=6, pady=10)
+
+        self.bind("<Control-s>", lambda _e: self.guardar_cambios())
 
     def _bring_to_front(self):
         # La ventana pudo cerrarse antes (p. ej. si la boleta no existía).
@@ -357,7 +376,7 @@ class BoletaForm(ctk.CTkToplevel):
         A diferencia de "Anterior", la boleta sí retrocede: la fase más
         avanzada alcanzada pasa a ser `index` y las posteriores se bloquean
         según sus campos. Quien la llama debe vaciar antes los campos de las
-        fases posteriores; el cambio se guarda con «Guardar Cambios».
+        fases posteriores; el cambio se guarda con «Guardar cambios».
         """
         for phase in self.phases:
             phase.collapse()

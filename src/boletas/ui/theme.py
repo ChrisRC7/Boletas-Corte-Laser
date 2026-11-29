@@ -25,7 +25,9 @@ ACCENT_RED = "#C0392B" # Textos en rojo de la boleta
 SEPARATOR = "#D5DAE1"  # Líneas entre filas
 SUCCESS = "#2E9B47"    # Botón de guardar / añadir
 DANGER = "#C0392B"     # Acciones delicadas (p. ej. regresar a Impresión)
-NEUTRAL = "#6B7280"    # Botones secundarios
+NEUTRAL = "#6B7280"    # Filtro "Todos" y acentos grises
+INK = "#1F3B63"        # Azul tinta: selección de la tabla y acción principal de un área
+BORDER = "#C3CAD4"     # Borde de los botones secundarios
 
 FONT_FAMILY = "Segoe UI"
 
@@ -58,3 +60,25 @@ def darken(hex_color, amount=0.18):
 def lighten(hex_color, amount=0.85):
     """Color más claro (tinte de fondo para las filas de la tabla)."""
     return _mix(hex_color, "#FFFFFF", amount)
+
+
+# --- Estilos de botón -------------------------------------------------------
+# Jerarquía: en cada zona hay UN botón primario (relleno de color); el resto son
+# secundarios (fondo blanco con borde), para que se vea de inmediato qué hacer.
+# Se usan como `ctk.CTkButton(..., **theme.boton_secundario())`.
+
+def boton_primario(color=SUCCESS):
+    """Acción principal de una zona (p. ej. Nueva boleta, Guardar cambios)."""
+    return dict(fg_color=color, hover_color=darken(color), text_color="white")
+
+
+def boton_secundario():
+    """Acciones de apoyo: mismo peso visual entre ellas, por debajo del primario."""
+    return dict(fg_color=PAPER, hover_color=lighten(INK, 0.88), text_color=TEXT,
+                border_width=1, border_color=BORDER)
+
+
+def boton_delicado():
+    """Acciones que deshacen trabajo (p. ej. Regresar a Impresión): rojas, pero sin relleno."""
+    return dict(fg_color=PAPER, hover_color=lighten(DANGER, 0.88), text_color=DANGER,
+                border_width=1, border_color=DANGER)

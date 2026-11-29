@@ -24,6 +24,7 @@ from . import theme
 from .boleta_form import BoletaForm
 from .config_window import ConfigWindow
 from .historial_window import HistorialWindow
+from .menu_boton import MenuBoton, crear_menu, mostrar_menu
 from .plan_window import PlanWindow
 
 
@@ -78,8 +79,24 @@ class App(ctk.CTk):
                              parent=parent or self)
 
     # --- Construcción de la interfaz --------------------------------------
+    # Distribución (de arriba abajo):
+    #   encabezado   -> LAIMI · [Herramientas ▾] [✚ Nueva boleta]  (única acción principal)
+    #   búsqueda     -> campo + texto + Buscar / ✕
+    #   filtros      -> una "pastilla" por fase con su cantidad de boletas
+    #   tabla        -> las boletas (doble clic, Enter o clic derecho para actuar)
+    #   barra inferior -> qué boleta está seleccionada y qué se puede hacer con ella
     def create_widgets(self):
-        # Encabezado con las acciones principales
+        self._build_encabezado()
+        self._build_busqueda()
+        self._build_filtros()
+        self._build_barra_seleccion()  # Se empaca abajo antes que la tabla, que llena el resto.
+        self._build_tabla()
+
+        # Atajos de teclado para las acciones más usadas.
+        self.bind("<Control-n>", lambda _e: self.open_new_boleta_window())
+        self.bind("<Control-f>", lambda _e: self.search_entry.focus_set())
+
+    def _build_encabezado(self):
         banner = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=0)
         banner.pack(fill="x")
         ctk.CTkLabel(banner, text="▪ ▚ LAIMI", font=theme.font(24, "bold"),
@@ -87,50 +104,53 @@ class App(ctk.CTk):
         ctk.CTkLabel(banner, text="CONTROL DE IMPRESIONES", font=theme.font(22),
                      text_color=theme.TEXT).pack(side="left", pady=12)
 
-        # No hay opción de borrar boletas: así no se pierde ninguna (ni su historial de impresiones).
-        ctk.CTkButton(banner, text="🕘  Historial y demanda", width=180, font=theme.font(13, "bold"),
-                      fg_color=theme.NEUTRAL, hover_color=theme.darken(theme.NEUTRAL),
-                      command=self.open_historial_window).pack(side="right", padx=(6, 20))
-        ctk.CTkButton(banner, text="📋  Orden de impresión", width=170, font=theme.font(13, "bold"),
-                      fg_color=theme.PHASE_COLORS[2], hover_color=theme.darken(theme.PHASE_COLORS[2]),
-                      command=self.open_plan_window).pack(side="right", padx=6)
-        ctk.CTkButton(banner, text="⚙  Configuración", width=150, font=theme.font(13, "bold"),
-                      fg_color=theme.NEUTRAL, hover_color=theme.darken(theme.NEUTRAL),
-                      command=self.open_config_window).pack(side="right", padx=6)
-        ctk.CTkButton(banner, text="⧉  Copiar", width=110, font=theme.font(13, "bold"),
-                      fg_color=theme.PHASE_COLORS[0], hover_color=theme.darken(theme.PHASE_COLORS[0]),
-                      command=self.copy_selected_boleta).pack(side="right", padx=6)
-        ctk.CTkButton(banner, text="✚  Añadir", width=110, font=theme.font(13, "bold"),
-                      fg_color=theme.SUCCESS, hover_color=theme.darken(theme.SUCCESS),
-                      command=self.open_new_boleta_window).pack(side="right", padx=(6, 20))
+        # Una sola acción principal a la vista; lo de uso ocasional va agrupado en
+        # «Herramientas». No hay opción de borrar boletas: así no se pierde ninguna.
+        ctk.CTkButton(banner, text="✚  Nueva boleta", width=150, height=36, font=theme.font(13, "bold"),
+                      command=self.open_new_boleta_window, **theme.boton_primario()).pack(
+            side="right", padx=(6, 20), pady=12)
+        MenuBoton(banner, "Herramientas", [
+            ("📋  Orden de impresión del día", self.open_plan_window),
+            ("🕘  Historial y demanda de material", self.open_historial_window),
+            ("📊  Exportar reporte a Excel…", self.exportar_reporte),
+            None,
+            ("⚙  Configuración…", self.open_config_window),
+        ], width=150, height=36, font=theme.font(13), **theme.boton_secundario()).pack(side="right", padx=6)
 
-        # Búsqueda
+    def _build_busqueda(self):
         search_frame = ctk.CTkFrame(self, fg_color="transparent")
         search_frame.pack(fill="x", padx=12, pady=(12, 4))
 
-        ctk.CTkLabel(search_frame, text="Buscar por:", font=theme.font(12, "bold"),
+        ctk.CTkLabel(search_frame, text="Buscar por", font=theme.font(12, "bold"),
                      text_color=theme.TEXT).pack(side="left", padx=(0, 6))
 
         self.search_field = tk.StringVar(value=config.CAMPOS_BUSQUEDA[0])
         ctk.CTkOptionMenu(search_frame, variable=self.search_field, values=config.CAMPOS_BUSQUEDA,
-                          width=130, font=theme.font(12)).pack(side="left")
+                          width=130, font=theme.font(12), fg_color=theme.INK,
+                          button_color=theme.darken(theme.INK, 0.1),
+                          button_hover_color=theme.darken(theme.INK, 0.3)).pack(side="left")
 
-        self.search_term = tk.StringVar()
-        search_entry = ctk.CTkEntry(search_frame, textvariable=self.search_term, width=300, font=theme.font(12))
-        search_entry.pack(side="left", padx=6, fill="x", expand=True)
-        search_entry.bind("<Return>", lambda _event: self._search_boletas())
+        self.search_entry = ctk.CTkEntry(search_frame, width=300,
+                                         font=theme.font(12), border_color=theme.BORDER,
+                                         placeholder_text="Escriba y pulse Enter (p. ej. un carné o un número de boleta)")
+        self.search_entry.pack(side="left", padx=6, fill="x", expand=True)
+        self.search_entry.bind("<Return>", lambda _event: self._search_boletas())
+        self.search_entry.bind("<Escape>", lambda _event: self.show_all_boletas())
 
-        ctk.CTkButton(search_frame, text="Buscar", width=90, command=self._search_boletas).pack(side="left", padx=(0, 6))
-        ctk.CTkButton(search_frame, text="Limpiar", width=90, fg_color=theme.NEUTRAL,
-                      hover_color=theme.darken(theme.NEUTRAL), command=self.show_all_boletas).pack(side="left")
+        ctk.CTkButton(search_frame, text="Buscar", width=90, command=self._search_boletas,
+                      **theme.boton_primario(theme.INK)).pack(side="left", padx=(0, 6))
+        ctk.CTkButton(search_frame, text="✕  Quitar búsqueda", width=140, command=self.show_all_boletas,
+                      **theme.boton_secundario()).pack(side="left")
 
-        # Filtros por fase (cada botón con el color de su fase)
+    def _build_filtros(self):
         filter_frame = ctk.CTkFrame(self, fg_color="transparent")
         filter_frame.pack(fill="x", padx=12, pady=4)
-        ctk.CTkLabel(filter_frame, text="Filtrar por Fase:", font=theme.font(12, "bold"),
+        ctk.CTkLabel(filter_frame, text="Ver fase", font=theme.font(12, "bold"),
                      text_color=theme.TEXT).pack(side="left", padx=(0, 8))
         # El filtro activo conserva su color completo y lleva "✔"; los demás se ven atenuados.
+        # Cada pastilla muestra cuántas boletas hay en esa fase.
         self.filter_buttons = {}
+        self._conteos = {}
         opciones = [(self.FILTRO_TODOS, theme.NEUTRAL)] + list(zip(config.FASES, theme.PHASE_COLORS))
         for fase, color in opciones:
             if fase == self.FILTRO_TODOS:
@@ -143,26 +163,21 @@ class App(ctk.CTk):
             )
             button.pack(side="left", padx=2)
             self.filter_buttons[fase] = (button, color)
-        ctk.CTkButton(filter_frame, text="📊  Exportar reporte", width=150, height=30, font=theme.font(12, "bold"),
-                      fg_color=theme.SUCCESS, hover_color=theme.darken(theme.SUCCESS),
-                      command=self.exportar_reporte).pack(side="right")
 
-        # Tabla
+    def _build_tabla(self):
         self._style_treeview()
         tree_frame = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=6)
-        tree_frame.pack(expand=True, fill="both", padx=12, pady=(6, 12))
+        tree_frame.pack(expand=True, fill="both", padx=12, pady=(6, 0))
 
-        self.tree = ttk.Treeview(tree_frame, columns=('ID', 'Cuenta', 'Fecha', 'Fase', 'Uso'), show='headings')
-        self.tree.heading('ID', text='ID Boleta')
-        self.tree.heading('Cuenta', text='Cuenta')
-        self.tree.heading('Fecha', text='Fecha Creación')
-        self.tree.heading('Fase', text='Fase Actual')
-        self.tree.heading('Uso', text='Tipo de Uso')
-        self.tree.column('ID', width=80, anchor='center')
-        self.tree.column('Cuenta', width=200)
-        self.tree.column('Fecha', width=120, anchor='center')
-        self.tree.column('Fase', width=200)
-        self.tree.column('Uso', width=150)
+        # El ID va siempre primero: las acciones lo leen de values[0].
+        columnas = (('ID', 'Boleta', 70, 'center'), ('Usuario', 'Usuario', 230, 'w'),
+                    ('Cuenta', 'Cuenta', 150, 'w'), ('Fecha', 'Recibida', 110, 'center'),
+                    ('Fase', 'Fase actual', 190, 'w'), ('Uso', 'Tipo de uso', 190, 'w'))
+        self.tree = ttk.Treeview(tree_frame, columns=[c[0] for c in columnas], show='headings',
+                                 selectmode='browse')
+        for clave, titulo, ancho, alineacion in columnas:
+            self.tree.heading(clave, text=titulo)
+            self.tree.column(clave, width=ancho, anchor=alineacion)
         # Cada fila lleva un tinte suave del color de su fase.
         for fase, color in zip(config.FASES, theme.PHASE_COLORS):
             self.tree.tag_configure(fase, background=theme.lighten(color, 0.82))
@@ -171,7 +186,36 @@ class App(ctk.CTk):
         self.tree.configure(yscrollcommand=scrollbar.set)
         self.tree.pack(side="left", expand=True, fill="both", padx=(6, 0), pady=6)
         scrollbar.pack(side="right", fill="y", pady=6)
+
+        # Mensaje cuando no hay boletas que mostrar (se coloca encima de la tabla).
+        self.vacio_label = ctk.CTkLabel(tree_frame, text="", font=theme.font(13), text_color=theme.HINT,
+                                        fg_color=theme.PAPER, justify="center")
+
         self.tree.bind("<Double-1>", self.on_double_click)
+        self.tree.bind("<Return>", self.on_double_click)
+        self.tree.bind("<<TreeviewSelect>>", lambda _e: self._actualizar_seleccion())
+        self.tree.bind("<Button-3>", self._menu_fila)
+        self.menu_fila = crear_menu(self, [
+            ("Abrir boleta", self.abrir_seleccionada),
+            ("Nueva boleta con los datos de esta…", self.copy_selected_boleta),
+        ])
+
+    def _build_barra_seleccion(self):
+        """Barra inferior: qué boleta está elegida y las acciones que se pueden hacer con ella."""
+        barra = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=0)
+        barra.pack(side="bottom", fill="x", pady=(8, 0))
+        self.total_label = ctk.CTkLabel(barra, text="", font=theme.font(12), text_color=theme.HINT)
+        self.total_label.pack(side="left", padx=(20, 0), pady=10)
+
+        self.abrir_button = ctk.CTkButton(barra, text="Abrir boleta", width=130, font=theme.font(12, "bold"),
+                                          command=self.abrir_seleccionada, **theme.boton_primario(theme.INK))
+        self.abrir_button.pack(side="right", padx=(6, 20), pady=10)
+        self.copiar_button = ctk.CTkButton(barra, text="⧉  Nueva boleta con estos datos", width=220,
+                                           font=theme.font(12), command=self.copy_selected_boleta,
+                                           **theme.boton_secundario())
+        self.copiar_button.pack(side="right", padx=6, pady=10)
+        self.seleccion_label = ctk.CTkLabel(barra, text="", font=theme.font(12, "bold"), text_color=theme.TEXT)
+        self.seleccion_label.pack(side="right", padx=12, pady=10)
 
     def _style_treeview(self):
         style = ttk.Style(self)
@@ -184,36 +228,67 @@ class App(ctk.CTk):
         style.map("Treeview.Heading", background=[("active", theme.darken(theme.PHASE_COLORS[0]))])
         style.map("Treeview", background=[("selected", "#1F3B63")], foreground=[("selected", "white")])
 
-    def refresh_treeview(self, boletas):
+    def refresh_treeview(self, boletas, vacio="No hay boletas."):
+        """Llena la tabla; si no hay filas, muestra `vacio` en su lugar."""
         self.tree.delete(*self.tree.get_children())
         for row in boletas:
             values = (
                 row.get('ID Boleta', ''),
+                row.get('Nombre_Usuario', ''),
                 row.get('Cuenta', ''),
                 row.get('F1_Fecha', ''),
                 row.get('Fase Actual', ''),
                 row.get('Uso', ''),
             )
             self.tree.insert('', 'end', values=values, tags=(str(row.get('Fase Actual', '')),))
+        if boletas:
+            self.vacio_label.place_forget()
+        else:
+            self.vacio_label.configure(text=vacio)
+            self.vacio_label.place(relx=0.5, rely=0.4, anchor="center")
+        cantidad = len(boletas)
+        self.total_label.configure(text=f"{cantidad} boleta{'s' if cantidad != 1 else ''} en la lista. "
+                                        "Doble clic en una fila para abrirla.")
+        self._actualizar_seleccion()
 
     # --- Acciones de listado / búsqueda -----------------------------------
     def _search_boletas(self):
         field = self.search_field.get()
-        term = self.search_term.get().strip()
+        term = self.search_entry.get().strip()
         if not term:
-            messagebox.showwarning("Búsqueda Vacía", "Por favor ingrese un término para buscar.")
+            # Buscar sin texto equivale a ver todas (sin ventana de aviso).
+            self.show_all_boletas()
             return
         self._set_active_filter(None)
-        self.refresh_treeview(self._consultar(lambda: self.repo.search(field, term)))
+        self.refresh_treeview(self._consultar(lambda: self.repo.search(field, term)),
+                              vacio=f"Ninguna boleta coincide con «{term}» en {field}.\n"
+                                    "Revise el texto o elija otro campo en «Buscar por».")
 
     def show_all_boletas(self):
-        self.search_term.set("")
+        self._limpiar_busqueda()
+        boletas = self._consultar(self.repo.all)
+        self._actualizar_conteos(boletas)
         self._set_active_filter(self.FILTRO_TODOS)
-        self.refresh_treeview(self._consultar(self.repo.all))
+        self.refresh_treeview(boletas, vacio="Todavía no hay boletas.\nPulse «✚ Nueva boleta» para registrar la primera.")
+
+    def _limpiar_busqueda(self):
+        """Vacía el texto de búsqueda (CTkEntry vuelve a mostrar la ayuda si no tiene el foco)."""
+        if self.search_entry.get():
+            self.search_entry.delete(0, "end")
 
     def filter_boletas(self, fase):
         self._set_active_filter(fase)
-        self.refresh_treeview(self._consultar(lambda: self.repo.filter_by_phase(fase)))
+        self.refresh_treeview(self._consultar(lambda: self.repo.filter_by_phase(fase)),
+                              vacio=f"No hay boletas en «{fase}».")
+
+    def _actualizar_conteos(self, boletas):
+        """Cuántas boletas hay en cada fase (se muestra en las pastillas del filtro)."""
+        self._conteos = {fase: 0 for fase in config.FASES}
+        for boleta in boletas:
+            fase = str(boleta.get('Fase Actual', ''))
+            if fase in self._conteos:
+                self._conteos[fase] += 1
+        self._conteos[self.FILTRO_TODOS] = len(boletas)
 
     def _consultar(self, consulta):
         """Ejecuta una consulta de boletas; si la base de datos falla, avisa y devuelve []."""
@@ -227,8 +302,9 @@ class App(ctk.CTk):
         """Resalta el botón del filtro activo (None = ninguno, p. ej. tras una búsqueda)."""
         for nombre, (button, color) in self.filter_buttons.items():
             activo = nombre == fase
+            texto = f"{nombre}  ({self._conteos.get(nombre, 0)})"
             button.configure(
-                text=f"✔ {nombre}" if activo else nombre,
+                text=f"✔ {texto}" if activo else texto,
                 fg_color=color if activo else theme.lighten(color, 0.6),
                 text_color="white" if activo else theme.TEXT,
                 font=theme.font(12, "bold") if activo else theme.font(12),
@@ -238,13 +314,50 @@ class App(ctk.CTk):
     def open_new_boleta_window(self):
         BoletaForm(self)
 
+    def _id_seleccionado(self):
+        """ID de la boleta elegida en la tabla (o None)."""
+        seleccion = self.tree.selection()
+        if not seleccion:
+            return None
+        valores = self.tree.item(seleccion[0], 'values')
+        return int(valores[0]) if valores else None
+
+    def _actualizar_seleccion(self):
+        """Habilita las acciones de la barra inferior solo si hay una boleta elegida."""
+        boleta_id = self._id_seleccionado()
+        estado = "normal" if boleta_id is not None else "disabled"
+        # CTkButton no atenúa el relleno al deshabilitarse: se hace aquí para que se note.
+        self.abrir_button.configure(state=estado, fg_color=theme.INK if boleta_id is not None
+                                    else theme.lighten(theme.INK, 0.65))
+        self.copiar_button.configure(state=estado)
+        if boleta_id is None:
+            self.seleccion_label.configure(text="Elija una boleta de la lista", text_color=theme.HINT)
+            return
+        nombre = self.tree.item(self.tree.selection()[0], 'values')[1]
+        texto = f"Boleta {boleta_id}" + (f":  {nombre}" if nombre else "")
+        self.seleccion_label.configure(text=texto, text_color=theme.TEXT)
+
+    def _menu_fila(self, event):
+        """Clic derecho en una fila: la selecciona y muestra sus acciones."""
+        fila = self.tree.identify_row(event.y)
+        if not fila:
+            return
+        self.tree.selection_set(fila)
+        self.tree.focus(fila)
+        mostrar_menu(self.menu_fila, event.x_root, event.y_root)
+
+    def abrir_seleccionada(self):
+        boleta_id = self._id_seleccionado()
+        if boleta_id is not None:
+            BoletaForm(self, boleta_id=boleta_id)
+
     def copy_selected_boleta(self):
         """Nueva boleta con la Recepción de la seleccionada (usuario con varias impresiones)."""
-        selected_item = self.tree.focus()
-        if not selected_item:
-            messagebox.showwarning("Sin selección", "Seleccione la boleta que desea copiar.")
+        boleta_id = self._id_seleccionado()
+        if boleta_id is None:
+            messagebox.showwarning("Sin selección", "Elija en la lista la boleta cuyos datos quiere copiar.")
             return
-        BoletaForm(self, copiar_de=int(self.tree.item(selected_item, 'values')[0]))
+        BoletaForm(self, copiar_de=boleta_id)
 
     def open_config_window(self):
         ConfigWindow(self, al_guardar=self.show_all_boletas)
@@ -286,13 +399,10 @@ class App(ctk.CTk):
             messagebox.showinfo("Reporte", f"Reporte guardado en:\n{ruta}")
 
     def on_double_click(self, event):
-        item_id = self.tree.focus()
-        if not item_id:
+        # Doble clic en el encabezado de la tabla (no en una fila) no abre nada.
+        if event.type == tk.EventType.ButtonPress and not self.tree.identify_row(event.y):
             return
-        item_values = self.tree.item(item_id, 'values')
-        if not item_values:
-            return
-        BoletaForm(self, boleta_id=int(item_values[0]))
+        self.abrir_seleccionada()
 
     # --- API usada por BoletaForm -----------------------------------------
     def get_next_id(self):

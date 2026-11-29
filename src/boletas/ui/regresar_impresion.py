@@ -28,9 +28,8 @@ def fila_regresar_impresion(section):
     row = section.new_row()
     section.label(row, 0, "REIMPRESIÓN", "Volver a imprimir la pieza\n(se pide el motivo)")
     celda = section.cell(row, 1, colspan=3)
-    ctk.CTkButton(celda, text=TEXTO_BOTON, width=190, fg_color=theme.DANGER,
-                  hover_color=theme.darken(theme.DANGER),
-                  command=lambda: _abrir_dialogo(section)).pack(side="left")
+    ctk.CTkButton(celda, text=TEXTO_BOTON, width=190, command=lambda: _abrir_dialogo(section),
+                  **theme.boton_delicado()).pack(side="left")
     ctk.CTkLabel(celda, text="El intento actual queda en el historial; se borran los datos de "
                              "Impresión, Despegado y Entrega para registrar la nueva.",
                  font=theme.font(10), text_color=theme.HINT, wraplength=420,
@@ -96,11 +95,11 @@ def _abrir_dialogo(section):
         messagebox.showinfo(
             "Regresar a Impresión",
             "La pieza regresó a la Impresión y el intento anterior quedó en el historial.\n\n"
-            "Pulse «Guardar Cambios» para confirmarlo.", parent=form)
+            "Pulse «Guardar cambios» para confirmarlo.", parent=form)
 
     botones = ctk.CTkFrame(dialog, fg_color="transparent")
     botones.pack(pady=10)
-    ctk.CTkButton(botones, text="Regresar", width=110, fg_color=theme.DANGER,
+    ctk.CTkButton(botones, text="Cancelar", width=100, command=dialog.destroy,
+                  **theme.boton_secundario()).pack(side="left", padx=5)
+    ctk.CTkButton(botones, text="Regresar a Impresión", width=170, fg_color=theme.DANGER,
                   hover_color=theme.darken(theme.DANGER), command=confirmar).pack(side="left", padx=5)
-    ctk.CTkButton(botones, text="Cancelar", width=100, fg_color=theme.NEUTRAL,
-                  hover_color=theme.darken(theme.NEUTRAL), command=dialog.destroy).pack(side="left", padx=5)

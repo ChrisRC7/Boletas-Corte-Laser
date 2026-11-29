@@ -240,7 +240,7 @@ class PhaseSection:
         return frame
 
     def operator_row(self):
-        """Fila estándar de cada fase: OPERADOR | FECHA  HORA  [Hoy].
+        """Fila estándar de cada fase: OPERADOR | FECHA  HORA  [Ahora].
 
         Si en OPERADOR se escribe un correo o un carné, se sustituye por el
         nombre completo del estudiante según el Active Directory.
@@ -269,7 +269,7 @@ class PhaseSection:
         self.form.en_segundo_plano(lambda: usuarios.nombre_operador(texto), aplicar)
 
     def datetime_fields(self, row, col, fecha_key, hora_key):
-        """Campos de Fecha y Hora con un botón 'Hoy'.
+        """Campos de Fecha y Hora con un botón 'Ahora' (pone la fecha y hora actuales).
 
         Solo aceptan números y los separadores del formato (`/` en la fecha;
         `:` y am/pm en la hora). Al salir del campo se pasan al formato
@@ -286,7 +286,7 @@ class PhaseSection:
         hora.pack(side="left")
         hora.bind("<FocusOut>", lambda _e: self._normalizar(hora_key, normalizar_hora))
         ctk.CTkButton(
-            cell, text="Hoy", width=50, fg_color=self.color, hover_color=self.hover_color,
+            cell, text="Ahora", width=60, fg_color=self.color, hover_color=self.hover_color,
             command=lambda: self.form.set_datetime(fecha_key, hora_key),
         ).pack(side="left", padx=(8, 0))
 

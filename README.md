@@ -13,7 +13,7 @@ Si en la carpeta hay un `control_impresiones.xlsx` de versiones anteriores y
 todavía no existe la base de datos, sus boletas **se importan solas** la primera
 vez; el Excel no se modifica y queda como respaldo.
 
-El botón **📊 Exportar reporte** genera un Excel con el resumen del servicio
+**Herramientas ▾ → 📊 Exportar reporte a Excel…** genera un Excel con el resumen del servicio
 (indicadores y gráficos), las estadísticas por fase, uso, material, mes,
 impresora, carrera y operador, el detalle completo de las boletas, los usuarios
 y los fallos de impresión.
@@ -21,6 +21,31 @@ y los fallos de impresión.
 El formulario de cada boleta imita la **boleta impresa**: todas las fases están
 en una sola vista, una debajo de otra, cada una con su barra de color que se
 **despliega u oculta** al hacer clic.
+
+### La ventana principal
+
+```
+LAIMI  CONTROL DE IMPRESIONES               [Herramientas ▾] [✚ Nueva boleta]
+Buscar por [campo ▾] [texto…]                       [Buscar] [✕ Quitar búsqueda]
+Ver fase  [Todos (22)] [1. Recepción (3)] [2. Revisión (3)] …
+┌ Boleta │ Usuario │ Cuenta │ Recibida │ Fase actual │ Tipo de uso ┐
+└──────────────────────────────────────────────────────────────────┘
+22 boletas en la lista…     Boleta 3: Ana…  [⧉ Nueva boleta con estos datos] [Abrir boleta]
+```
+
+- Arriba solo está la acción principal, **✚ Nueva boleta** (`Ctrl+N`). Lo de
+  uso ocasional está agrupado en **Herramientas ▾**: Orden de impresión del
+  día, Historial y demanda de material, Exportar reporte a Excel y
+  Configuración.
+- **Buscar**: se elige el campo, se escribe y se pulsa Enter (`Ctrl+F` lleva
+  al cuadro; `Esc` o **✕ Quitar búsqueda** vuelve a mostrar todas). Buscar sin
+  texto muestra todas, sin ventana de aviso.
+- **Ver fase**: cada pastilla muestra cuántas boletas hay en esa fase.
+- Una boleta se abre con **doble clic**, **Enter** o **Abrir boleta**. La barra
+  inferior dice qué boleta está elegida; sus botones se activan al elegir una.
+  El **clic derecho** en una fila muestra las mismas acciones.
+- Si la lista queda vacía (búsqueda sin resultados, fase sin boletas) se
+  explica en la tabla qué pasó y qué hacer.
 
 ---
 
@@ -45,7 +70,7 @@ en una sola vista, una debajo de otra, cada una con su barra de color que se
   gramos, tiempo y datos del despegado/entrega) queda archivado en la boleta
   —se ve en la Fase 3, en «Reimpresiones»— y en el historial de impresiones;
   se vacían los datos de Impresión, Despegado y Entrega para registrar la
-  impresión nueva. Se confirma con «Guardar Cambios».
+  impresión nueva. Se confirma con «Guardar cambios».
 - **Autocompleta con el Active Directory** (solo lectura):
   - En **OPERADOR** se puede escribir el usuario del correo (con o sin
     `@estudiantec.cr`) o el carné: se sustituye por el nombre completo.
@@ -59,15 +84,15 @@ en una sola vista, una debajo de otra, cada una con su barra de color que se
     reemplazan a los anteriores (no hace falta borrar los campos a mano).
 - **Nombre del archivo** automático: `boleta-carné-n.º de impresión del usuario`
   (1 si es su primera boleta, 2 la segunda...).
-- **⧉ Copiar**: crea una boleta nueva con toda la Recepción de la boleta
-  seleccionada (para usuarios que traen varias impresiones), con el siguiente
+- **⧉ Nueva boleta con estos datos** (barra inferior o clic derecho): crea una
+  boleta nueva con toda la Recepción de la boleta seleccionada (para usuarios que traen varias impresiones), con el siguiente
   número de boleta, el siguiente número de impresión y la fecha/hora actual.
 - **Color del filamento** en la Recepción: lista con los colores disponibles del
   material elegido (se pueden marcar como agotados en la Configuración).
 - **Tipo de impresora** (MK4S, Core One Plus o Cualquiera) en la Revisión; la
   Impresión muestra dónde imprimir y solo deja elegir impresoras de ese tipo.
   Se puede desactivar desde la Configuración.
-- **⚙ Configuración**: edita precio, materiales, colores, resoluciones,
+- **Herramientas ▾ → ⚙ Configuración**: edita precio, materiales, colores, resoluciones,
   rellenos, usos/prioridades, impresoras y tipos **sin recompilar**. Se guarda
   en `configuracion.json` (junto a la base de datos); "Restaurar valores por defecto"
   vuelve a lo de `config.py`.
@@ -87,8 +112,8 @@ en una sola vista, una debajo de otra, cada una con su barra de color que se
   un proyecto `.3mf` (o un `.stl` si hay un perfil `.ini` en la Configuración)
   con `prusa-slicer-console.exe`. Si el perfil no tiene densidad de filamento
   los gramos se estiman con el volumen × densidad (`DENSIDAD_FILAMENTO`).
-- **📋 Orden de impresión**: calcula e imprime el orden óptimo del día (ver abajo).
-- **🕘 Historial y demanda** (solo consulta), en dos pestañas:
+- **Herramientas ▾ → 📋 Orden de impresión del día**: calcula e imprime el orden óptimo del día (ver abajo).
+- **Herramientas ▾ → 🕘 Historial y demanda de material** (solo consulta), en dos pestañas:
   - **Historial de impresiones**: cada vez que una pieza se puso en una
     impresora —incluidos los intentos que se reimprimieron, con su motivo—:
     fecha, hora, boleta, impresora (y su tipo), material, color, gramos,
@@ -138,9 +163,15 @@ gramos/tiempo aparecen en "Sin programar".
   guarda como `H:MM`. Esos campos solo aceptan números.
 - Los campos de **fecha** y **hora** de todas las fases solo aceptan números y
   los separadores del formato (`/` en la fecha; `:` y am/pm en la hora).
-- La barra inferior tiene **Anterior / Siguiente** (valida los campos
-  obligatorios antes de avanzar), el selector de **Fase Actual**,
-  **Expandir todo / Contraer todo** y **Guardar Cambios**.
+- El encabezado dice el número de boleta y si es nueva (o copia de otra).
+- La barra de arriba tiene, de izquierda a derecha: **Fase actual** con
+  **◀ Anterior**, el selector y **Siguiente ▶** (valida los campos
+  obligatorios antes de avanzar); **Vista ▾** (expandir o contraer todas las
+  fases, ir a la fase actual); y a la derecha **Cerrar** y **💾 Guardar
+  cambios** (`Ctrl+S`).
+- **Ahora** (junto a la fecha y hora de cada fase) pone la fecha y hora actuales.
+- Los botones de correo están junto a la casilla que marcan: en la Impresión,
+  fila **AVISO DE INICIO**; en el Despegado, junto a «Se imprimió correctamente».
 - Al abrir una boleta existente se despliega directamente su fase actual.
 
 ### Las 6 fases
@@ -186,7 +217,8 @@ Boletas Corte Laser/
     │   ├── outlook.py         # Abre los correos como borrador en Outlook (COM vía PowerShell)
     │   └── ui/                # Interfaz gráfica (CustomTkinter)
     │       ├── __init__.py
-    │       ├── theme.py       # Colores de cada fase y fuentes (imitan la boleta)
+    │       ├── theme.py       # Colores de cada fase, fuentes y estilos de botón (primario/secundario)
+    │       ├── menu_boton.py  # Botón «Texto ▾» que agrupa acciones y menús de clic derecho
     │       ├── main_window.py # Ventana principal (listado, búsqueda, filtros)
     │       ├── boleta_form.py # Orquestador del formulario (arma secciones, navega, guarda)
     │       ├── config_window.py # Ventana de Configuración
@@ -244,7 +276,7 @@ repositorio, pero la lógica de datos no sabe nada de la interfaz.
 | `correos.py`         | Asunto y cuerpo HTML de los correos al usuario a partir de los datos de la boleta. | Plantillas |
 | `outlook.py`         | Abre un correo como borrador en Outlook clásico (nunca lo envía solo).           | Adaptador |
 | `ui/main_window.py`  | Ventana principal: actúa como **controlador** entre la vista y el repositorio.   | Separación vista/lógica |
-| `ui/theme.py`        | Colores de cada fase y fuentes. Único lugar con la apariencia visual.            | Configuración centralizada |
+| `ui/theme.py`        | Colores de cada fase, fuentes y estilos de botón. Único lugar con la apariencia visual. | Configuración centralizada |
 | `ui/boleta_form.py`  | **Orquestador** del formulario: arma las secciones desplegables, navega y guarda; no conoce el detalle de cada fase. | Separación vista/lógica |
 | `ui/phases/`         | **Una fase por archivo.** Cada fase (sección desplegable) es una clase autocontenida con sus widgets, callbacks y carga/guardado. | **Strategy / Plugin** |
 

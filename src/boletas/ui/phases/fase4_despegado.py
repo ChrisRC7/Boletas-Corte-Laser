@@ -24,10 +24,11 @@ class Phase4Despegado(PhaseSection):
         row = self.new_row()
         self.checkbox(frame, 'F4_Imprimio_Correctamente', "Se imprimió correctamente").grid(
             row=row, column=0, columnspan=2, sticky="w", padx=PAD_X, pady=PAD_Y)
+        # Igual que el aviso de inicio de la Impresión: botón y, al lado, la casilla que marca.
         correo = self.cell(row, 2, colspan=2)
-        self.checkbox(correo, 'F4_Envio_Correo', "Envío de correo de notificación de finalización",
-                      text_color=theme.ACCENT_RED).pack(side="left")
         boton_correo(self, correo, correos.FINALIZACION, "✉  Correo de finalización", width=170,
-                     al_abrir=lambda: self.vars['F4_Envio_Correo'].set(True)).pack(side="left", padx=(10, 0))
+                     al_abrir=lambda: self.vars['F4_Envio_Correo'].set(True)).pack(side="left")
+        self.checkbox(correo, 'F4_Envio_Correo', "Envío de correo de notificación de finalización",
+                      text_color=theme.ACCENT_RED).pack(side="left", padx=(14, 0))
 
         fila_regresar_impresion(self)

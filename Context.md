@@ -43,7 +43,7 @@ _Última revisión: 2026-11-13._
   `config.CAMPOS_REINICIO_REIMPRESION` (F3 operador/fecha/hora/impresora/correo
   y todo F4/F5; fallos, notas y confirmación se conservan) y llama a
   `BoletaForm.regresar_a_fase(2)`, el único caso en que una boleta retrocede
-  (`_fase_maxima` baja). Se aplica al pulsar «Guardar Cambios». Como F3 queda
+  (`_fase_maxima` baja). Se aplica al pulsar «Guardar cambios». Como F3 queda
   sin operador, `PhaseDetector` da Revisión, pero `Fase Actual` se guarda
   como Impresión y el planificador la vuelve a listar como pendiente.
 
@@ -102,7 +102,7 @@ _Última revisión: 2026-11-13._
 
 ## Reporte en Excel (implementado)
 
-- Botón «📊 Exportar reporte» de la ventana principal → `reporte.generar`.
+- **Herramientas ▾ → Exportar reporte a Excel…** de la ventana principal → `reporte.generar`.
 - `metricas.py` calcula los totales y desgloses; `reporte.py` solo les da
   forma con openpyxl. Hojas: **Resumen** (8 indicadores + gráficos de barras),
   **Estadísticas** (tablas por fase, uso, material, color, mes, impresora,
@@ -226,8 +226,30 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
   impresora, sin canceladas; En impresión = Impresión con impresora;
   Consumido = gramos del historial (total y `DIAS_RECIENTES` = 30 días).
   Rollos = `ceil(gramos pendientes / GRAMOS_POR_ROLLO)`.
-- Ventana `ui/historial_window.py`, botón «🕘 Historial y demanda» de la
-  ventana principal.
+- Ventana `ui/historial_window.py`, en **Herramientas ▾ → Historial y demanda
+  de material** de la ventana principal.
+
+## Interfaz: jerarquía de botones (2026-11-29)
+
+- Revisión de usabilidad: la ventana principal tenía 7 botones de colores
+  compitiendo (Añadir, Copiar, Configuración, Orden, Historial, Exportar...).
+  Ahora hay **un botón primario por zona** (`theme.boton_primario`: relleno de
+  color) y el resto son secundarios (`theme.boton_secundario`: blanco con
+  borde); las acciones que deshacen trabajo usan `theme.boton_delicado` (rojo
+  sin relleno).
+- Lo de uso ocasional se agrupa en menús `ui/menu_boton.py` (`MenuBoton`):
+  **Herramientas ▾** en la ventana principal y **Vista ▾** (expandir/contraer)
+  en el formulario. El mismo módulo arma el menú de clic derecho de la tabla.
+- Ventana principal: barra inferior con la boleta seleccionada y sus acciones
+  (Abrir, Nueva boleta con estos datos), columna **Usuario**, conteo por fase
+  en los filtros y mensaje cuando la lista queda vacía. El ID sigue siendo la
+  primera columna de la tabla (las acciones leen `values[0]`).
+- Formulario: el selector de fase quedó entre Anterior y Siguiente (sigue
+  siendo la única forma de pasar a Cancelación); botones Cerrar y Guardar
+  cambios a la derecha; «Hoy» pasó a «Ahora»; los correos quedan junto a su
+  casilla (fila AVISO DE INICIO en la Impresión).
+- Se mantuvieron a propósito los colores de fase y las etiquetas en mayúsculas
+  porque copian la boleta en papel.
 
 ## Notas de diseño para lo que viene
 

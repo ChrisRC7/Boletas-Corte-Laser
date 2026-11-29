@@ -87,6 +87,7 @@ src/boletas/prusaslicer.py  → gramos y tiempo desde G-code/.bgcode/3MF de Prus
 src/boletas/correos.py      → plantillas de los correos al usuario (autorización, inicio, finalización)
 src/boletas/outlook.py      → abre un correo como borrador en Outlook (COM vía PowerShell, nunca envía solo)
 src/boletas/ui/main_window.py → App: listado, búsqueda, filtro por fase (controlador)
+src/boletas/ui/menu_boton.py → botón «Texto ▾» que agrupa acciones (Herramientas, Vista) y menús de clic derecho
 src/boletas/ui/boleta_form.py → BoletaForm: orquesta las secciones, navega (bloqueo de fases), valida, guarda
 src/boletas/ui/config_window.py · plan_window.py · tabla_editable.py → Configuración y Orden de impresión
 src/boletas/ui/importar_slicer.py → botón «Desde PrusaSlicer…» (Recepción; llena también gramos y tiempo de la Revisión)
@@ -94,7 +95,7 @@ src/boletas/ui/enviar_correo.py → botones «✉ …» de correo (Impresión y 
 src/boletas/ui/regresar_impresion.py → botón «↩ Regresar a Impresión» (Despegado y Entrega)
 src/boletas/ui/historial_window.py → ventana «🕘 Historial y demanda» (dos pestañas, solo consulta)
 src/boletas/ui/phases/      → una PhaseSection por fase + registro PHASE_CLASSES
-src/boletas/ui/theme.py     → colores de cada fase y fuentes
+src/boletas/ui/theme.py     → colores de cada fase, fuentes y estilos de botón (primario/secundario/delicado)
 ```
 
 Dependencias apuntan hacia adentro: UI → services/config → repository. La capa
