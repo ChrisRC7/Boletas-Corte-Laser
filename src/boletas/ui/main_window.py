@@ -92,9 +92,11 @@ class App(ctk.CTk):
         self._build_barra_seleccion()  # Se empaca abajo antes que la tabla, que llena el resto.
         self._build_tabla()
 
-        # Atajos de teclado para las acciones más usadas.
-        self.bind("<Control-n>", lambda _e: self.open_new_boleta_window())
-        self.bind("<Control-f>", lambda _e: self.search_entry.focus_set())
+        # Atajos de teclado para las acciones más usadas (también con Bloq Mayús).
+        for tecla in ("n", "N"):
+            self.bind(f"<Control-{tecla}>", lambda _e: self.open_new_boleta_window())
+        for tecla in ("f", "F"):
+            self.bind(f"<Control-{tecla}>", lambda _e: self.search_entry.focus_set())
 
     def _build_encabezado(self):
         banner = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=0)
@@ -128,11 +130,12 @@ class App(ctk.CTk):
         ctk.CTkOptionMenu(search_frame, variable=self.search_field, values=config.CAMPOS_BUSQUEDA,
                           width=130, font=theme.font(12), fg_color=theme.INK,
                           button_color=theme.darken(theme.INK, 0.1),
-                          button_hover_color=theme.darken(theme.INK, 0.3)).pack(side="left")
+                          button_hover_color=theme.darken(theme.INK, 0.3),
+                          command=lambda _campo: self._actualizar_ayuda_busqueda()).pack(side="left")
 
         self.search_entry = ctk.CTkEntry(search_frame, width=300,
-                                         font=theme.font(12), border_color=theme.BORDER,
-                                         placeholder_text="Escriba y pulse Enter (p. ej. un carné o un número de boleta)")
+                                         font=theme.font(12), border_color=theme.BORDER)
+        self._actualizar_ayuda_busqueda()
         self.search_entry.pack(side="left", padx=6, fill="x", expand=True)
         self.search_entry.bind("<Return>", lambda _event: self._search_boletas())
         self.search_entry.bind("<Escape>", lambda _event: self.show_all_boletas())
@@ -270,6 +273,11 @@ class App(ctk.CTk):
         self._actualizar_conteos(boletas)
         self._set_active_filter(self.FILTRO_TODOS)
         self.refresh_treeview(boletas, vacio="Todavía no hay boletas.\nPulse «✚ Nueva boleta» para registrar la primera.")
+
+    def _actualizar_ayuda_busqueda(self):
+        """El texto de ayuda del cuadro de búsqueda dice qué se espera según el campo elegido."""
+        self.search_entry.configure(
+            placeholder_text=f"Escriba lo que busca en «{self.search_field.get()}» y pulse Enter")
 
     def _limpiar_busqueda(self):
         """Vacía el texto de búsqueda (CTkEntry vuelve a mostrar la ayuda si no tiene el foco)."""

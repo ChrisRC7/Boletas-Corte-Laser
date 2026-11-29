@@ -172,7 +172,8 @@ class BoletaForm(ctk.CTkToplevel):
         ctk.CTkButton(controls, text="Cerrar", width=90, command=self._al_cerrar,
                       **secundario).pack(side="right", padx=6, pady=10)
 
-        self.bind("<Control-s>", lambda _e: self.guardar_cambios())
+        for tecla in ("s", "S"):  # También con Bloq Mayús.
+            self.bind(f"<Control-{tecla}>", lambda _e: self.guardar_cambios())
 
     def _bring_to_front(self):
         # La ventana pudo cerrarse antes (p. ej. si la boleta no existía).
