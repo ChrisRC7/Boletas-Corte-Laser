@@ -88,6 +88,7 @@ src/boletas/correos.py      → plantillas de los correos al usuario (autorizaci
 src/boletas/outlook.py      → abre un correo como borrador en Outlook (COM vía PowerShell, nunca envía solo)
 src/boletas/ui/main_window.py → App: listado, búsqueda, filtro por fase (controlador)
 src/boletas/ui/menu_boton.py → botón «Texto ▾» que agrupa acciones (Herramientas, Vista) y menús de clic derecho
+src/boletas/ui/componentes.py → piezas comunes de las ventanas: encabezado, barra de botones, AvisoVacio, barras de desplazamiento, tamaño según la pantalla
 src/boletas/ui/boleta_form.py → BoletaForm: orquesta las secciones, navega (bloqueo de fases), valida, guarda
 src/boletas/ui/config_window.py · plan_window.py · tabla_editable.py → Configuración y Orden de impresión
 src/boletas/ui/importar_slicer.py → botón «Desde PrusaSlicer…» (Recepción; llena también gramos y tiempo de la Revisión)

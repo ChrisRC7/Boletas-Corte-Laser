@@ -17,6 +17,7 @@ import customtkinter as ctk
 
 from .. import planificador
 from . import theme
+from .componentes import AvisoVacio, ajustar_a_pantalla, barra_botones, barras_desplazamiento, encabezado
 
 COLOR = theme.PHASE_COLORS[2]
 
@@ -28,8 +29,7 @@ class PlanWindow(ctk.CTkToplevel):
         self.servicio = servicio
         self.plan = None
         self.title("Orden de impresión del día")
-        self.geometry("1180x700")
-        self.minsize(900, 520)
+        ajustar_a_pantalla(self, 1180, 700, min_ancho=900, min_alto=480)
         self.configure(fg_color=theme.BG)
 
         self._construir()
@@ -42,23 +42,21 @@ class PlanWindow(ctk.CTkToplevel):
 
     # --- Construcción -------------------------------------------------------
     def _construir(self):
-        encabezado = ctk.CTkFrame(self, fg_color=COLOR, corner_radius=0)
-        encabezado.pack(fill="x")
-        ctk.CTkLabel(encabezado, text="ORDEN DE IMPRESIÓN", font=theme.font(16, "bold"),
-                     text_color="white").pack(side="left", padx=16, pady=8)
-        self.generado_label = ctk.CTkLabel(encabezado, text="", font=theme.font(12), text_color="white")
+        cabecera = encabezado(self, "ORDEN DE IMPRESIÓN", COLOR)
+        self.generado_label = ctk.CTkLabel(cabecera, text="", font=theme.font(12), text_color="white")
         self.generado_label.pack(side="right", padx=16)
 
-        botones = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=0)
-        botones.pack(side="bottom", fill="x")
+        # Igual que en las demás ventanas: la acción principal en la esquina derecha.
+        botones = barra_botones(self)
         secundario = theme.boton_secundario()
         ctk.CTkButton(botones, text="🔄  Recalcular", width=130, command=lambda: self.recalcular(releer=True),
                       **secundario).pack(side="left", padx=12, pady=10)
+        self.imprimir_button = ctk.CTkButton(botones, text="🖨  Imprimir orden", width=160,
+                                             font=theme.font(13, "bold"), command=self.imprimir,
+                                             **theme.boton_primario(COLOR))
+        self.imprimir_button.pack(side="right", padx=(6, 12), pady=10)
         ctk.CTkButton(botones, text="Cerrar", width=100, command=self.destroy,
-                      **secundario).pack(side="right", padx=12, pady=10)
-        ctk.CTkButton(botones, text="🖨  Imprimir", width=130, font=theme.font(13, "bold"),
-                      fg_color=COLOR, hover_color=theme.darken(COLOR),
-                      command=self.imprimir).pack(side="right", pady=10)
+                      **secundario).pack(side="right", padx=6, pady=10)
 
         # Impresoras: casilla para incluir/excluir cada una del plan.
         marco = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=6)
@@ -85,10 +83,9 @@ class PlanWindow(ctk.CTkToplevel):
                               anchor='w' if columna in ('Impresora', 'Usuario', 'Filamento', 'Nota') else 'center')
         self.tabla.tag_configure('par', background=theme.lighten(COLOR, 0.85))
         self.tabla.tag_configure('impar', background=theme.PAPER)
-        barra = ctk.CTkScrollbar(tabla_frame, command=self.tabla.yview)
-        self.tabla.configure(yscrollcommand=barra.set)
+        barras_desplazamiento(tabla_frame, self.tabla)
         self.tabla.pack(side="left", expand=True, fill="both", padx=(6, 0), pady=6)
-        barra.pack(side="right", fill="y", pady=6)
+        self.aviso_vacio = AvisoVacio(tabla_frame)
 
         # Resumen: rollos y boletas sin programar.
         self.resumen = ctk.CTkTextbox(self, height=120, font=(theme.FONT_FAMILY, 11), wrap="word",
@@ -120,7 +117,7 @@ class PlanWindow(ctk.CTkToplevel):
             self.disponibles[impresora.numero] = var
             ctk.CTkCheckBox(
                 self.impresoras_frame, text=f"{impresora.numero} · {impresora.tipo} — {estado}",
-                variable=var, command=self.recalcular, font=theme.font(11), width=260,
+                variable=var, command=self.recalcular, font=theme.font(11), width=205,
                 checkbox_width=18, checkbox_height=18, fg_color=COLOR, hover_color=theme.darken(COLOR),
             ).grid(row=n // 4, column=n % 4, sticky="w", padx=4, pady=2)
 
@@ -147,6 +144,14 @@ class PlanWindow(ctk.CTkToplevel):
                     f"{impresora.numero} · {impresora.tipo}", orden, plan.hora(a.inicio), plan.hora(a.fin),
                     t.boleta_id, t.usuario, planificador.nombre_filamento(t.filamento),
                     f"{t.gramos:.0f}", planificador.duracion_texto(t.minutos), t.prioridad, " · ".join(notas)))
+
+        if not any(i.disponible for i in plan.impresoras):
+            aviso = "No hay impresoras marcadas.\nMarque arriba las que se pueden usar hoy."
+        else:
+            aviso = ("No hay trabajos listos para imprimir.\n"
+                     "Una boleta entra al plan cuando su Revisión y Preparación está completa.")
+        self.aviso_vacio.actualizar(not self.tabla.get_children(), aviso)
+        theme.activar_primario(self.imprimir_button, bool(plan.asignaciones), COLOR)
 
         lineas = ["ROLLOS DEL DÍA (máximo abiertos a la vez por material y color):"]
         lineas += [f"   • {planificador.nombre_filamento(f)}: {g:.0f} g → {r} rollo(s)" for f, g, r in plan.rollos]

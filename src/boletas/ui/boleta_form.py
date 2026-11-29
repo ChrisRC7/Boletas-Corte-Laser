@@ -30,6 +30,7 @@ import customtkinter as ctk
 from .. import catalogo, config, fechas
 from ..services import PhaseDetector
 from . import theme
+from .componentes import ajustar_a_pantalla
 from .menu_boton import MenuBoton
 from .phases import build_phases
 
@@ -56,8 +57,7 @@ class BoletaForm(ctk.CTkToplevel):
             self.title(f"Nueva Boleta (copia de la #{copiar_de})")
         else:
             self.title("Añadir Nueva Boleta de Impresión")
-        self.geometry("1020x860")
-        self.minsize(900, 560)
+        ajustar_a_pantalla(self, 1020, 860, min_ancho=900, min_alto=520)
         self.configure(fg_color=theme.BG)
 
         self._build_banner(copiar_de)

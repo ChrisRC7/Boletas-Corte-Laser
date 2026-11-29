@@ -250,6 +250,17 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
   casilla (fila AVISO DE INICIO en la Impresión).
 - Se mantuvieron a propósito los colores de fase y las etiquetas en mayúsculas
   porque copian la boleta en papel.
+- Ventanas de Herramientas con el mismo esquema (`ui/componentes.py`):
+  encabezado de color, barra inferior con la acción principal en la esquina
+  derecha (Guardar configuración, Imprimir orden, Abrir boleta) y
+  `theme.activar_primario` para atenuarla cuando no aplica. El Historial ganó
+  «Abrir boleta» (antes solo doble clic); Restaurar valores por defecto es
+  `boton_delicado`. Avisos de tabla vacía (`AvisoVacio`) en la principal, el
+  orden de impresión y el historial.
+- Pantallas pequeñas: `ajustar_a_pantalla` recorta el tamaño inicial a la
+  pantalla (en 1366×768 el formulario abre a 678 px de alto en vez de 860) y
+  las tablas anchas (orden, historial) muestran una barra horizontal solo
+  cuando no caben. Revisado con capturas de cada ventana a su tamaño mínimo.
 
 ## Notas de diseño para lo que viene
 

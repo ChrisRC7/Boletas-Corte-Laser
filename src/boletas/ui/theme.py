@@ -78,6 +78,17 @@ def boton_secundario():
                 border_width=1, border_color=BORDER)
 
 
+def activar_primario(boton, activo, color=INK):
+    """Habilita o deshabilita un botón primario; deshabilitado se ve atenuado.
+
+    CTkButton no cambia el relleno al deshabilitarse, así que sin esto un
+    botón inactivo parece igual de pulsable.
+    """
+    boton.configure(state="normal" if activo else "disabled",
+                    fg_color=color if activo else lighten(color, 0.65),
+                    text_color_disabled=lighten(color, 0.92))
+
+
 def boton_delicado():
     """Acciones que deshacen trabajo (p. ej. Regresar a Impresión): rojas, pero sin relleno."""
     return dict(fg_color=PAPER, hover_color=lighten(DANGER, 0.88), text_color=DANGER,

@@ -47,6 +47,14 @@ Ver fase  [Todos (22)] [1. Recepción (3)] [2. Revisión (3)] …
 - Si la lista queda vacía (búsqueda sin resultados, fase sin boletas) se
   explica en la tabla qué pasó y qué hacer.
 
+Todas las ventanas siguen el mismo orden: título de color arriba y, abajo,
+acciones de apoyo a la izquierda y **Cerrar/Cancelar + la acción principal**
+en la esquina derecha (Guardar cambios, Guardar configuración, Imprimir orden,
+Abrir boleta). La acción principal se ve atenuada mientras no se puede usar.
+Las ventanas abren con un tamaño que cabe en la pantalla (también en laptops
+de 768 px de alto) y, si una tabla no cabe a lo ancho, aparece una barra para
+desplazarse a las columnas de la derecha.
+
 ---
 
 ## 🎯 ¿Qué hace?
@@ -119,7 +127,7 @@ Ver fase  [Todos (22)] [1. Recepción (3)] [2. Revisión (3)] …
     fecha, hora, boleta, impresora (y su tipo), material, color, gramos,
     tiempo, operador, usuario y resultado (En impresión, Despegada, Entregada,
     Cancelada o Reimpresa). Se filtra por impresora, material, color y un
-    texto (boleta, carné, usuario, pieza, operador o motivo). Doble clic abre
+    texto (boleta, carné, usuario, pieza, operador o motivo). «Abrir boleta» o doble clic abre
     la boleta.
   - **Demanda de material**: por material y color, cuántas boletas y gramos
     están pendientes de imprimir (y rollos estimados), cuántas aún no tienen
@@ -142,7 +150,7 @@ impresoras activas:
   `ceil(gramos / 1000)` rollos a la vez.
 - A igual hora de inicio se prefiere la impresora que ya tiene ese filamento.
 
-En la ventana se pueden sacar impresoras del plan y recalcular. **Imprimir**
+En la ventana se pueden sacar impresoras del plan y recalcular. **Imprimir orden**
 manda el reporte a la impresora predeterminada de Windows. Los trabajos sin
 gramos/tiempo aparecen en "Sin programar".
 
@@ -219,6 +227,7 @@ Boletas Corte Laser/
     │       ├── __init__.py
     │       ├── theme.py       # Colores de cada fase, fuentes y estilos de botón (primario/secundario)
     │       ├── menu_boton.py  # Botón «Texto ▾» que agrupa acciones y menús de clic derecho
+    │       ├── componentes.py # Encabezado, barra de botones, aviso de lista vacía, tamaño según la pantalla
     │       ├── main_window.py # Ventana principal (listado, búsqueda, filtros)
     │       ├── boleta_form.py # Orquestador del formulario (arma secciones, navega, guarda)
     │       ├── config_window.py # Ventana de Configuración

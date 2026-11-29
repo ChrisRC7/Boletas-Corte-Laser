@@ -16,6 +16,7 @@ import customtkinter as ctk
 
 from .. import ajustes, config
 from . import theme
+from .componentes import ajustar_a_pantalla, barra_botones, encabezado
 from .tabla_editable import TablaEditable
 
 COLOR = theme.PHASE_COLORS[0]
@@ -42,8 +43,7 @@ class ConfigWindow(ctk.CTkToplevel):
         self.parent_app = parent_app
         self.al_guardar = al_guardar
         self.title("Configuración")
-        self.geometry("860x640")
-        self.minsize(760, 520)
+        ajustar_a_pantalla(self, 860, 640, min_ancho=760, min_alto=480)
         self.configure(fg_color=theme.BG)
         self.campos = {}  # nombre -> tk.Variable de los campos sencillos
 
@@ -60,16 +60,18 @@ class ConfigWindow(ctk.CTkToplevel):
             hijo.destroy()
         self.campos = {}
 
-        botones = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=0)
-        botones.pack(side="bottom", fill="x")
-        secundario = theme.boton_secundario()
-        ctk.CTkButton(botones, text="Restaurar valores por defecto", width=200, command=self._restaurar,
-                      **secundario).pack(side="left", padx=12, pady=10)
-        ctk.CTkButton(botones, text="💾  Guardar", width=130, font=theme.font(13, "bold"),
-                      fg_color=theme.SUCCESS, hover_color=theme.darken(theme.SUCCESS),
-                      command=self._guardar).pack(side="right", padx=12, pady=10)
+        cabecera = encabezado(self, "CONFIGURACIÓN", COLOR)
+        ctk.CTkLabel(cabecera, text="Los cambios se aplican a las boletas que abra después de guardar.",
+                     font=theme.font(12), text_color="white").pack(side="right", padx=16)
+
+        # Restaurar borra lo guardado: rojo sin relleno, lejos de Guardar.
+        botones = barra_botones(self)
+        ctk.CTkButton(botones, text="Restaurar valores por defecto…", width=210, command=self._restaurar,
+                      **theme.boton_delicado()).pack(side="left", padx=12, pady=10)
+        ctk.CTkButton(botones, text="💾  Guardar configuración", width=190, font=theme.font(13, "bold"),
+                      command=self._guardar, **theme.boton_primario()).pack(side="right", padx=(6, 12), pady=10)
         ctk.CTkButton(botones, text="Cancelar", width=100, command=self.destroy,
-                      **secundario).pack(side="right", pady=10)
+                      **theme.boton_secundario()).pack(side="right", padx=6, pady=10)
 
         self.pestanas = ctk.CTkTabview(self, fg_color=theme.PAPER, segmented_button_selected_color=COLOR,
                                        command=self._al_cambiar_pestana)

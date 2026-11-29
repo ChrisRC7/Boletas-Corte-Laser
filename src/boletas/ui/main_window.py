@@ -22,6 +22,7 @@ from ..repository import BoletaRepository, ErrorDatos
 from ..services import UsuarioService
 from . import theme
 from .boleta_form import BoletaForm
+from .componentes import AvisoVacio, ajustar_a_pantalla
 from .config_window import ConfigWindow
 from .historial_window import HistorialWindow
 from .menu_boton import MenuBoton, crear_menu, mostrar_menu
@@ -37,7 +38,7 @@ class App(ctk.CTk):
         theme.setup()
         super().__init__()
         self.title("LAIMI - Control de Impresiones")
-        self.geometry("1200x650")
+        ajustar_a_pantalla(self, 1200, 650, min_ancho=980, min_alto=520)
         self.configure(fg_color=theme.BG)
 
         # Los ajustes guardados desde la interfaz se aplican antes de usar config.
@@ -191,8 +192,7 @@ class App(ctk.CTk):
         scrollbar.pack(side="right", fill="y", pady=6)
 
         # Mensaje cuando no hay boletas que mostrar (se coloca encima de la tabla).
-        self.vacio_label = ctk.CTkLabel(tree_frame, text="", font=theme.font(13), text_color=theme.HINT,
-                                        fg_color=theme.PAPER, justify="center")
+        self.aviso_vacio = AvisoVacio(tree_frame)
 
         self.tree.bind("<Double-1>", self.on_double_click)
         self.tree.bind("<Return>", self.on_double_click)
@@ -244,11 +244,7 @@ class App(ctk.CTk):
                 row.get('Uso', ''),
             )
             self.tree.insert('', 'end', values=values, tags=(str(row.get('Fase Actual', '')),))
-        if boletas:
-            self.vacio_label.place_forget()
-        else:
-            self.vacio_label.configure(text=vacio)
-            self.vacio_label.place(relx=0.5, rely=0.4, anchor="center")
+        self.aviso_vacio.actualizar(not boletas, vacio)
         cantidad = len(boletas)
         self.total_label.configure(text=f"{cantidad} boleta{'s' if cantidad != 1 else ''} en la lista. "
                                         "Doble clic en una fila para abrirla.")
@@ -333,11 +329,8 @@ class App(ctk.CTk):
     def _actualizar_seleccion(self):
         """Habilita las acciones de la barra inferior solo si hay una boleta elegida."""
         boleta_id = self._id_seleccionado()
-        estado = "normal" if boleta_id is not None else "disabled"
-        # CTkButton no atenúa el relleno al deshabilitarse: se hace aquí para que se note.
-        self.abrir_button.configure(state=estado, fg_color=theme.INK if boleta_id is not None
-                                    else theme.lighten(theme.INK, 0.65))
-        self.copiar_button.configure(state=estado)
+        theme.activar_primario(self.abrir_button, boleta_id is not None)
+        self.copiar_button.configure(state="normal" if boleta_id is not None else "disabled")
         if boleta_id is None:
             self.seleccion_label.configure(text="Elija una boleta de la lista", text_color=theme.HINT)
             return
