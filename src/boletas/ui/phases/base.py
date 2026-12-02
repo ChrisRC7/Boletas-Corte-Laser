@@ -11,9 +11,12 @@ hacer clic despliega u oculta su contenido. Una fase cuyas fases previas no
 están completas está **bloqueada** (🔒, barra atenuada); en cuanto se
 completan, un clic en su barra la abre y la hace la fase actual.
 
+Los datos de la fase viven en variables (`form.vars`, ver `ui/variables.py`)
+enlazadas a los widgets: la lógica de cada fase lee y escribe las variables.
+
 Contrato que puede implementar cada fase:
     index              -> índice de la fase (0..5), enlaza con config.FASES (obligatorio)
-    build_widgets(f)   -> construye los widgets dentro del frame `f` (obligatorio)
+    build_widgets(f)   -> construye los widgets dentro del marco `f` (obligatorio)
     on_populate(data)  -> carga datos específicos al editar una boleta (opcional)
     on_collect(out)    -> añade datos específicos al diccionario a guardar (opcional)
     on_valores_externos(claves) -> reacciona a variables llenadas desde fuera,
@@ -24,21 +27,22 @@ Contrato que puede implementar cada fase:
 El título y el color de la barra salen de config.FASES y theme.PHASE_COLORS.
 """
 
-import re
-import tkinter as tk
-from tkinter import messagebox
-
-import customtkinter as ctk
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
+                               QPlainTextEdit, QVBoxLayout, QWidget)
 
 from ... import config
 from ...fechas import normalizar_fecha, normalizar_hora
-from .. import theme
+from .. import dialogos, theme
+from ..componentes import boton, texto
+from ..enlaces import (GrupoOpciones, al_perder_foco, enlazar_casilla, enlazar_texto, enlazar_texto_largo,
+                       restringir)
+from ..variables import Variable, VariableBool
 
 # Columnas de la cuadrícula de cada sección:  etiqueta | campo | etiqueta | campo
 LABEL_COLUMNS = (0, 2)
 FIELD_COLUMNS = (1, 3)
-PAD_X = 12
-PAD_Y = 5
+ANCHO_ETIQUETA = 190  # Igual en todas las fases, para que los campos queden alineados.
 
 # Lo que se puede escribir (o pegar) en los campos con formato fijo. Los
 # patrones validan el texto completo mientras se teclea, así que aceptan
@@ -50,6 +54,82 @@ PATRON_MINUTOS = r"\d{0,4}"                                        # tiempo: min
 PATRON_ENTERO = r"\d{0,4}"                                         # cantidades (copias)
 PATRON_DECIMAL = r"\d{0,6}([.,]\d{0,2})?"                          # gramos (12.5 o 12,5)
 PATRON_TELEFONO = r"[\d\s+()-]{0,20}"                              # dígitos, espacios, +, -, ()
+
+
+class EncabezadoFase(QFrame):
+    """Barra de color de una fase: flecha o candado, título e insignias. Se pulsa como un botón."""
+
+    pulsado = Signal()
+
+    def __init__(self, color):
+        super().__init__()
+        self.setObjectName("encabezadoFase")
+        theme.marcar(self, color=color, abierta=False, bloqueada=False)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.TabFocus)
+        self.setMinimumHeight(42)
+        fila = QHBoxLayout(self)
+        fila.setContentsMargins(16, 6, 12, 6)
+        fila.setSpacing(10)
+        self.flecha = QLabel()
+        self.flecha.setFixedWidth(22)
+        self.titulo = QLabel()
+        self.titulo.setObjectName("tituloFase")
+        self.completa = QLabel("✓  Completa")
+        self.actual = QLabel("●  Fase actual")
+        for insignia in (self.completa, self.actual):
+            insignia.setObjectName("insignia")
+        fila.addWidget(self.flecha)
+        fila.addWidget(self.titulo)
+        fila.addStretch(1)
+        fila.addWidget(self.completa)
+        fila.addWidget(self.actual)
+
+    def actualizar(self, titulo, abierta, bloqueada, completa, actual):
+        self.flecha.setText("🔒" if bloqueada else ("▼" if abierta else "▶"))
+        self.titulo.setText(titulo)
+        self.completa.setVisible(completa)
+        self.actual.setVisible(actual)
+        self.setToolTip("Complete primero las fases anteriores" if bloqueada else "")
+        if self.property("abierta") != abierta or self.property("bloqueada") != bloqueada:
+            theme.marcar(self, abierta=abierta, bloqueada=bloqueada)
+
+    def mouseReleaseEvent(self, evento):
+        if evento.button() == Qt.LeftButton and self.rect().contains(evento.position().toPoint()):
+            self.pulsado.emit()
+        super().mouseReleaseEvent(evento)
+
+    def keyPressEvent(self, evento):
+        if evento.key() in (Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter):
+            self.pulsado.emit()
+            return
+        super().keyPressEvent(evento)
+
+
+class Celda(QWidget):
+    """Grupo de widgets dentro de una celda de la sección (en una cuadrícula propia, alineada a la izquierda)."""
+
+    def __init__(self):
+        super().__init__()
+        self.grid = QGridLayout(self)
+        self.grid.setContentsMargins(0, 0, 0, 0)
+        self.grid.setHorizontalSpacing(10)
+        self.grid.setVerticalSpacing(2)
+        self.grid.setColumnStretch(99, 1)  # Lo que sobra queda a la derecha.
+        self._siguiente = 0
+
+    def poner(self, widget, fila=0, columna=None, colspan=1, estirar=False):
+        """Añade `widget`; sin `columna`, a la derecha del último puesto en la fila 0."""
+        if columna is None:
+            columna = self._siguiente
+        self._siguiente = max(self._siguiente, columna + colspan)
+        if estirar:
+            self.grid.setColumnStretch(columna, 1)
+            self.grid.setColumnStretch(99, 0)
+            self.grid.addWidget(widget, fila, columna, 1, colspan)
+        else:
+            self.grid.addWidget(widget, fila, columna, 1, colspan, Qt.AlignLeft | Qt.AlignVCenter)
+        return widget
 
 
 class PhaseSection:
@@ -75,36 +155,42 @@ class PhaseSection:
         return theme.PHASE_COLORS[self.index]
 
     @property
-    def hover_color(self):
-        return theme.darken(self.color)
+    def color_nombre(self):
+        """Nombre del color de la fase para la hoja de estilos (p. ej. "fase2")."""
+        return theme.color_fase(self.index)
 
-    # --- Scaffolding de la sección desplegable ----------------------------
-    def build(self, parent):
-        self.container = ctk.CTkFrame(parent, fg_color="transparent")
-        self.container.pack(fill="x", pady=(0, 8))
+    # --- Andamiaje de la sección desplegable ----------------------------------
+    def build(self, layout_padre):
+        self.container = QWidget()
+        columna = QVBoxLayout(self.container)
+        columna.setContentsMargins(0, 0, 0, 0)
+        columna.setSpacing(0)
 
-        self.header = ctk.CTkButton(
-            self.container, height=36, corner_radius=4, anchor="center",
-            fg_color=self.color, hover_color=self.hover_color, text_color="white",
-            font=theme.font(14, "bold"), command=self.toggle,
-        )
-        self.header.pack(fill="x")
+        self.header = EncabezadoFase(self.color_nombre)
+        self.header.pulsado.connect(self.toggle)
+        columna.addWidget(self.header)
 
-        self.body = ctk.CTkFrame(
-            self.container, fg_color=theme.PAPER, corner_radius=0,
-            border_width=2, border_color=self.color,
-        )
+        self.body = QFrame()
+        self.body.setObjectName("cuerpoFase")
+        theme.marcar(self.body, color=self.color_nombre)
+        self.grid = QGridLayout(self.body)
+        self.grid.setContentsMargins(16, 6, 16, 10)
+        self.grid.setHorizontalSpacing(12)
+        self.grid.setVerticalSpacing(7)
         for col in LABEL_COLUMNS:
-            self.body.grid_columnconfigure(col, minsize=150)
+            self.grid.setColumnMinimumWidth(col, ANCHO_ETIQUETA)
+            self.grid.setColumnStretch(col, 0)
         for col in FIELD_COLUMNS:
-            self.body.grid_columnconfigure(col, weight=1)
+            self.grid.setColumnStretch(col, 1)
+        self.body.hide()
+        columna.addWidget(self.body)
 
         self.build_widgets(self.body)
-        self._add_bottom_padding()
 
         operador = self.vars.get(f'F{self.index + 1}_Operador')
         if operador is not None:
-            operador.trace_add('write', lambda *_: self.refresh_header())
+            operador.observar(self.refresh_header)
+        layout_padre.addWidget(self.container)
         self.refresh_header()
 
     def build_widgets(self, frame):
@@ -121,39 +207,30 @@ class PhaseSection:
             pendiente = self.form.primera_fase_incompleta(self.index)
             pendiente = config.FASES[pendiente if pendiente is not None else self.form.current_index()]
             faltan = self.form._campos_faltantes(config.FASES.index(pendiente))
-            messagebox.showinfo(
-                "Fase bloqueada",
+            dialogos.info(
+                self.form, "Fase bloqueada",
                 f"Primero complete la fase «{pendiente}».\n\nFaltan:\n"
                 + "\n".join(f"• {campo}" for campo in faltan),
-                parent=self.form,
             )
         else:
             self.form.open_phase(self.index)
 
     def expand(self):
         if not self.expanded and not self.is_locked():
-            self.body.pack(fill="x")
+            self.body.show()
             self.expanded = True
             self.refresh_header()
 
     def collapse(self):
         if self.expanded:
-            self.body.pack_forget()
+            self.body.hide()
             self.expanded = False
             self.refresh_header()
 
     def refresh_header(self):
         """Actualiza la barra: flecha o candado, ✓ si tiene operador y marca de fase actual."""
-        locked = self.is_locked()
-        arrow = "🔒" if locked else ("▼" if self.expanded else "▶")
-        text = f"{arrow}    {self.title}"
-        if self.is_started():
-            text += "   ✓"
-        if self.form.current_index() == self.index:
-            text += "      ●  FASE ACTUAL"
-        color = theme.lighten(self.color, 0.55) if locked else self.color
-        self.header.configure(text=text, fg_color=color,
-                              hover_color=color if locked else self.hover_color)
+        self.header.actualizar(self.title, abierta=self.expanded, bloqueada=self.is_locked(),
+                               completa=self.is_started(), actual=self.form.current_index() == self.index)
 
     def is_started(self):
         operador = self.vars.get(f'F{self.index + 1}_Operador')
@@ -175,62 +252,73 @@ class PhaseSection:
 
     # --- Filas de la cuadrícula -------------------------------------------
     def new_row(self):
-        """Devuelve el número de la siguiente fila, separada por una línea."""
+        """Devuelve el número de la siguiente fila, separada de la anterior por una línea."""
         if self._next_grid_row > 0:
-            tk.Frame(self.body, height=1, bg=theme.SEPARATOR).grid(
-                row=self._next_grid_row, column=0, columnspan=4, sticky="ew", padx=PAD_X)
-            self._next_grid_row += 1
-        else:
-            # Espacio superior para no pisar el borde de la sección.
-            tk.Frame(self.body, height=4, bg=theme.PAPER).grid(row=0, column=0)
+            linea = QFrame()
+            linea.setObjectName("lineaFila")
+            linea.setFixedHeight(1)
+            self.grid.addWidget(linea, self._next_grid_row, 0, 1, 4)
             self._next_grid_row += 1
         row = self._next_grid_row
         self._next_grid_row += 1
         return row
 
-    def _add_bottom_padding(self):
-        tk.Frame(self.body, height=4, bg=theme.PAPER).grid(row=self._next_grid_row, column=0)
+    def poner(self, widget, row, col, colspan=1, estirar=True):
+        """Coloca `widget` en la cuadrícula de la sección (estirado o alineado a la izquierda)."""
+        alineacion = Qt.Alignment() if estirar else Qt.AlignLeft | Qt.AlignVCenter
+        self.grid.addWidget(widget, row, col, 1, colspan, alineacion)
+        return widget
 
     # --- Constructores de campos reutilizables ----------------------------
-    def label(self, row, col, text, hint=None, text_color=theme.TEXT):
+    def label(self, row, col, text, hint=None):
         """Etiqueta en mayúsculas con un texto de ayuda opcional debajo."""
-        cell = ctk.CTkFrame(self.body, fg_color="transparent")
-        cell.grid(row=row, column=col, sticky="w", padx=(PAD_X, 6), pady=PAD_Y)
-        ctk.CTkLabel(cell, text=text, font=theme.font(12, "bold"), text_color=text_color,
-                     anchor="w", justify="left", height=20).pack(anchor="w")
+        celda = QWidget()
+        columna = QVBoxLayout(celda)
+        columna.setContentsMargins(0, 2, 0, 2)
+        columna.setSpacing(1)
+        columna.addWidget(texto(text, "etiquetaCampo"))
         if hint:
-            ctk.CTkLabel(cell, text=hint, font=theme.font(10), text_color=theme.HINT,
-                         anchor="w", justify="left", height=14).pack(anchor="w")
-        return cell
+            columna.addWidget(texto(hint, "ayuda"))
+        self.grid.addWidget(celda, row, col, Qt.AlignLeft | Qt.AlignVCenter)
+        return celda
 
-    def entry(self, parent, key, width=140, **kwargs):
-        """Crea un CTkEntry ligado a una variable nueva registrada en `vars`."""
-        self.vars[key] = tk.StringVar()
-        return ctk.CTkEntry(parent, textvariable=self.vars[key], width=width,
-                            border_color=theme.SEPARATOR, font=theme.font(12), **kwargs)
+    def entry(self, key, ancho=None, estado="normal"):
+        """Campo de texto ligado a una variable nueva registrada en `vars[key]`.
+
+        `estado`: "normal", "disabled" (atenuado) o "readonly" (se ve, no se escribe).
+        """
+        self.vars[key] = Variable()
+        campo = enlazar_texto(QLineEdit(), self.vars[key])
+        if ancho:
+            campo.setFixedWidth(ancho)
+        campo.setEnabled(estado != "disabled")
+        campo.setReadOnly(estado == "readonly")
+        return campo
 
     @staticmethod
-    def restringir(entry, patron):
-        """Solo deja escribir o pegar en `entry` textos que cumplan `patron` (completo)."""
-        comando = entry.register(lambda propuesto: re.fullmatch(patron, propuesto) is not None)
-        entry.configure(validate="key", validatecommand=(comando, "%P"))
-        return entry
+    def restringir(campo, patron):
+        """Solo deja escribir o pegar en `campo` textos que cumplan `patron` (ver `enlaces.restringir`)."""
+        return restringir(campo, patron)
 
     def field(self, row, col, key, text, hint=None, colspan=1, **kwargs):
-        """Etiqueta + campo de texto en la cuadrícula. Devuelve el CTkEntry."""
+        """Etiqueta + campo de texto en la cuadrícula. Devuelve el QLineEdit."""
         self.label(row, col, text, hint)
-        widget = self.entry(self.body, key, **kwargs)
-        widget.grid(row=row, column=col + 1, columnspan=colspan, sticky="ew", padx=(0, PAD_X), pady=PAD_Y)
+        widget = self.entry(key, **kwargs)
+        self.grid.addWidget(widget, row, col + 1, 1, colspan)
         return widget
 
     def cell(self, row, col, colspan=1, sticky="w"):
-        """Frame transparente para agrupar varios widgets en una celda."""
-        frame = ctk.CTkFrame(self.body, fg_color="transparent")
-        frame.grid(row=row, column=col, columnspan=colspan, sticky=sticky, padx=(0, PAD_X), pady=PAD_Y)
-        return frame
+        """`Celda` para agrupar varios widgets en una celda de la cuadrícula."""
+        celda = Celda()
+        self.poner(celda, row, col, colspan, estirar=sticky == "ew")
+        return celda
+
+    def boton_fase(self, text, al_pulsar=None, ancho=None):
+        """Botón relleno con el color de la fase (p. ej. «Ahora», «+ Registrar fallo»)."""
+        return boton(text, al_pulsar, "primario", self.color_nombre, ancho=ancho)
 
     def operator_row(self):
-        """Fila estándar de cada fase: OPERADOR | FECHA  HORA  [Hoy].
+        """Fila estándar de cada fase: OPERADOR | FECHA  HORA  [Ahora].
 
         Si en OPERADOR se escribe un correo o un carné, se sustituye por el
         nombre completo del estudiante según el Active Directory.
@@ -239,27 +327,27 @@ class PhaseSection:
         key = f'F{n}_Operador'
         row = self.new_row()
         operador = self.field(row, 0, key, "OPERADOR", "Nombre, correo o carné")
-        operador.bind("<FocusOut>", lambda _e: self._resolver_operador(key))
-        operador.bind("<Return>", lambda _e: self._resolver_operador(key))
+        al_perder_foco(operador, lambda: self._resolver_operador(key))
+        operador.returnPressed.connect(lambda: self._resolver_operador(key))
         self.datetime_fields(row, 2, f'F{n}_Fecha', f'F{n}_Hora')
         return row
 
     def _resolver_operador(self, key):
-        texto = self.vars[key].get().strip()
+        texto_operador = self.vars[key].get().strip()
         usuarios = self.form.parent_app.usuarios
-        campo, _valor = usuarios.identificar(texto)
+        campo, _valor = usuarios.identificar(texto_operador)
         if campo is None:
             return  # Ya es un nombre: no hay nada que buscar.
 
         def aplicar(nombre):
             # Solo se sustituye si el operador no cambió el campo mientras tanto.
-            if nombre and self.vars[key].get().strip() == texto:
+            if nombre and self.vars[key].get().strip() == texto_operador:
                 self.vars[key].set(nombre)
 
-        self.form.en_segundo_plano(lambda: usuarios.nombre_operador(texto), aplicar)
+        self.form.en_segundo_plano(lambda: usuarios.nombre_operador(texto_operador), aplicar)
 
     def datetime_fields(self, row, col, fecha_key, hora_key):
-        """Campos de Fecha y Hora con un botón 'Hoy'.
+        """Campos de Fecha y Hora con un botón 'Ahora' (pone la fecha y hora actuales).
 
         Solo aceptan números y los separadores del formato (`/` en la fecha;
         `:` y am/pm en la hora). Al salir del campo se pasan al formato
@@ -267,18 +355,19 @@ class PhaseSection:
         "14:30" -> "02:30 PM") para que siempre se puedan leer después.
         """
         self.label(row, col, "FECHA", "dd/mm/aaaa · hh:mm am/pm")
-        cell = self.cell(row, col + 1, sticky="ew")
-        fecha = self.restringir(self.entry(cell, fecha_key, width=105), PATRON_FECHA)
-        fecha.pack(side="left")
-        fecha.bind("<FocusOut>", lambda _e: self._normalizar(fecha_key, normalizar_fecha))
-        ctk.CTkLabel(cell, text="HORA", font=theme.font(12, "bold"), text_color=theme.TEXT).pack(side="left", padx=(10, 6))
-        hora = self.restringir(self.entry(cell, hora_key, width=90), PATRON_HORA)
-        hora.pack(side="left")
-        hora.bind("<FocusOut>", lambda _e: self._normalizar(hora_key, normalizar_hora))
-        ctk.CTkButton(
-            cell, text="Hoy", width=50, fg_color=self.color, hover_color=self.hover_color,
-            command=lambda: self.form.set_datetime(fecha_key, hora_key),
-        ).pack(side="left", padx=(8, 0))
+        celda = self.cell(row, col + 1, sticky="ew")
+        fecha = self.restringir(self.entry(fecha_key, ancho=110), PATRON_FECHA)
+        fecha.setPlaceholderText("dd/mm/aaaa")
+        al_perder_foco(fecha, lambda: self._normalizar(fecha_key, normalizar_fecha))
+        celda.poner(fecha)
+        celda.poner(texto("HORA", "etiquetaCampo"))
+        hora = self.restringir(self.entry(hora_key, ancho=100), PATRON_HORA)
+        hora.setPlaceholderText("hh:mm am/pm")
+        al_perder_foco(hora, lambda: self._normalizar(hora_key, normalizar_hora))
+        celda.poner(hora)
+        ahora = self.boton_fase("Ahora", lambda: self.form.set_datetime(fecha_key, hora_key))
+        ahora.setToolTip("Poner la fecha y la hora actuales")
+        celda.poner(ahora)
 
     def _normalizar(self, key, normalizar):
         """Pasa `vars[key]` al formato canónico (solo si cambia, para no disparar avisos)."""
@@ -291,23 +380,24 @@ class PhaseSection:
         """Etiqueta + dos campos (horas y minutos) que se guardan juntos como "H:MM" en `vars[key]`.
 
         Al teclear solo se aceptan números. Si las horas o los minutos no son números
-        (p. ej. un valor viejo cargado del Excel), `vars[key]` queda vacío (y la
+        (p. ej. un valor viejo ya guardado), `vars[key]` queda vacío (y la
         validación de obligatorios lo marca). Los minutos de más se pasan a
         horas (0 h 90 min -> "1:30").
         """
         self.label(row, col, text, "Horas y minutos")
-        cell = self.cell(row, col + 1, sticky="ew")
-        var = self.vars[key] = tk.StringVar()
-        horas, minutos = tk.StringVar(), tk.StringVar()
+        celda = self.cell(row, col + 1, sticky="ew")
+        var = self.vars[key] = Variable()
+        horas, minutos = Variable(), Variable()
         sincronizando = [False]
 
         for parte, unidad, patron in ((horas, "h", PATRON_HORAS), (minutos, "min", PATRON_MINUTOS)):
-            campo = ctk.CTkEntry(cell, textvariable=parte, width=60, border_color=theme.SEPARATOR,
-                                 font=theme.font(12), justify="center")
-            self.restringir(campo, patron).pack(side="left")
-            ctk.CTkLabel(cell, text=unidad, font=theme.font(12), text_color=theme.TEXT).pack(side="left", padx=(4, 12))
+            campo = enlazar_texto(QLineEdit(), parte)
+            campo.setFixedWidth(64)
+            campo.setAlignment(Qt.AlignCenter)
+            celda.poner(self.restringir(campo, patron))
+            celda.poner(texto(unidad))
 
-        def desde_campos(*_):
+        def desde_campos():
             if sincronizando[0]:
                 return
             h, m = horas.get().strip(), minutos.get().strip()
@@ -323,7 +413,7 @@ class PhaseSection:
             finally:
                 sincronizando[0] = False
 
-        def desde_variable(*_):
+        def desde_variable():
             if sincronizando[0]:
                 return
             sincronizando[0] = True
@@ -338,65 +428,53 @@ class PhaseSection:
             finally:
                 sincronizando[0] = False
 
-        horas.trace_add('write', desde_campos)
-        minutos.trace_add('write', desde_campos)
-        var.trace_add('write', desde_variable)
-        return cell
+        horas.observar(desde_campos)
+        minutos.observar(desde_campos)
+        var.observar(desde_variable)
+        return celda
 
     def text_area(self, row, key, text, hint=None, height=110):
         """Etiqueta + cuadro de texto multilínea que ocupa el resto de la fila.
 
-        El contenido se sincroniza en ambos sentidos con `vars[key]`, así se
-        guarda y se carga como cualquier otro campo.
+        El contenido está enlazado a `vars[key]`, así se guarda y se carga como
+        cualquier otro campo.
         """
         self.label(row, 0, text, hint)
-        var = self.vars[key] = tk.StringVar()
-        box = ctk.CTkTextbox(self.body, height=height, wrap="word", border_width=1,
-                             border_color=theme.SEPARATOR, font=theme.font(12))
-        box.grid(row=row, column=1, columnspan=3, sticky="ew", padx=(0, PAD_X), pady=PAD_Y)
-
-        def desde_cuadro(_event=None):
-            var.set(box.get("1.0", "end-1c"))
-
-        def desde_variable(*_):
-            if box.get("1.0", "end-1c") != var.get():
-                box.delete("1.0", "end")
-                box.insert("1.0", var.get())
-
-        box.bind("<KeyRelease>", desde_cuadro)
-        box.bind("<FocusOut>", desde_cuadro)
-        var.trace_add('write', desde_variable)
-        return box
+        var = self.vars[key] = Variable()
+        cuadro = QPlainTextEdit()
+        cuadro.setTabChangesFocus(True)
+        cuadro.setFixedHeight(height)
+        enlazar_texto_largo(cuadro, var)
+        self.grid.addWidget(cuadro, row, 1, 1, 3)
+        return cuadro
 
     def radio_group(self, parent, key, options, per_row=None, command=None, default="", item_width=70,
                     labels=None):
         """Grupo de opciones (como las casillas de la boleta) ligado a `vars[key]`.
 
-        `labels` (opcional) da un texto distinto al valor guardado de cada
-        opción. Devuelve un diccionario valor -> botón.
+        `parent` es una `Celda`. `labels` (opcional) da un texto distinto al
+        valor guardado de cada opción. `command()` se llama cuando el operador
+        elige una opción. Devuelve un diccionario valor -> botón.
         """
-        self.vars[key] = tk.StringVar(value=default)
+        self.vars[key] = Variable(default)
+        grupo = GrupoOpciones(self.vars[key], al_elegir=command)
         per_row = per_row or len(options) or 1
         labels = labels or {}
-        buttons = {}
         for i, option in enumerate(options):
-            button = ctk.CTkRadioButton(
-                parent, text=labels.get(str(option), str(option)), value=str(option),
-                variable=self.vars[key], command=command,
-                width=item_width, radiobutton_width=16, radiobutton_height=16,
-                border_width_unchecked=2, border_width_checked=5,
-                fg_color=self.color, hover_color=self.hover_color, font=theme.font(12),
-            )
-            button.grid(row=i // per_row, column=i % per_row, sticky="w", padx=(0, 10), pady=2)
-            buttons[str(option)] = button
-        return buttons
+            opcion = grupo.agregar(option, labels.get(str(option), str(option)))
+            theme.marcar(opcion, color=self.color_nombre)
+            opcion.setMinimumWidth(item_width)
+            parent.poner(opcion, fila=i // per_row, columna=i % per_row)
+        return grupo.botones
 
-    def checkbox(self, parent, key, text, text_color=theme.TEXT):
-        """Casilla de verificación ligada a una BooleanVar en `vars[key]`."""
-        self.vars[key] = tk.BooleanVar()
-        return ctk.CTkCheckBox(
-            parent, text=text, variable=self.vars[key], onvalue=True, offvalue=False,
-            checkbox_width=18, checkbox_height=18, border_width=2,
-            fg_color=self.color, hover_color=self.hover_color,
-            font=theme.font(12), text_color=text_color,
-        )
+    def checkbox(self, key, text, alerta=False):
+        """Casilla de verificación ligada a una VariableBool en `vars[key]` (sin ubicar).
+
+        `alerta` la muestra en rojo, como los textos en rojo de la boleta.
+        """
+        self.vars[key] = VariableBool()
+        casilla = enlazar_casilla(QCheckBox(text), self.vars[key])
+        theme.marcar(casilla, color=self.color_nombre)
+        if alerta:
+            casilla.setObjectName("alerta")
+        return casilla

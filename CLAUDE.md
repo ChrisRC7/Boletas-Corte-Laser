@@ -12,7 +12,7 @@ también [Context.md](Context.md). La documentación de usuario está en
 1. **Código modular.** Todo cambio debe mantener (o mejorar) la separación por
    capas y la regla "una responsabilidad por archivo":
    - Constantes del dominio → `src/boletas/config.py`.
-   - Acceso a datos → `src/boletas/repository.py` (la UI nunca toca pandas/Excel
+   - Acceso a datos → `src/boletas/repository.py` (la UI nunca toca SQLite
      directamente).
    - Lógica de negocio sin interfaz → `src/boletas/services.py` (o un módulo
      nuevo dentro de `src/boletas/` si crece).
@@ -46,46 +46,66 @@ también [Context.md](Context.md). La documentación de usuario está en
 
 ## Resumen del proyecto
 
-App de escritorio en **Python + CustomTkinter** para gestionar las boletas de
+App de escritorio en **Python + PySide6 (Qt 6)** para gestionar las boletas de
 impresión 3D / corte láser del LAIMI. Cada boleta avanza por 6 fases y se
-guarda en `control_impresiones.xlsx` (pandas + openpyxl).
+guarda en la base de datos SQLite `control_impresiones.db`. El reporte en
+Excel se genera con openpyxl.
 
 ## Comandos
 
 ```bash
-pip install -r requirements.txt          # dependencias (customtkinter, pandas, openpyxl)
-cd src && python main.py                 # ejecutar (el Excel se crea en el cwd)
+pip install -r requirements.txt          # dependencias (PySide6, openpyxl)
+cd src && python main.py                 # ejecutar (la base de datos se crea en el cwd)
 
-# Empaquetar (.exe en src/dist/). Siempre con --collect-data customtkinter;
-# no compilar con un main.spec viejo que no lo incluya.
-cd src && python -m PyInstaller --onefile --windowed --noupx --collect-data customtkinter main.py
+# Empaquetar (.exe en src/dist/). PyInstaller incluye Qt por su cuenta; no
+# compilar con un main.spec viejo de la versión con CustomTkinter.
+cd src && python -m PyInstaller --onefile --windowed --noupx main.py
 ```
 
 No hay suite de tests ni linter configurado. `services.py` y `repository.py`
-se pueden probar sin abrir ventanas.
+se pueden probar sin abrir ventanas. La interfaz también, sin mostrar ventanas
+(`QT_QPA_PLATFORM=offscreen`, o `WA_DontShowOnScreen` para capturas con las
+fuentes reales), ejecutando desde otra carpeta: la base de datos y
+`configuracion.json` se crean en el cwd.
 
 ## Arquitectura (resumen)
 
 ```
-src/main.py                 → arranca boletas.ui.main_window.App
+src/main.py                 → boletas.ui.main_window.ejecutar(): QApplication + tema + App
 src/boletas/config.py       → FASES, COLUMNAS, REQUIRED_FIELDS, opciones, precio (valores por defecto)
 src/boletas/ajustes.py      → configuracion.json: opciones editables desde la UI, sin recompilar
 src/boletas/catalogo.py     → consultas sobre opciones (usos/prioridad, colores, impresoras, obligatorios)
 src/boletas/fechas.py       → normaliza y lee fechas/horas escritas a mano (sin UI)
 src/boletas/planificador.py → orden óptimo de impresión del día (sin UI)
-src/boletas/repository.py   → BoletaRepository (CRUD/búsqueda/filtro sobre el Excel; cada cambio se guarda al momento)
+src/boletas/repository.py   → BoletaRepository (alta/edición/búsqueda/filtro sobre SQLite, sin borrado; cada cambio se guarda al momento; devuelve diccionarios)
+src/boletas/excel_antiguo.py → lee el Excel de versiones anteriores para importarlo una vez (sin UI)
+src/boletas/metricas.py     → totales y desgloses de las boletas para el reporte (sin UI)
+src/boletas/reporte.py      → reporte en Excel con resumen, gráficos y detalle (openpyxl, sin UI)
 src/boletas/services.py     → PricingService, PhaseDetector, UsuarioService (historial → AD)
+src/boletas/reimpresion.py  → regresar una pieza a Impresión: archiva el intento + motivo (JSON `Reimpresiones`)
+src/boletas/historial.py    → historial de impresiones derivado de las boletas + Reimpresiones (sin UI)
+src/boletas/demanda.py      → demanda de filamento por material y color (pendiente, en impresión, consumido)
 src/boletas/directorio_ad.py → DirectorioAD: consultas al AD (solo lectura, vía PowerShell)
 src/boletas/prusaslicer.py  → gramos y tiempo desde G-code/.bgcode/3MF de PrusaSlicer (sin UI)
 src/boletas/correos.py      → plantillas de los correos al usuario (autorización, inicio, finalización)
 src/boletas/outlook.py      → abre un correo como borrador en Outlook (COM vía PowerShell, nunca envía solo)
 src/boletas/ui/main_window.py → App: listado, búsqueda, filtro por fase (controlador)
+src/boletas/ui/menu_boton.py → botón «Texto ▾» que agrupa acciones (Herramientas, Vista) y menús de clic derecho
+src/boletas/ui/componentes.py → piezas comunes: Ventana (secundaria, no modal), encabezado, barra de botones, boton(), texto(), tamaño según la pantalla
+src/boletas/ui/variables.py → Variable/VariableBool: valor observable de cada campo (sin widgets)
+src/boletas/ui/enlaces.py   → enlaza widgets <-> variables, GrupoOpciones (radios), restringir (patrón), al_perder_foco
+src/boletas/ui/segundo_plano.py → en_segundo_plano(dueño, tarea, al_terminar): hilo + resultado en la UI
+src/boletas/ui/dialogos.py  → info/aviso/error/confirmar y selectores de archivo (textos en español)
+src/boletas/ui/tabla.py     → Tabla (QTableView + modelo): listados ordenables, fondo/color por fila, aviso de tabla vacía
+src/boletas/ui/dialogo_registro.py → diálogo «operador + texto» (fallos de impresión y reimpresiones)
 src/boletas/ui/boleta_form.py → BoletaForm: orquesta las secciones, navega (bloqueo de fases), valida, guarda
 src/boletas/ui/config_window.py · plan_window.py · tabla_editable.py → Configuración y Orden de impresión
-src/boletas/ui/importar_slicer.py → botón «Desde PrusaSlicer…» (Recepción y Revisión)
+src/boletas/ui/importar_slicer.py → botón «Desde PrusaSlicer…» (Recepción; llena también gramos y tiempo de la Revisión)
 src/boletas/ui/enviar_correo.py → botones «✉ …» de correo (Impresión y Despegado)
+src/boletas/ui/regresar_impresion.py → botón «↩ Regresar a Impresión» (Despegado y Entrega)
+src/boletas/ui/historial_window.py → ventana «🕘 Historial y demanda» (dos pestañas, solo consulta)
 src/boletas/ui/phases/      → una PhaseSection por fase + registro PHASE_CLASSES
-src/boletas/ui/theme.py     → colores de cada fase y fuentes
+src/boletas/ui/theme.py     → colores de cada fase, fuentes y la hoja de estilos (QSS) única de la app
 ```
 
 Dependencias apuntan hacia adentro: UI → services/config → repository. La capa
@@ -114,9 +134,15 @@ de datos no importa nada de la UI.
   usarlos, nunca como valor por defecto de un parámetro ni con
   `from config import X`. Para preguntas derivadas usa `catalogo.py`.
 - Los nombres de fase (`config.FASES`) se guardan tal cual en la columna
-  `Fase Actual` del Excel: renombrar una fase implica migrar los datos
+  `Fase Actual` de la base de datos: renombrar una fase implica migrar los datos
   existentes.
-- Errores de guardado: el repositorio lanza la excepción, la UI la traduce a un
-  `messagebox`.
+- Errores de datos: el repositorio lanza `ErrorDatos` (mensaje legible), la UI
+  lo muestra con `ui/dialogos.py`.
+- Interfaz (Qt): los widgets no llevan `setStyleSheet` propio; se marcan con
+  propiedades (`theme.marcar(w, variante=..., color=...)`) y la hoja de estilos
+  de `theme.py` decide el aspecto. La lógica de las fases lee y escribe
+  `form.vars` (`Variable`), nunca los widgets. Lo que debe pasar solo cuando el
+  operador hace clic va en `clicked`/`activated`/`textEdited`, no en señales
+  que también dispara el programa (`toggled`, `currentIndexChanged`).
 - Al cambiar estructura o comportamiento, actualizar `README.md` y
   `Context.md` si corresponde.

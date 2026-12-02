@@ -1,16 +1,59 @@
 # Control de Impresiones — Boletas de Corte Láser 🖨️ 
 
-Aplicación de escritorio (CustomTkinter) para gestionar las **boletas de impresión 3D
+Aplicación de escritorio (PySide6 / Qt) para gestionar las **boletas de impresión 3D
 / corte láser** del LAIMI. Permite registrar cada solicitud y seguirla a lo
 largo de sus **6 fases**, desde la recepción hasta la entrega (o cancelación).
-Los datos se guardan en un archivo Excel (`control_impresiones.xlsx`) **en el
-momento** en que se crea, edita o borra una boleta. Si el Excel está abierto en
-Office, la app avisa y el cambio no se aplica (el formulario queda abierto para
-reintentar).
+Los datos se guardan en una base de datos **SQLite** (`control_impresiones.db`)
+**en el momento** en que se crea, edita o borra una boleta. Cada cambio toca
+solo la fila de esa boleta, así que varias PCs pueden usar la misma base de
+datos (en una carpeta compartida) sin pisarse los cambios. Si no se puede
+guardar, la app avisa y el formulario queda abierto para reintentar.
+
+Si en la carpeta hay un `control_impresiones.xlsx` de versiones anteriores y
+todavía no existe la base de datos, sus boletas **se importan solas** la primera
+vez; el Excel no se modifica y queda como respaldo.
+
+**Herramientas ▾ → 📊 Exportar reporte a Excel…** genera un Excel con el resumen del servicio
+(indicadores y gráficos), las estadísticas por fase, uso, material, mes,
+impresora, carrera y operador, el detalle completo de las boletas, los usuarios
+y los fallos de impresión.
 
 El formulario de cada boleta imita la **boleta impresa**: todas las fases están
 en una sola vista, una debajo de otra, cada una con su barra de color que se
 **despliega u oculta** al hacer clic.
+
+### La ventana principal
+
+```
+LAIMI  CONTROL DE IMPRESIONES               [Herramientas ▾] [✚ Nueva boleta]
+Buscar por [campo ▾] [texto…]                       [Buscar] [✕ Quitar búsqueda]
+Ver fase  [Todos (22)] [1. Recepción (3)] [2. Revisión (3)] …
+┌ Boleta │ Usuario │ Cuenta │ Recibida │ Fase actual │ Tipo de uso ┐
+└──────────────────────────────────────────────────────────────────┘
+22 boletas en la lista…     Boleta 3: Ana…  [⧉ Nueva boleta con estos datos] [Abrir boleta]
+```
+
+- Arriba solo está la acción principal, **✚ Nueva boleta** (`Ctrl+N`). Lo de
+  uso ocasional está agrupado en **Herramientas ▾**: Orden de impresión del
+  día, Historial y demanda de material, Exportar reporte a Excel y
+  Configuración.
+- **Buscar**: se elige el campo, se escribe y se pulsa Enter (`Ctrl+F` lleva
+  al cuadro; `Esc` o **✕ Quitar búsqueda** vuelve a mostrar todas). Buscar sin
+  texto muestra todas, sin ventana de aviso.
+- **Ver fase**: cada pastilla muestra cuántas boletas hay en esa fase.
+- Una boleta se abre con **doble clic**, **Enter** o **Abrir boleta**. La barra
+  inferior dice qué boleta está elegida; sus botones se activan al elegir una.
+  El **clic derecho** en una fila muestra las mismas acciones.
+- Si la lista queda vacía (búsqueda sin resultados, fase sin boletas) se
+  explica en la tabla qué pasó y qué hacer.
+
+Todas las ventanas siguen el mismo orden: título de color arriba y, abajo,
+acciones de apoyo a la izquierda y **Cerrar/Cancelar + la acción principal**
+en la esquina derecha (Guardar cambios, Guardar configuración, Imprimir orden,
+Abrir boleta). La acción principal se ve atenuada mientras no se puede usar.
+Las ventanas abren con un tamaño que cabe en la pantalla (también en laptops
+de 768 px de alto) y, si una tabla no cabe a lo ancho, aparece una barra para
+desplazarse a las columnas de la derecha.
 
 ---
 
@@ -26,6 +69,16 @@ en una sola vista, una debajo de otra, cada una con su barra de color que se
 - Registra una lista de **fallos de impresión** con fecha, hora y operador. Una
   vez registrado, un fallo **no se puede eliminar** (queda en el historial de la boleta).
 - Tiene un campo de **notas de impresión** en la Fase 3.
+- **Las boletas no se pueden borrar** desde la aplicación: así no se pierde
+  ninguna ni su historial de impresiones. Una boleta que no sigue se pasa a la
+  fase de Cancelación con su motivo.
+- **↩ Regresar a Impresión** (en el Despegado y la Entrega): devuelve la pieza
+  a la Impresión para volver a imprimirla. Hay que escribir el **motivo** (y el
+  operador). El intento anterior (impresora, operador, fecha, filamento,
+  gramos, tiempo y datos del despegado/entrega) queda archivado en la boleta
+  —se ve en la Fase 3, en «Reimpresiones»— y en el historial de impresiones;
+  se vacían los datos de Impresión, Despegado y Entrega para registrar la
+  impresión nueva. Se confirma con «Guardar cambios».
 - **Autocompleta con el Active Directory** (solo lectura):
   - En **OPERADOR** se puede escribir el usuario del correo (con o sin
     `@estudiantec.cr`) o el carné: se sustituye por el nombre completo.
@@ -39,17 +92,17 @@ en una sola vista, una debajo de otra, cada una con su barra de color que se
     reemplazan a los anteriores (no hace falta borrar los campos a mano).
 - **Nombre del archivo** automático: `boleta-carné-n.º de impresión del usuario`
   (1 si es su primera boleta, 2 la segunda...).
-- **⧉ Copiar**: crea una boleta nueva con toda la Recepción de la boleta
-  seleccionada (para usuarios que traen varias impresiones), con el siguiente
+- **⧉ Nueva boleta con estos datos** (barra inferior o clic derecho): crea una
+  boleta nueva con toda la Recepción de la boleta seleccionada (para usuarios que traen varias impresiones), con el siguiente
   número de boleta, el siguiente número de impresión y la fecha/hora actual.
 - **Color del filamento** en la Recepción: lista con los colores disponibles del
   material elegido (se pueden marcar como agotados en la Configuración).
 - **Tipo de impresora** (MK4S, Core One Plus o Cualquiera) en la Revisión; la
   Impresión muestra dónde imprimir y solo deja elegir impresoras de ese tipo.
   Se puede desactivar desde la Configuración.
-- **⚙ Configuración**: edita precio, materiales, colores, resoluciones,
+- **Herramientas ▾ → ⚙ Configuración**: edita precio, materiales, colores, resoluciones,
   rellenos, usos/prioridades, impresoras y tipos **sin recompilar**. Se guarda
-  en `configuracion.json` (junto al Excel); "Restaurar valores por defecto"
+  en `configuracion.json` (junto a la base de datos); "Restaurar valores por defecto"
   vuelve a lo de `config.py`.
 - **Correos por Outlook**: en la Impresión, «✉ Solicitar autorización» (costo
   de la pieza; marca la confirmación por «Correo Institucional») y «✉ Correo de
@@ -58,14 +111,29 @@ en una sola vista, una debajo de otra, cada una con su barra de color que se
   Cada botón abre en Outlook clásico un **borrador** ya lleno (para
   `<cuenta>@estudiantec.cr`, con el asunto y texto de siempre); el operador lo
   revisa y pulsa Enviar. Los textos están en `src/boletas/correos.py`.
-- **Desde PrusaSlicer…**: en la Recepción llena material, resolución y relleno;
-  en la Revisión, eso más los gramos y el tiempo. La capa y el relleno se marcan en la opción más cercana y un
+- **Desde PrusaSlicer…** (solo en la Recepción): con el G-code llena
+  material, resolución y relleno de la Recepción y, además, los gramos y el
+  tiempo de la Revisión (el precio se calcula solo). La Revisión ya no tiene
+  botón propio: sus campos se pueden corregir a mano. La capa y el relleno se marcan en la opción más cercana y un
   filamento que no está en la lista va a «Otro»; si cambia algo ya lleno, lo
   avisa. Lee el G-code exportado (`.gcode` o `.bgcode`), o sliceando
   un proyecto `.3mf` (o un `.stl` si hay un perfil `.ini` en la Configuración)
   con `prusa-slicer-console.exe`. Si el perfil no tiene densidad de filamento
   los gramos se estiman con el volumen × densidad (`DENSIDAD_FILAMENTO`).
-- **📋 Orden de impresión**: calcula e imprime el orden óptimo del día (ver abajo).
+- **Herramientas ▾ → 📋 Orden de impresión del día**: calcula e imprime el orden óptimo del día (ver abajo).
+- **Herramientas ▾ → 🕘 Historial y demanda de material** (solo consulta), en dos pestañas:
+  - **Historial de impresiones**: cada vez que una pieza se puso en una
+    impresora —incluidos los intentos que se reimprimieron, con su motivo—:
+    fecha, hora, boleta, impresora (y su tipo), material, color, gramos,
+    tiempo, operador, usuario y resultado (En impresión, Despegada, Entregada,
+    Cancelada o Reimpresa). Se filtra por impresora, material, color y un
+    texto (boleta, carné, usuario, pieza, operador o motivo). «Abrir boleta» o doble clic abre
+    la boleta.
+  - **Demanda de material**: por material y color, cuántas boletas y gramos
+    están pendientes de imprimir (y rollos estimados), cuántas aún no tienen
+    gramos, cuántas se están imprimiendo, si el color está disponible y lo
+    consumido en los últimos 30 días y en total. Al elegir una fila se listan
+    sus boletas pendientes.
 
 ### Orden de impresión del día
 
@@ -82,7 +150,7 @@ impresoras activas:
   `ceil(gramos / 1000)` rollos a la vez.
 - A igual hora de inicio se prefiere la impresora que ya tiene ese filamento.
 
-En la ventana se pueden sacar impresoras del plan y recalcular. **Imprimir**
+En la ventana se pueden sacar impresoras del plan y recalcular. **Imprimir orden**
 manda el reporte a la impresora predeterminada de Windows. Los trabajos sin
 gramos/tiempo aparecen en "Sin programar".
 
@@ -103,9 +171,15 @@ gramos/tiempo aparecen en "Sin programar".
   guarda como `H:MM`. Esos campos solo aceptan números.
 - Los campos de **fecha** y **hora** de todas las fases solo aceptan números y
   los separadores del formato (`/` en la fecha; `:` y am/pm en la hora).
-- La barra inferior tiene **Anterior / Siguiente** (valida los campos
-  obligatorios antes de avanzar), el selector de **Fase Actual**,
-  **Expandir todo / Contraer todo** y **Guardar Cambios**.
+- El encabezado dice el número de boleta y si es nueva (o copia de otra).
+- La barra de arriba tiene, de izquierda a derecha: **Fase actual** con
+  **◀ Anterior**, el selector y **Siguiente ▶** (valida los campos
+  obligatorios antes de avanzar); **Vista ▾** (expandir o contraer todas las
+  fases, ir a la fase actual); y a la derecha **Cerrar** y **💾 Guardar
+  cambios** (`Ctrl+S`).
+- **Ahora** (junto a la fecha y hora de cada fase) pone la fecha y hora actuales.
+- Los botones de correo están junto a la casilla que marcan: en la Impresión,
+  fila **AVISO DE INICIO**; en el Despegado, junto a «Se imprimió correctamente».
 - Al abrir una boleta existente se despliega directamente su fase actual.
 
 ### Las 6 fases
@@ -137,22 +211,38 @@ Boletas Corte Laser/
     │   ├── catalogo.py        # Consultas sobre las opciones (usos, colores, impresoras)
     │   ├── fechas.py          # Normaliza y lee fechas/horas escritas a mano
     │   ├── planificador.py    # Orden óptimo de impresión del día
-    │   ├── repository.py      # Acceso a datos (Excel)        [patrón Repository]
+    │   ├── repository.py      # Acceso a datos (SQLite)       [patrón Repository]
+    │   ├── excel_antiguo.py   # Lee el Excel de versiones anteriores para importarlo (una vez)
+    │   ├── metricas.py        # Métricas del servicio (totales y desgloses) para el reporte
+    │   ├── reporte.py         # Reporte en Excel: resumen, gráficos y detalle
     │   ├── services.py        # Lógica de negocio (precio, fase, autocompletado de usuarios)
+    │   ├── reimpresion.py     # Regresar una pieza a Impresión: archiva el intento y su motivo
+    │   ├── historial.py       # Historial de impresiones (impresora, filamento...) desde las boletas
+    │   ├── demanda.py         # Demanda de filamento por material y color
     │   ├── directorio_ad.py   # Consultas al Active Directory (solo lectura)
     │   ├── prusaslicer.py     # Gramos y tiempo desde G-code/3MF de PrusaSlicer
     │   ├── correos.py         # Plantillas de los correos al usuario (autorización, inicio, finalización)
     │   ├── outlook.py         # Abre los correos como borrador en Outlook (COM vía PowerShell)
-    │   └── ui/                # Interfaz gráfica (CustomTkinter)
+    │   └── ui/                # Interfaz gráfica (PySide6 / Qt)
     │       ├── __init__.py
-    │       ├── theme.py       # Colores de cada fase y fuentes (imitan la boleta)
+    │       ├── theme.py       # Colores de cada fase, fuentes y la hoja de estilos (QSS) de toda la app
+    │       ├── variables.py   # Variable/VariableBool: el valor de cada campo (observable, sin widgets)
+    │       ├── enlaces.py     # Une widgets y variables; restricción de lo que se escribe; foco
+    │       ├── segundo_plano.py # Tareas lentas (AD, Outlook, PrusaSlicer) en un hilo
+    │       ├── dialogos.py    # Mensajes Sí/No/Aceptar y selectores de archivo en español
+    │       ├── tabla.py       # Tabla de solo lectura (listados ordenables, aviso de tabla vacía)
+    │       ├── menu_boton.py  # Botón «Texto ▾» que agrupa acciones y menús de clic derecho
+    │       ├── componentes.py # Ventana secundaria, encabezado, barra de botones, botones, tamaño según la pantalla
+    │       ├── dialogo_registro.py # Diálogo «operador + texto» (fallos y reimpresiones)
     │       ├── main_window.py # Ventana principal (listado, búsqueda, filtros)
     │       ├── boleta_form.py # Orquestador del formulario (arma secciones, navega, guarda)
     │       ├── config_window.py # Ventana de Configuración
     │       ├── plan_window.py # Ventana del orden de impresión
     │       ├── tabla_editable.py # Tabla de filas editable (usada en la Configuración)
-    │       ├── importar_slicer.py # Botón «Desde PrusaSlicer…» (Recepción y Revisión)
+    │       ├── importar_slicer.py # Botón «Desde PrusaSlicer…» (Recepción → también Revisión)
     │       ├── enviar_correo.py # Botones «✉ …» que abren los correos en Outlook (Impresión, Despegado)
+    │       ├── regresar_impresion.py # Botón «↩ Regresar a Impresión» (Despegado, Entrega)
+    │       ├── historial_window.py # Ventana «Historial y demanda» (dos pestañas)
     │       └── phases/        # Una fase por archivo (cada sección es independiente)
     │           ├── __init__.py            # Registro de fases (PHASE_CLASSES)
     │           ├── base.py                # PhaseSection: clase base de una fase
@@ -175,7 +265,7 @@ repositorio, pero la lógica de datos no sabe nada de la interfaz.
 
 ```
         ┌──────────────────────────────┐
-        │        UI (CustomTkinter)     │  main_window.py · boleta_form.py
+        │        UI (PySide6 / Qt)      │  main_window.py · boleta_form.py
         │  ventanas, botones, widgets   │
         └───────────────┬──────────────┘
                         │ usa
@@ -186,21 +276,23 @@ repositorio, pero la lógica de datos no sabe nada de la interfaz.
                         │ usa
         ┌───────────────┴──────────────┐
         │      Repository (datos)       │  repository.py
-        │  lee/escribe el Excel         │
+        │  lee/escribe la base SQLite   │
         └──────────────────────────────┘
 ```
 
 | Capa / módulo        | Responsabilidad                                                                 | Patrón |
 |----------------------|---------------------------------------------------------------------------------|--------|
 | `config.py`          | Único lugar con las constantes del dominio (fases, columnas, opciones, precio). | Configuración centralizada |
-| `repository.py`      | Toda la lectura/escritura del Excel y las consultas (CRUD, búsqueda, filtros).  | **Repository** |
+| `repository.py`      | Toda la lectura/escritura de la base SQLite y las consultas (alta, edición, búsqueda, filtros; no se borran boletas). | **Repository** |
+| `metricas.py` · `reporte.py` | Calculan las métricas de las boletas y las escriben en el reporte de Excel (con gráficos). | Servicios |
 | `services.py`        | Cálculos reutilizables sin interfaz: precio, detección de la fase actual y autocompletado de usuarios (historial → AD). | Servicios |
 | `directorio_ad.py`   | Búsquedas de estudiantes en el Active Directory (solo lectura).                  | Adaptador |
 | `prusaslicer.py`     | Lee gramos y tiempo del G-code de PrusaSlicer (texto o binario) o slicea un 3MF/STL con su consola. | Adaptador |
 | `correos.py`         | Asunto y cuerpo HTML de los correos al usuario a partir de los datos de la boleta. | Plantillas |
 | `outlook.py`         | Abre un correo como borrador en Outlook clásico (nunca lo envía solo).           | Adaptador |
 | `ui/main_window.py`  | Ventana principal: actúa como **controlador** entre la vista y el repositorio.   | Separación vista/lógica |
-| `ui/theme.py`        | Colores de cada fase y fuentes. Único lugar con la apariencia visual.            | Configuración centralizada |
+| `ui/theme.py`        | Colores de cada fase, fuentes y la hoja de estilos (QSS). Único lugar con la apariencia visual: los widgets solo llevan propiedades (`variante`, `color`...). | Configuración centralizada |
+| `ui/variables.py` · `ui/enlaces.py` | Cada campo guarda su valor en una `Variable` enlazada al widget; la lógica de las fases solo usa las variables. | Modelo–vista |
 | `ui/boleta_form.py`  | **Orquestador** del formulario: arma las secciones desplegables, navega y guarda; no conoce el detalle de cada fase. | Separación vista/lógica |
 | `ui/phases/`         | **Una fase por archivo.** Cada fase (sección desplegable) es una clase autocontenida con sus widgets, callbacks y carga/guardado. | **Strategy / Plugin** |
 
@@ -232,8 +324,8 @@ No se toca el código de las otras fases ni el de `boleta_form.py`.
 **Ventajas de esta organización**
 
 - Para cambiar una fase, una opción o el precio basta con editar `config.py`.
-- Si algún día se quiere pasar de Excel a una base de datos, solo se reescribe
-  `repository.py`; la interfaz no cambia.
+- El almacenamiento está aislado en `repository.py`: pasar de Excel a SQLite
+  solo requirió reescribir ese archivo; cambiar a otra base de datos sería igual.
 - La lógica de negocio (`services.py`) puede probarse sin abrir ninguna ventana.
 
 ---
@@ -249,8 +341,9 @@ cd src
 python main.py
 ```
 
-El archivo `control_impresiones.xlsx` se busca/crea en el directorio desde el
-que se ejecuta la aplicación.
+La base de datos `control_impresiones.db` se busca/crea en el directorio desde
+el que se ejecuta la aplicación (la ruta se puede cambiar en ⚙ Configuración,
+p. ej. a una carpeta compartida entre varias PCs).
 
 ---
 
@@ -260,16 +353,16 @@ Con [PyInstaller](https://pyinstaller.org/):
 
 ```bash
 cd "Boletas Corte Laser/src"
-python -m PyInstaller --onefile --windowed --noupx --collect-data customtkinter main.py
+python -m PyInstaller --onefile --windowed --noupx main.py
 ```
 
 El ejecutable queda en `src/dist/`. PyInstaller detecta automáticamente los
-módulos del paquete `boletas/` al seguir los imports desde `main.py`.
-`--collect-data customtkinter` incluye los archivos de temas que CustomTkinter
-necesita en tiempo de ejecución; sin esa opción el `.exe` no abre.
+módulos del paquete `boletas/` al seguir los imports desde `main.py`, e incluye
+Qt (PySide6) por su cuenta: no hace falta ninguna opción extra. El `.exe` pesa
+más que con CustomTkinter porque lleva Qt dentro.
 
 > El comando regenera `main.spec`. No compiles con un `main.spec` antiguo
-> (`pyinstaller main.spec`) si no incluye los datos de CustomTkinter.
+> (`pyinstaller main.spec`) de la versión con CustomTkinter.
 
 ---
 
@@ -286,13 +379,14 @@ necesita en tiempo de ejecución; sin esa opción el `.exe` no abre.
 | Cambiar/añadir una **fase** del formulario| `ui/phases/faseN_*.py` (+ registro y `config.py`)   |
 | Cambiar la ventana principal o la navegación | `ui/main_window.py` o `ui/boleta_form.py`        |
 | Cambiar el color de una fase o la fuente  | `ui/theme.py` → `PHASE_COLORS` / `FONT_FAMILY`      |
+| Cambiar el aspecto de botones, campos o tablas | `ui/theme.py` → `hoja_estilos()`              |
 
 ---
 
 ## 🛠️ Dependencias
 
 - Python 3
-- [pandas](https://pandas.pydata.org/) — manejo de datos
-- [openpyxl](https://openpyxl.readthedocs.io/) — lectura/escritura de Excel
-- [CustomTkinter](https://customtkinter.tomschimansky.com/) — interfaz gráfica
-  moderna sobre [tkinter](https://docs.python.org/3/library/tkinter.html)
+- [sqlite3](https://docs.python.org/3/library/sqlite3.html) — base de datos (viene con Python)
+- [openpyxl](https://openpyxl.readthedocs.io/) — reporte en Excel e importación del Excel anterior
+- [PySide6](https://doc.qt.io/qtforpython-6/) — interfaz gráfica con Qt 6
+  (ventanas, tablas, hoja de estilos)

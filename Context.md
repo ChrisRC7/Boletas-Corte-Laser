@@ -3,7 +3,7 @@
 Contexto del proyecto para retomar el trabajo entre sesiones. Las reglas de
 trabajo están en [CLAUDE.md](CLAUDE.md).
 
-_Última revisión: 2026-11-09._
+_Última revisión: 2026-11-13._
 
 ---
 
@@ -24,17 +24,28 @@ _Última revisión: 2026-11-09._
 |---|------|--------------|
 | 1 | Recepción | operador, fecha/hora, nombre del usuario, cuenta, carrera, carné, teléfono, uso (+detalle), pieza, **color del filamento**, observaciones, copias, material, resolución, relleno |
 | 2 | Revisión y Preparación | gramos de material, tiempo de impresión, **precio** (= g × `PRECIO_POR_GRAMO`, 50 ₡), **tipo de impresora** (MK4S / Core One Plus / Cualquiera) |
-| 3 | Impresión | confirmación del usuario (botón ✉ solicitar autorización), impresora (solo del tipo pedido), envío de correo (botón ✉ inicio), **lista de fallos** con fecha/hora/operador (solo se agregan, no se eliminan; JSON en `Fallo_Lista`), **notas de impresión** |
-| 4 | Despegado de Piezas | observaciones, ¿imprimió bien?, correo (botón ✉ finalización) |
-| 5 | Entrega de Piezas | verificación de cobro, recibido conforme |
+| 3 | Impresión | confirmación del usuario (botón ✉ solicitar autorización), impresora (solo del tipo pedido), envío de correo (botón ✉ inicio), **lista de fallos** con fecha/hora/operador (solo se agregan, no se eliminan; JSON en `Fallo_Lista`), **notas de impresión**, **reimpresiones** (solo lectura; JSON en `Reimpresiones`) |
+| 4 | Despegado de Piezas | observaciones, ¿imprimió bien?, correo (botón ✉ finalización), botón ↩ Regresar a Impresión |
+| 5 | Entrega de Piezas | verificación de cobro, recibido conforme, botón ↩ Regresar a Impresión |
 | 6 | Cancelación | motivo de cancelación |
 
-- **La fase «Reimpresión» se eliminó.** Al cargar un Excel con el formato de 7
-  fases, el repositorio lo migra (`config.COLUMNAS_RENOMBRADAS` y
+- **La fase «Reimpresión» se eliminó.** Al importar un Excel con el formato de
+  7 fases, `excel_antiguo.py` lo adapta (`config.COLUMNAS_RENOMBRADAS` y
   `FASES_RENOMBRADAS`): la Cancelación pasa de `F7_*` a `F6_*`, las boletas en
   «6. Reimpresión» pasan a «5. Entrega de Piezas» y los datos de la antigua
-  Reimpresión se conservan en columnas `Reimpresion_Antigua_*` al final del
-  Excel (se descartan si estaban vacías).
+  Reimpresión se conservan en columnas `Reimpresion_Antigua_*` de la base de
+  datos (se descartan si estaban vacías).
+
+- **Regresar a Impresión (reimpresión):** desde `config.FASES_PUEDEN_REIMPRIMIR`
+  (Despegado, Entrega) el botón de `ui/regresar_impresion.py` pide motivo y
+  operador, archiva el intento actual con `reimpresion.nueva_entrada` en la
+  lista de la Fase 3 (columna `Reimpresiones`, solo se agregan), vacía
+  `config.CAMPOS_REINICIO_REIMPRESION` (F3 operador/fecha/hora/impresora/correo
+  y todo F4/F5; fallos, notas y confirmación se conservan) y llama a
+  `BoletaForm.regresar_a_fase(2)`, el único caso en que una boleta retrocede
+  (`_fase_maxima` baja). Se aplica al pulsar «Guardar cambios». Como F3 queda
+  sin operador, `PhaseDetector` da Revisión, pero `Fase Actual` se guarda
+  como Impresión y el planificador la vuelve a listar como pendiente.
 
 - La fase actual se guarda en `Fase Actual`; `PhaseDetector` puede deducirla
   como la fase más avanzada con operador.
@@ -49,48 +60,83 @@ _Última revisión: 2026-11-09._
 - Cantidad de copias solo acepta números; teléfono, dígitos y `+ - ( )`.
 - **Bloqueo de fases:** una fase se abre si las anteriores están completas (o
   si ya se llegó a ella); un clic en su barra la hace fase actual. Cancelación
-  (`FASES_SIN_ORDEN`) solo exige la Recepción. Al guardar, `Fase Actual` =
+  (`FASES_SIN_ORDEN`) solo exige la Recepción y **no desbloquea nada**: estando
+  en ella las demás fases siguen bloqueadas, «Anterior» vuelve a la fase más
+  avanzada alcanzada (`_fase_maxima`) y «Siguiente» termina en la Entrega. Al guardar, `Fase Actual` =
   máx(fase más avanzada alcanzada, fase detectada por operadores), así volver
   atrás no retrocede la boleta. Al abrir se respeta la `Fase Actual` guardada
   si las fases previas están completas.
 - Tiempo de impresión (Revisión): dos campos (horas/minutos) que se guardan
   juntos en `Tiempo_Impresion_HHMM` como `H:MM` (`PhaseSection.duration_field`).
-- Columnas nuevas: `Color_Filamento` (F1) y `Tipo_Impresora` (F2); el
-  repositorio las añade a Excels viejos al cargar.
+- Columnas nuevas de `config.COLUMNAS`: el repositorio las añade a la tabla al
+  arrancar (`ALTER TABLE`), así una base de datos vieja sigue sirviendo.
+- La restricción de teclado (`PhaseSection.restringir`) solo revisa lo que se
+  inserta tecleando: los valores cargados por el programa y los borrados
+  siempre se aceptan (si no, Tk apagaba la validación del campo).
+- El nombre del archivo (`Nombre_Pieza`) solo se regenera cuando cambia el
+  carné; un nombre escrito a mano se respeta.
 
 ## Persistencia actual
 
-- Un único Excel `control_impresiones.xlsx` en el directorio de trabajo.
-- Se carga entero en memoria (DataFrame, todo como `str` salvo `ID Boleta`).
-- Se guarda en el momento al crear, editar o borrar una boleta (no al cerrar).
-  Si falla (p. ej. el Excel abierto en Office), el cambio se deshace también en
-  memoria y la UI lo avisa. La escritura es atómica (temporal + `os.replace`).
-- Las columnas que no están en `config.COLUMNAS` se conservan al final.
-- El ID nuevo es `max(ID) + 1`.
-- **Limitación:** no soporta varias PCs escribiendo a la vez (último que guarda
-  pisa al otro) y falla si el Excel está abierto en Office.
+- Base de datos **SQLite** `control_impresiones.db` (`config.DB_FILE`, editable
+  en ⚙ Configuración) con una sola tabla `boletas`: `ID Boleta` es la clave
+  (entero) y el resto de `config.COLUMNAS` son texto, igual que en el Excel
+  original (True → 'True').
+- `BoletaRepository` abre una conexión por operación y devuelve **listas de
+  diccionarios** (vacíos como ''). Ya no se usa pandas.
+- Cada alta/edición/borrado es una transacción (`BEGIN IMMEDIATE`) que toca solo
+  la fila de esa boleta, y cada consulta lee la base de datos: **dos PCs con la
+  misma base no se pisan** los cambios de boletas distintas. Si otro equipo
+  está escribiendo se espera hasta 10 s; los errores salen como `ErrorDatos`.
+- **Importación del Excel anterior:** si no existe la base de datos y sí
+  `config.EXCEL_FILE`, `excel_antiguo.leer` lo lee (con openpyxl) y se importa
+  en la misma transacción que crea la tabla. El Excel no se toca. Si el Excel
+  o la base de datos están dañados, la app avisa y se cierra sin crear nada.
+- El ID nuevo es `max(ID) + 1` (si se borra la última boleta, su número se
+  reutiliza). Si dos equipos crean la misma a la vez, el segundo recibe un
+  aviso y vuelve a guardar.
+- **Limitaciones:** dos equipos editando *la misma* boleta a la vez: gana el
+  último que guarda. SQLite en una carpeta compartida de red depende de que el
+  servidor de archivos respete los bloqueos; para muchas PCs convendría un
+  servidor (la idea de la Jetson Nano).
+
+## Reporte en Excel (implementado)
+
+- **Herramientas ▾ → Exportar reporte a Excel…** de la ventana principal → `reporte.generar`.
+- `metricas.py` calcula los totales y desgloses; `reporte.py` solo les da
+  forma con openpyxl. Hojas: **Resumen** (8 indicadores + gráficos de barras),
+  **Estadísticas** (tablas por fase, uso, material, color, mes, impresora,
+  carrera, operador), **Boletas** (detalle completo como tabla de Excel, con
+  números y fechas reales), **Usuarios** y **Fallos**.
+- Criterios: estado = Cancelada / Entregada / En proceso; material, horas y
+  monto **no** suman las boletas canceladas; «cobro verificado» = entregadas
+  con la casilla de cobro marcada.
+- Las métricas las elegí yo como punto de partida: **falta confirmar con
+  Aguirre** cuáles quiere (y si quiere filtrar por rango de fechas).
 
 ## Estado del repositorio
 
 - Rama de trabajo: `Chris-Development`; rama principal: `main` (PRs en GitHub,
   `ChrisRC7`).
-- `build/`, `dist/`, `*.spec`, los `.xlsx` y `configuracion.json` están
+- `build/`, `dist/`, `*.spec`, los `.xlsx`, los `.db` y `configuracion.json` están
   ignorados: el `.exe` se distribuye fuera del repositorio y los datos tienen
   información personal de los usuarios. (Antes de esto, `main.exe` y un Excel
   de ejemplo estaban versionados y siguen en el historial de git).
-- Con pandas 3 las columnas leídas con `dtype=str` solo aceptan texto: el
-  repositorio convierte todo a texto al guardar (`_como_texto`).
-- No hay tests automáticos.
+- No hay tests automáticos. Lo probado a mano en esta revisión (scripts
+  temporales, no versionados): importación del Excel viejo, CRUD y búsquedas,
+  escrituras simultáneas, archivos dañados, navegación de fases del formulario
+  y el reporte abierto en Excel.
 
 ## Peticiones pendientes (de "Cambios que quiere Aguirre.md")
 
 1. Base de datos en una **Jetson Nano** en red local (falta router).
-2. Que **dos PCs** puedan escribir sin conflictos de sincronización.
+2. ~~Que **dos PCs** puedan escribir sin conflictos~~ ✅ Hecho con SQLite
+   (ver "Persistencia actual" y sus limitaciones).
 3. Apartado para **notas tipo post-it**.
 4. ~~Autollenar datos a partir del carné~~ ✅ Hecho (ver "Active Directory").
 5. Lista de **cursos por carrera** con desplegable y buscador.
-6. Migrar a **SQLite** y añadir **export de resumen con métricas** (pendiente
-   preguntar a Aguirre qué métricas quiere).
+6. ~~Migrar a **SQLite** y añadir **export de resumen con métricas**~~ ✅ Hecho
+   (falta confirmar con Aguirre qué métricas quiere en el reporte).
 7. ~~Quitar la opción de eliminar fallos~~ ✅ Hecho.
 8. ~~Renombrar Fase 7 "Cancelada" → "Cancelación"~~ ✅ Hecho (el repositorio
    migra los valores viejos al cargar, vía `config.FASES_RENOMBRADAS`).
@@ -144,8 +190,10 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
 ## PrusaSlicer (implementado)
 
 - Módulo `src/boletas/prusaslicer.py` (sin UI) y botón en
-  `ui/importar_slicer.py`. Recepción: material (`filament_type`), resolución
-  (`layer_height`) y relleno (`fill_density`). Revisión: eso + gramos y tiempo.
+  `ui/importar_slicer.py`. El botón solo está en la Recepción y llena material
+  (`filament_type`), resolución (`layer_height`) y relleno (`fill_density`),
+  más los gramos y el tiempo de la Revisión (variables compartidas del
+  formulario). La Revisión ya no tiene botón propio.
 - La conversión a opciones de la boleta está en `catalogo.material_desde_slicer`
   (FLEX → «Flex (TPU)» por coincidir con una palabra; desconocido → «Otro» con
   el tipo en el detalle) y `catalogo.opcion_cercana` (capa 0.3 → 0.28).
@@ -161,6 +209,96 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
   `cm³ × filament_density` (o `config.DENSIDAD_FILAMENTO`) y se avisa.
 - El tiempo se redondea hacia arriba al minuto.
 - Probado con PrusaSlicer 2.9.6.
+
+## Historial de impresiones y demanda (implementado)
+
+- **No hay opción de borrar boletas** (se quitó el botón 🗑 Borrar y
+  `BoletaRepository.delete`): como el historial se deriva de las boletas,
+  borrar una borraba sus impresiones. Lo que no sigue se cancela (Fase 6).
+- `historial.py` (sin UI) arma el historial **a partir de las boletas**, sin
+  tabla aparte: el intento actual (si tiene `Impresora_Num`) más los intentos
+  archivados en `Reimpresiones`. Así las boletas viejas ya aparecen y no hay
+  nada que sincronizar entre PCs. El resultado del intento actual sale de los
+  operadores (F6 → Cancelada, F5 → Entregada, F4 → Despegada, si no En
+  impresión).
+- `demanda.py` (sin UI) agrupa por `catalogo.filamento_de` (material, o el
+  detalle de «Otro», y color). Pendiente = fase < Impresión o Impresión sin
+  impresora, sin canceladas; En impresión = Impresión con impresora;
+  Consumido = gramos del historial (total y `DIAS_RECIENTES` = 30 días).
+  Rollos = `ceil(gramos pendientes / GRAMOS_POR_ROLLO)`.
+- Ventana `ui/historial_window.py`, en **Herramientas ▾ → Historial y demanda
+  de material** de la ventana principal.
+
+## Interfaz: jerarquía de botones (2026-11-29)
+
+- Revisión de usabilidad: la ventana principal tenía 7 botones de colores
+  compitiendo (Añadir, Copiar, Configuración, Orden, Historial, Exportar...).
+  Ahora hay **un botón primario por zona** (`theme.boton_primario`: relleno de
+  color) y el resto son secundarios (`theme.boton_secundario`: blanco con
+  borde); las acciones que deshacen trabajo usan `theme.boton_delicado` (rojo
+  sin relleno).
+- Lo de uso ocasional se agrupa en menús `ui/menu_boton.py` (`MenuBoton`):
+  **Herramientas ▾** en la ventana principal y **Vista ▾** (expandir/contraer)
+  en el formulario. El mismo módulo arma el menú de clic derecho de la tabla.
+- Ventana principal: barra inferior con la boleta seleccionada y sus acciones
+  (Abrir, Nueva boleta con estos datos), columna **Usuario**, conteo por fase
+  en los filtros y mensaje cuando la lista queda vacía. El ID sigue siendo la
+  primera columna de la tabla (las acciones leen `values[0]`).
+- Formulario: el selector de fase quedó entre Anterior y Siguiente (sigue
+  siendo la única forma de pasar a Cancelación); botones Cerrar y Guardar
+  cambios a la derecha; «Hoy» pasó a «Ahora»; los correos quedan junto a su
+  casilla (fila AVISO DE INICIO en la Impresión).
+- Se mantuvieron a propósito los colores de fase y las etiquetas en mayúsculas
+  porque copian la boleta en papel.
+- Ventanas de Herramientas con el mismo esquema (`ui/componentes.py`):
+  encabezado de color, barra inferior con la acción principal en la esquina
+  derecha (Guardar configuración, Imprimir orden, Abrir boleta) y
+  `theme.activar_primario` para atenuarla cuando no aplica. El Historial ganó
+  «Abrir boleta» (antes solo doble clic); Restaurar valores por defecto es
+  `boton_delicado`. Avisos de tabla vacía (`AvisoVacio`) en la principal, el
+  orden de impresión y el historial.
+- Pantallas pequeñas: `ajustar_a_pantalla` recorta el tamaño inicial a la
+  pantalla (en 1366×768 el formulario abre a 678 px de alto en vez de 860) y
+  las tablas anchas (orden, historial) muestran una barra horizontal solo
+  cuando no caben. Revisado con capturas de cada ventana a su tamaño mínimo.
+
+## Interfaz en PySide6 / Qt (2026-12-01)
+
+- La interfaz pasó de CustomTkinter a **PySide6 (Qt 6)** para que sea más
+  fluida y se vea más moderna. Las capas de datos y servicios no cambiaron.
+  Antes de migrar se guardó en un commit el último ajuste de rendimiento de
+  CustomTkinter (`rendimiento.py`), que ya no hace falta y se eliminó.
+- **Por qué es más fluida:** las tablas son `QTableView` con modelo (se llenan
+  de una vez, sin crear un widget por celda) y Qt dibuja de forma nativa, sin
+  un canvas por widget. Abrir una boleta, redimensionar y desplazarse ya no se
+  traba; ir a una fase desplaza la vista con una animación corta.
+- **Aspecto:** una sola hoja de estilos en `theme.py` (botones primario,
+  secundario y delicado; pastillas de filtro; barras de fase con insignias
+  «✓ Completa» y «● Fase actual»; barras de desplazamiento finas). Se
+  conservan los colores de fase y las etiquetas en mayúsculas de la boleta.
+- **Modelo de los formularios:** `ui/variables.py` reemplaza a
+  `tk.StringVar`/`BooleanVar` con la misma idea (`get`, `set`, `observar`; los
+  observadores se llaman en cada `set`) y `ui/enlaces.py` las une a los
+  widgets. La lógica de las fases casi no cambió.
+- Novedades pequeñas: columnas ordenables con clic en el título (ventana
+  principal e historial; el orden de impresión no, porque va agrupado por
+  impresora), botón para borrar el texto de búsqueda, Ctrl+S para guardar la
+  boleta, diálogos con botones en español.
+- La boleta se arma completa antes de mostrarse; si no existe, no se abre la
+  ventana. Al guardar se cierra sin preguntar; con «Cerrar» o la X se pide
+  confirmación si hay cambios sin guardar.
+- Las ventanas secundarias (boletas y Herramientas) son independientes: cada
+  una tiene su botón en la barra de tareas y la principal puede quedar
+  delante. Al cerrar la principal se cierran todas; si una boleta tiene
+  cambios sin guardar y el operador elige no descartarlos, la aplicación
+  sigue abierta.
+- Campos con formato (teléfono, carné, fechas, horas): no se puede escribir
+  ni pegar texto que no cumpla el formato (tampoco reemplazando una
+  selección); borrar sí se permite, para corregir un valor viejo.
+- Tiempos medidos (equipo de desarrollo): abrir una boleta ≈ 60 ms y llenar
+  la tabla principal con 5000 boletas ≈ 25 ms.
+- El `.exe` ya no necesita `--collect-data customtkinter`, pero pesa más
+  porque incluye Qt.
 
 ## Notas de diseño para lo que viene
 

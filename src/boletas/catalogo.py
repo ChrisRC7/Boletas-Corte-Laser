@@ -32,7 +32,7 @@ def prioridad_uso(nombre):
 
 
 def mapa_prioridades():
-    """Diccionario uso -> prioridad (para ordenar con pandas)."""
+    """Diccionario uso -> prioridad."""
     return {uso["nombre"]: uso["prioridad"] for uso in config.USOS}
 
 
@@ -45,6 +45,19 @@ def colores_disponibles(material):
 def material_tiene_colores(material):
     """True si el material tiene colores configurados (aunque estén agotados)."""
     return bool(config.COLORES_POR_MATERIAL.get(material))
+
+
+SIN_MATERIAL = "(sin material)"
+SIN_COLOR = "(sin color)"
+
+
+def filamento_de(registro):
+    """(material, color) de una boleta; "Otro" se reemplaza por el detalle escrito."""
+    material = str(registro.get('Material', '') or '').strip()
+    if material == config.MATERIAL_OTRO:
+        material = str(registro.get('Material_Otro_Detalle', '') or '').strip() or config.MATERIAL_OTRO
+    color = str(registro.get('Color_Filamento', '') or '').strip() or SIN_COLOR
+    return material or SIN_MATERIAL, color
 
 
 # --- Parámetros que vienen de PrusaSlicer ------------------------------------
@@ -89,6 +102,11 @@ def tipo_de_impresora(numero):
         if str(impresora["numero"]) == str(numero).strip():
             return impresora.get("tipo", "")
     return ""
+
+
+def existe_impresora(numero):
+    """True si la impresora con ese número sigue en la Configuración (activa o no)."""
+    return any(str(i["numero"]) == str(numero).strip() for i in config.IMPRESORAS)
 
 
 def opciones_tipo_impresora():

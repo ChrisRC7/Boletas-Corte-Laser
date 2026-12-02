@@ -2,259 +2,387 @@
 
 Esta clase es el "controlador" de la interfaz: reacciona a los botones y delega
 el acceso a datos en `BoletaRepository` y la edición en `BoletaForm`. No conoce
-detalles de pandas ni del Excel. También abre la Configuración y el Orden de
-impresión del día.
+detalles de la base de datos. También abre la Configuración, el Orden de
+impresión del día, el Historial de impresiones y demanda de material, y exporta
+el reporte en Excel.
+
+`ejecutar()` crea la aplicación de Qt, aplica el tema y muestra esta ventana.
 """
 
-import tkinter as tk
-from tkinter import ttk, messagebox
+import os
+import sys
+from datetime import datetime
 
-import customtkinter as ctk
+from PySide6.QtCore import QTimer, Qt
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLineEdit, QMainWindow,
+                               QVBoxLayout, QWidget)
 
-from .. import ajustes, config
+from .. import ajustes, config, reporte
 from ..directorio_ad import DirectorioAD
 from ..planificador import PlanificadorService
-from ..repository import BoletaRepository
+from ..repository import BoletaRepository, ErrorDatos
 from ..services import UsuarioService
-from . import theme
+from . import dialogos, theme
 from .boleta_form import BoletaForm
+from .componentes import Ventana, ajustar_a_pantalla, barra_botones, boton, separador_vertical, tarjeta, texto
 from .config_window import ConfigWindow
+from .historial_window import HistorialWindow
+from .menu_boton import MenuBoton
 from .plan_window import PlanWindow
+from .tabla import Tabla
 
 
-class App(ctk.CTk):
+def ejecutar():
+    """Arranca la aplicación. Devuelve el código de salida."""
+    app = QApplication.instance() or QApplication(sys.argv)
+    app.setApplicationName("LAIMI - Control de Impresiones")
+    theme.setup(app)
+    ventana = App()
+    ventana.show()
+    return app.exec()
+
+
+class App(QMainWindow):
     """Ventana principal de la aplicación de Control de Impresiones."""
 
     FILTRO_TODOS = "Todos"
 
     def __init__(self):
-        theme.setup()
         super().__init__()
-        self.title("LAIMI - Control de Impresiones")
-        self.geometry("1200x650")
-        self.configure(fg_color=theme.BG)
+        self.setWindowTitle("LAIMI - Control de Impresiones")
+        ajustar_a_pantalla(self, 1240, 720, min_ancho=980, min_alto=520)
 
         # Los ajustes guardados desde la interfaz se aplican antes de usar config.
         error_ajustes = ajustes.cargar()
 
         self.repo = BoletaRepository()
-        self.repo.load()
+        try:
+            self.repo.load()
+        except ErrorDatos as error:
+            # Sin datos no se puede trabajar (y no se debe crear una base vacía
+            # encima): se avisa y se cierra, en vez de fallar sin mensaje.
+            dialogos.error(None, "No se pudieron abrir los datos", f"{error}\n\nLa aplicación se cerrará.")
+            raise SystemExit(1) from None
         self.usuarios = UsuarioService(self.repo, DirectorioAD())
 
         self.create_widgets()
         self.show_all_boletas()
-        self.protocol("WM_DELETE_WINDOW", self.on_closing)
         if error_ajustes:
-            self.after(300, lambda: messagebox.showwarning("Configuración", error_ajustes))
+            QTimer.singleShot(300, lambda: dialogos.aviso(self, "Configuración", error_ajustes))
+        if self.repo.importadas is not None:
+            QTimer.singleShot(400, lambda: dialogos.info(
+                self, "Datos importados",
+                f"Se importaron {self.repo.importadas} boletas de '{self.repo.excel_file}' a la base de "
+                f"datos '{self.repo.db_file}'.\n\nDesde ahora los datos se guardan en la base de datos. "
+                "El Excel ya no se usa: consérvelo como respaldo."))
 
     # --- Ciclo de vida ----------------------------------------------------
-    def on_closing(self):
-        # Cada cambio ya se guardó en el Excel en el momento: no hay nada pendiente.
-        self.destroy()
+    def closeEvent(self, evento):
+        """Al cerrar la principal se cierran las demás ventanas (cada boleta avisa si tiene cambios)."""
+        if Ventana.cerrar_todas():
+            evento.accept()
+        else:
+            evento.ignore()
 
     def _avisar_error_guardado(self, error, parent=None):
-        """Traduce un error al escribir el Excel a un mensaje para el usuario."""
-        if isinstance(error, PermissionError):
-            texto = (f"No se pudo guardar el archivo '{self.repo.excel_file}'.\n"
-                     "Asegúrese de que no esté abierto en Excel y vuelva a intentarlo.")
-        else:
-            texto = f"Ocurrió un error al guardar: {error}"
-        messagebox.showerror("No se guardó", texto + "\n\nEl cambio no se aplicó.",
-                             parent=parent or self)
+        """Traduce un error al escribir la base de datos a un mensaje para el usuario."""
+        mensaje = str(error) if isinstance(error, ErrorDatos) else f"Ocurrió un error al guardar: {error}"
+        dialogos.error(parent or self, "No se guardó", mensaje + "\n\nEl cambio no se aplicó.")
 
     # --- Construcción de la interfaz --------------------------------------
+    # Distribución (de arriba abajo):
+    #   encabezado   -> LAIMI · [Herramientas ▾] [✚ Nueva boleta]  (única acción principal)
+    #   búsqueda     -> campo + texto + Buscar / ✕
+    #   filtros      -> una "pastilla" por fase con su cantidad de boletas
+    #   tabla        -> las boletas (doble clic, Enter o clic derecho para actuar)
+    #   barra inferior -> qué boleta está seleccionada y qué se puede hacer con ella
     def create_widgets(self):
-        # Encabezado con las acciones principales
-        banner = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=0)
-        banner.pack(fill="x")
-        ctk.CTkLabel(banner, text="▪ ▚ LAIMI", font=theme.font(24, "bold"),
-                     text_color=theme.TEXT).pack(side="left", padx=(20, 30), pady=12)
-        ctk.CTkLabel(banner, text="CONTROL DE IMPRESIONES", font=theme.font(22),
-                     text_color=theme.TEXT).pack(side="left", pady=12)
+        central = QWidget()
+        central.setObjectName("fondo")
+        self.setCentralWidget(central)
+        layout = QVBoxLayout(central)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
 
-        ctk.CTkButton(banner, text="✚  Añadir", width=110, font=theme.font(13, "bold"),
-                      fg_color=theme.SUCCESS, hover_color=theme.darken(theme.SUCCESS),
-                      command=self.open_new_boleta_window).pack(side="right", padx=(6, 20))
-        ctk.CTkButton(banner, text="⧉  Copiar", width=110, font=theme.font(13, "bold"),
-                      fg_color=theme.PHASE_COLORS[0], hover_color=theme.darken(theme.PHASE_COLORS[0]),
-                      command=self.copy_selected_boleta).pack(side="right", padx=6)
-        ctk.CTkButton(banner, text="🗑  Borrar", width=110, font=theme.font(13, "bold"),
-                      fg_color=theme.DANGER, hover_color=theme.darken(theme.DANGER),
-                      command=self.delete_selected_boleta).pack(side="right", padx=6)
-        ctk.CTkButton(banner, text="📋  Orden de impresión", width=170, font=theme.font(13, "bold"),
-                      fg_color=theme.PHASE_COLORS[2], hover_color=theme.darken(theme.PHASE_COLORS[2]),
-                      command=self.open_plan_window).pack(side="right", padx=6)
-        ctk.CTkButton(banner, text="⚙  Configuración", width=150, font=theme.font(13, "bold"),
-                      fg_color=theme.NEUTRAL, hover_color=theme.darken(theme.NEUTRAL),
-                      command=self.open_config_window).pack(side="right", padx=6)
+        layout.addWidget(self._build_encabezado())
+        cuerpo = QVBoxLayout()
+        cuerpo.setContentsMargins(16, 14, 16, 12)
+        cuerpo.setSpacing(10)
+        cuerpo.addLayout(self._build_busqueda())
+        cuerpo.addLayout(self._build_filtros())
+        cuerpo.addWidget(self._build_tabla(), 1)
+        layout.addLayout(cuerpo, 1)
+        layout.addWidget(self._build_barra_seleccion())
 
-        # Búsqueda
-        search_frame = ctk.CTkFrame(self, fg_color="transparent")
-        search_frame.pack(fill="x", padx=12, pady=(12, 4))
+        # Atajos de teclado para las acciones más usadas (Qt no distingue Bloq Mayús).
+        QShortcut(QKeySequence("Ctrl+N"), self, activated=self.open_new_boleta_window)
+        QShortcut(QKeySequence("Ctrl+F"), self, activated=self._enfocar_busqueda)
 
-        ctk.CTkLabel(search_frame, text="Buscar por:", font=theme.font(12, "bold"),
-                     text_color=theme.TEXT).pack(side="left", padx=(0, 6))
+    def _build_encabezado(self):
+        banner = QFrame()
+        banner.setObjectName("banner")
+        fila = QHBoxLayout(banner)
+        fila.setContentsMargins(22, 12, 22, 12)
+        fila.setSpacing(16)
+        fila.addWidget(texto("▪ ▚ LAIMI", "logo"))
+        fila.addWidget(separador_vertical())
+        fila.addWidget(texto("Control de impresiones", "tituloApp"))
+        fila.addStretch(1)
 
-        self.search_field = tk.StringVar(value=config.CAMPOS_BUSQUEDA[0])
-        ctk.CTkOptionMenu(search_frame, variable=self.search_field, values=config.CAMPOS_BUSQUEDA,
-                          width=130, font=theme.font(12)).pack(side="left")
+        # Una sola acción principal a la vista; lo de uso ocasional va agrupado en
+        # «Herramientas». No hay opción de borrar boletas: así no se pierde ninguna.
+        herramientas = MenuBoton("Herramientas", [
+            ("📋  Orden de impresión del día", self.open_plan_window),
+            ("🕘  Historial y demanda de material", self.open_historial_window),
+            ("📊  Exportar reporte a Excel…", self.exportar_reporte),
+            None,
+            ("⚙  Configuración…", self.open_config_window),
+        ])
+        theme.marcar(herramientas, variante="secundario")
+        herramientas.setMinimumWidth(150)
+        fila.addWidget(herramientas)
+        nueva = boton("✚  Nueva boleta", self.open_new_boleta_window, "primario", "exito", ancho=160)
+        nueva.setToolTip("Registrar una boleta nueva (Ctrl+N)")
+        fila.addWidget(nueva)
+        return banner
 
-        self.search_term = tk.StringVar()
-        search_entry = ctk.CTkEntry(search_frame, textvariable=self.search_term, width=300, font=theme.font(12))
-        search_entry.pack(side="left", padx=6, fill="x", expand=True)
-        search_entry.bind("<Return>", lambda _event: self._search_boletas())
+    def _build_busqueda(self):
+        fila = QHBoxLayout()
+        fila.setSpacing(8)
+        fila.addWidget(texto("Buscar por", "etiquetaCampo"))
 
-        ctk.CTkButton(search_frame, text="Buscar", width=90, command=self._search_boletas).pack(side="left", padx=(0, 6))
-        ctk.CTkButton(search_frame, text="Limpiar", width=90, fg_color=theme.NEUTRAL,
-                      hover_color=theme.darken(theme.NEUTRAL), command=self.show_all_boletas).pack(side="left")
+        self.search_field = QComboBox()
+        self.search_field.addItems(config.CAMPOS_BUSQUEDA)
+        self.search_field.setMinimumWidth(140)
+        self.search_field.currentTextChanged.connect(lambda _t: self._actualizar_ayuda_busqueda())
+        fila.addWidget(self.search_field)
 
-        # Filtros por fase (cada botón con el color de su fase)
-        filter_frame = ctk.CTkFrame(self, fg_color="transparent")
-        filter_frame.pack(fill="x", padx=12, pady=4)
-        ctk.CTkLabel(filter_frame, text="Filtrar por Fase:", font=theme.font(12, "bold"),
-                     text_color=theme.TEXT).pack(side="left", padx=(0, 8))
-        # El filtro activo conserva su color completo y lleva "✔"; los demás se ven atenuados.
+        self.search_entry = QLineEdit()
+        self.search_entry.setClearButtonEnabled(True)
+        self.search_entry.returnPressed.connect(self._search_boletas)
+        QShortcut(QKeySequence(Qt.Key_Escape), self.search_entry, activated=self.show_all_boletas,
+                  context=Qt.WidgetShortcut)
+        self._actualizar_ayuda_busqueda()
+        fila.addWidget(self.search_entry, 1)
+
+        fila.addWidget(boton("Buscar", self._search_boletas, "primario", "tinta", ancho=90))
+        fila.addWidget(boton("✕  Quitar búsqueda", self.show_all_boletas))
+        return fila
+
+    def _build_filtros(self):
+        fila = QHBoxLayout()
+        fila.setSpacing(6)
+        fila.addWidget(texto("Ver fase", "etiquetaCampo"))
+        fila.addSpacing(4)
+        # El filtro activo se ve con su color completo; los demás, atenuados.
+        # Cada pastilla muestra cuántas boletas hay en esa fase.
         self.filter_buttons = {}
-        opciones = [(self.FILTRO_TODOS, theme.NEUTRAL)] + list(zip(config.FASES, theme.PHASE_COLORS))
+        self._conteos = {}
+        opciones = [(self.FILTRO_TODOS, "neutro")] + [(fase, theme.color_fase(i))
+                                                     for i, fase in enumerate(config.FASES)]
         for fase, color in opciones:
             if fase == self.FILTRO_TODOS:
-                command = self.show_all_boletas
+                accion = self.show_all_boletas
             else:
-                command = lambda f=fase: self.filter_boletas(f)
-            button = ctk.CTkButton(
-                filter_frame, text=fase, width=0, height=30, font=theme.font(12),
-                fg_color=color, hover_color=theme.darken(color), command=command,
-            )
-            button.pack(side="left", padx=2)
-            self.filter_buttons[fase] = (button, color)
+                accion = lambda f=fase: self.filter_boletas(f)
+            pastilla = boton(fase, accion)
+            theme.marcar(pastilla, variante="", chip=True, color=color, activo=False)
+            fila.addWidget(pastilla)
+            self.filter_buttons[fase] = pastilla
+        fila.addStretch(1)
+        return fila
 
-        # Tabla
-        self._style_treeview()
-        tree_frame = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=6)
-        tree_frame.pack(expand=True, fill="both", padx=12, pady=(6, 12))
+    def _build_tabla(self):
+        marco, layout = tarjeta(margen=1)
+        # El ID va siempre primero: las acciones lo leen de la columna 0.
+        self.tree = Tabla([("Boleta", 80, "center"), ("Usuario", 250, "w"), ("Cuenta", 160, "w"),
+                           ("Recibida", 110, "center"), ("Fase actual", 200, "w"), ("Tipo de uso", 190, "w")],
+                          alternar=False, alto_fila=34)
+        self.tree.activada.connect(lambda _fila: self.abrir_seleccionada())
+        self.tree.seleccion_cambiada.connect(self._actualizar_seleccion)
+        self.tree.menu_contextual([
+            ("Abrir boleta", self.abrir_seleccionada),
+            ("Nueva boleta con los datos de esta…", self.copy_selected_boleta),
+        ])
+        layout.addWidget(self.tree)
+        return marco
 
-        self.tree = ttk.Treeview(tree_frame, columns=('ID', 'Cuenta', 'Fecha', 'Fase', 'Uso'), show='headings')
-        self.tree.heading('ID', text='ID Boleta')
-        self.tree.heading('Cuenta', text='Cuenta')
-        self.tree.heading('Fecha', text='Fecha Creación')
-        self.tree.heading('Fase', text='Fase Actual')
-        self.tree.heading('Uso', text='Tipo de Uso')
-        self.tree.column('ID', width=80, anchor='center')
-        self.tree.column('Cuenta', width=200)
-        self.tree.column('Fecha', width=120, anchor='center')
-        self.tree.column('Fase', width=200)
-        self.tree.column('Uso', width=150)
-        # Cada fila lleva un tinte suave del color de su fase.
-        for fase, color in zip(config.FASES, theme.PHASE_COLORS):
-            self.tree.tag_configure(fase, background=theme.lighten(color, 0.82))
+    def _build_barra_seleccion(self):
+        """Barra inferior: qué boleta está elegida y las acciones que se pueden hacer con ella."""
+        barra, fila = barra_botones()
+        fila.setContentsMargins(22, 10, 22, 10)
+        self.total_label = texto("", "nota")
+        fila.addWidget(self.total_label)
+        fila.addStretch(1)
+        self.seleccion_label = texto("", "etiquetaCampo")
+        fila.addWidget(self.seleccion_label)
+        fila.addSpacing(8)
+        self.copiar_button = boton("⧉  Nueva boleta con estos datos", self.copy_selected_boleta)
+        fila.addWidget(self.copiar_button)
+        self.abrir_button = boton("Abrir boleta", self.abrir_seleccionada, "primario", "tinta", ancho=130)
+        fila.addWidget(self.abrir_button)
+        return barra
 
-        scrollbar = ctk.CTkScrollbar(tree_frame, command=self.tree.yview)
-        self.tree.configure(yscrollcommand=scrollbar.set)
-        self.tree.pack(side="left", expand=True, fill="both", padx=(6, 0), pady=6)
-        scrollbar.pack(side="right", fill="y", pady=6)
-        self.tree.bind("<Double-1>", self.on_double_click)
-
-    def _style_treeview(self):
-        style = ttk.Style(self)
-        style.theme_use("clam")
-        style.configure("Treeview", background=theme.PAPER, fieldbackground=theme.PAPER,
-                        foreground=theme.TEXT, rowheight=28, borderwidth=0,
-                        font=(theme.FONT_FAMILY, 10))
-        style.configure("Treeview.Heading", background=theme.PHASE_COLORS[0], foreground="white",
-                        relief="flat", font=(theme.FONT_FAMILY, 10, "bold"), padding=6)
-        style.map("Treeview.Heading", background=[("active", theme.darken(theme.PHASE_COLORS[0]))])
-        style.map("Treeview", background=[("selected", "#1F3B63")], foreground=[("selected", "white")])
-
-    def refresh_treeview(self, data_df):
-        self.tree.delete(*self.tree.get_children())
-        for _, row in data_df.iterrows():
-            values = (
-                row.get('ID Boleta', ''),
-                row.get('Cuenta', ''),
-                row.get('F1_Fecha', ''),
-                row.get('Fase Actual', ''),
-                row.get('Uso', ''),
-            )
-            self.tree.insert('', 'end', values=values, tags=(str(row.get('Fase Actual', '')),))
+    def refresh_treeview(self, boletas, vacio="No hay boletas."):
+        """Llena la tabla; si no hay filas, muestra `vacio` en su lugar."""
+        filas, fondos = [], []
+        tintes = {fase: theme.lighten(color, 0.84) for fase, color in zip(config.FASES, theme.PHASE_COLORS)}
+        for row in boletas:
+            fase = str(row.get('Fase Actual', ''))
+            filas.append((row.get('ID Boleta', ''), row.get('Nombre_Usuario', ''), row.get('Cuenta', ''),
+                          row.get('F1_Fecha', ''), fase, row.get('Uso', '')))
+            # Cada fila lleva un tinte suave del color de su fase.
+            fondos.append(tintes.get(fase))
+        self.tree.mostrar(filas, fondos=fondos, vacio=vacio)
+        cantidad = len(boletas)
+        self.total_label.setText(f"{cantidad} boleta{'s' if cantidad != 1 else ''} en la lista. "
+                                 "Doble clic en una fila para abrirla.")
+        self._actualizar_seleccion()
 
     # --- Acciones de listado / búsqueda -----------------------------------
+    def _enfocar_busqueda(self):
+        self.search_entry.setFocus()
+        self.search_entry.selectAll()
+
     def _search_boletas(self):
-        field = self.search_field.get()
-        term = self.search_term.get().strip()
+        field = self.search_field.currentText()
+        term = self.search_entry.text().strip()
         if not term:
-            messagebox.showwarning("Búsqueda Vacía", "Por favor ingrese un término para buscar.")
+            # Buscar sin texto equivale a ver todas (sin ventana de aviso).
+            self.show_all_boletas()
             return
         self._set_active_filter(None)
-        self.refresh_treeview(self.repo.search(field, term))
+        self.refresh_treeview(self._consultar(lambda: self.repo.search(field, term)),
+                              vacio=f"Ninguna boleta coincide con «{term}» en {field}.\n"
+                                    "Revise el texto o elija otro campo en «Buscar por».")
 
     def show_all_boletas(self):
-        self.search_term.set("")
+        self.search_entry.clear()
+        boletas = self._consultar(self.repo.all)
+        self._actualizar_conteos(boletas)
         self._set_active_filter(self.FILTRO_TODOS)
-        self.refresh_treeview(self.repo.all())
+        self.refresh_treeview(boletas, vacio="Todavía no hay boletas.\n"
+                                             "Pulse «✚ Nueva boleta» para registrar la primera.")
+
+    def _actualizar_ayuda_busqueda(self):
+        """El texto de ayuda del cuadro de búsqueda dice qué se espera según el campo elegido."""
+        self.search_entry.setPlaceholderText(
+            f"Escriba lo que busca en «{self.search_field.currentText()}» y pulse Enter")
 
     def filter_boletas(self, fase):
         self._set_active_filter(fase)
-        self.refresh_treeview(self.repo.filter_by_phase(fase))
+        self.refresh_treeview(self._consultar(lambda: self.repo.filter_by_phase(fase)),
+                              vacio=f"No hay boletas en «{fase}».")
+
+    def _actualizar_conteos(self, boletas):
+        """Cuántas boletas hay en cada fase (se muestra en las pastillas del filtro)."""
+        self._conteos = {fase: 0 for fase in config.FASES}
+        for boleta in boletas:
+            fase = str(boleta.get('Fase Actual', ''))
+            if fase in self._conteos:
+                self._conteos[fase] += 1
+        self._conteos[self.FILTRO_TODOS] = len(boletas)
+
+    def _consultar(self, consulta):
+        """Ejecuta una consulta de boletas; si la base de datos falla, avisa y devuelve []."""
+        try:
+            return consulta()
+        except ErrorDatos as error:
+            dialogos.error(self, "Base de datos", str(error))
+            return []
 
     def _set_active_filter(self, fase):
         """Resalta el botón del filtro activo (None = ninguno, p. ej. tras una búsqueda)."""
-        for nombre, (button, color) in self.filter_buttons.items():
+        for nombre, pastilla in self.filter_buttons.items():
             activo = nombre == fase
-            button.configure(
-                text=f"✔ {nombre}" if activo else nombre,
-                fg_color=color if activo else theme.lighten(color, 0.6),
-                text_color="white" if activo else theme.TEXT,
-                font=theme.font(12, "bold") if activo else theme.font(12),
-            )
+            pastilla.setText(f"{'✔  ' if activo else ''}{nombre}   {self._conteos.get(nombre, 0)}")
+            theme.marcar(pastilla, activo=activo)
 
     # --- Acciones sobre una boleta ----------------------------------------
+    def _abrir_formulario(self, boleta_id=None, copiar_de=None):
+        """Abre una boleta (nueva, existente o copia). No se muestra si la boleta no existe."""
+        formulario = BoletaForm(self, boleta_id=boleta_id, copiar_de=copiar_de)
+        if formulario.cargada:
+            formulario.mostrar()
+        else:
+            formulario.deleteLater()
+
     def open_new_boleta_window(self):
-        BoletaForm(self)
+        self._abrir_formulario()
+
+    def _id_seleccionado(self):
+        """ID de la boleta elegida en la tabla (o None)."""
+        valor = self.tree.valor_elegido(0)
+        try:
+            return int(valor) if valor not in (None, '') else None
+        except (TypeError, ValueError):
+            return None
+
+    def _actualizar_seleccion(self):
+        """Habilita las acciones de la barra inferior solo si hay una boleta elegida."""
+        boleta_id = self._id_seleccionado()
+        self.abrir_button.setEnabled(boleta_id is not None)
+        self.copiar_button.setEnabled(boleta_id is not None)
+        if boleta_id is None:
+            self.seleccion_label.setObjectName("nota")
+            self.seleccion_label.setText("Elija una boleta de la lista")
+        else:
+            nombre = self.tree.valor_elegido(1)
+            self.seleccion_label.setObjectName("etiquetaCampo")
+            self.seleccion_label.setText(f"Boleta {boleta_id}" + (f":  {nombre}" if nombre else ""))
+        theme.repintar(self.seleccion_label)  # El nombre de objeto decide el estilo.
+
+    def abrir_seleccionada(self):
+        boleta_id = self._id_seleccionado()
+        if boleta_id is not None:
+            self._abrir_formulario(boleta_id=boleta_id)
 
     def copy_selected_boleta(self):
         """Nueva boleta con la Recepción de la seleccionada (usuario con varias impresiones)."""
-        selected_item = self.tree.focus()
-        if not selected_item:
-            messagebox.showwarning("Sin selección", "Seleccione la boleta que desea copiar.")
+        boleta_id = self._id_seleccionado()
+        if boleta_id is None:
+            dialogos.aviso(self, "Sin selección", "Elija en la lista la boleta cuyos datos quiere copiar.")
             return
-        BoletaForm(self, copiar_de=int(self.tree.item(selected_item, 'values')[0]))
+        self._abrir_formulario(copiar_de=boleta_id)
 
     def open_config_window(self):
-        ConfigWindow(self, al_guardar=self.show_all_boletas)
+        ConfigWindow(self, al_guardar=self.show_all_boletas).mostrar()
+
+    def open_historial_window(self):
+        HistorialWindow(self, abrir_boleta=lambda numero: self._abrir_formulario(boleta_id=numero)).mostrar()
 
     def open_plan_window(self):
-        PlanWindow(self, PlanificadorService(self.repo))
+        PlanWindow(self, PlanificadorService(self.repo)).mostrar()
 
-    def on_double_click(self, event):
-        item_id = self.tree.focus()
-        if not item_id:
-            return
-        item_values = self.tree.item(item_id, 'values')
-        if not item_values:
-            return
-        BoletaForm(self, boleta_id=int(item_values[0]))
-
-    def delete_selected_boleta(self):
-        selected_item = self.tree.focus()
-        if not selected_item:
-            messagebox.showwarning("Sin selección", "Por favor, seleccione una boleta para borrar.")
-            return
-        boleta_id = int(self.tree.item(selected_item, 'values')[0])
-        if not messagebox.askyesno(
-            "Confirmar Borrado",
-            f"¿Está seguro de que desea borrar permanentemente la boleta #{boleta_id}?",
-        ):
+    def exportar_reporte(self):
+        """Genera el reporte en Excel (resumen, gráficos y detalle) donde elija el operador."""
+        ahora = datetime.now()
+        ruta = dialogos.guardar_archivo(self, "Guardar reporte",
+                                        f"Reporte_impresiones_{ahora.strftime('%Y-%m-%d')}.xlsx",
+                                        [("Libro de Excel", "*.xlsx")])
+        if not ruta:
             return
         try:
-            borrada = self.repo.delete(boleta_id)
-        except Exception as error:
-            self._avisar_error_guardado(error)
+            reporte.generar(self.repo.registros(), ruta, generado=ahora)
+        except ErrorDatos as error:
+            dialogos.error(self, "Reporte", str(error))
             return
-        if borrada:
-            self.show_all_boletas()
-            messagebox.showinfo("Éxito", f"La boleta #{boleta_id} ha sido borrada.")
-        else:
-            messagebox.showerror("Error", f"No se pudo encontrar la boleta #{boleta_id} para borrar.")
+        except PermissionError:
+            dialogos.error(self, "Reporte", f"No se pudo escribir '{ruta}'.\n"
+                                            "Si ese archivo está abierto en Excel, ciérrelo y vuelva a intentarlo.")
+            return
+        except OSError as error:
+            dialogos.error(self, "Reporte", f"No se pudo guardar el reporte: {error}")
+            return
+        if sys.platform == "win32" and dialogos.confirmar(
+                self, "Reporte", f"Reporte guardado en:\n{ruta}\n\n¿Abrirlo ahora?"):
+            try:
+                os.startfile(ruta)
+            except OSError as error:
+                dialogos.error(self, "Reporte", f"No se pudo abrir el reporte: {error}")
+        elif sys.platform != "win32":
+            dialogos.info(self, "Reporte", f"Reporte guardado en:\n{ruta}")
 
     # --- API usada por BoletaForm -----------------------------------------
     def get_next_id(self):
@@ -267,7 +395,7 @@ class App(ctk.CTk):
         return self.repo.get_by_id(boleta_id)
 
     def add_new_record(self, record_dict, parent=None):
-        """Añade y guarda una boleta. Devuelve True si quedó guardada en el Excel."""
+        """Añade y guarda una boleta. Devuelve True si quedó guardada."""
         try:
             self.repo.add(record_dict)
         except Exception as error:
@@ -277,15 +405,14 @@ class App(ctk.CTk):
         return True
 
     def update_record(self, boleta_id, form_data, parent=None):
-        """Actualiza y guarda una boleta. Devuelve True si quedó guardada en el Excel."""
+        """Actualiza y guarda una boleta. Devuelve True si quedó guardada."""
         try:
             encontrada = self.repo.update(boleta_id, form_data)
         except Exception as error:
             self._avisar_error_guardado(error, parent)
             return False
         if not encontrada:
-            messagebox.showerror("Error", f"No se encontró la boleta #{boleta_id} para actualizarla.",
-                                 parent=parent or self)
+            dialogos.error(parent or self, "Error", f"No se encontró la boleta #{boleta_id} para actualizarla.")
             return False
         self.show_all_boletas()
         return True

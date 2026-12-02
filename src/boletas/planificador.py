@@ -32,7 +32,7 @@ from . import catalogo, config
 from .fechas import leer_fecha_hora
 from .services import PhaseDetector, PricingService
 
-SIN_COLOR = "(sin color)"
+SIN_COLOR = catalogo.SIN_COLOR
 
 
 # --- Modelo -----------------------------------------------------------------
@@ -101,20 +101,12 @@ def minutos_desde_texto(texto):
         horas = float(texto.replace(",", "."))
     except ValueError:
         return None
-    return round(horas * 60) if horas >= 0 else None
+    return round(horas * 60) if math.isfinite(horas) and horas >= 0 else None
 
 
 def gramos_desde_texto(texto):
     gramos = PricingService.gramos(texto)
     return gramos if gramos else None  # 0 g no se puede planificar.
-
-
-def _filamento_de(registro):
-    material = str(registro.get('Material', '')).strip()
-    if material == config.MATERIAL_OTRO:
-        material = str(registro.get('Material_Otro_Detalle', '')).strip() or config.MATERIAL_OTRO
-    color = str(registro.get('Color_Filamento', '')).strip() or SIN_COLOR
-    return material or "(sin material)", color
 
 
 # --- Servicio ---------------------------------------------------------------
@@ -155,7 +147,7 @@ class PlanificadorService:
         if gramos is None or not minutos:
             sin_programar.append((boleta_id, "Faltan los gramos o el tiempo de impresión"))
             return
-        material, color = _filamento_de(registro)
+        material, color = catalogo.filamento_de(registro)
         trabajos.append(Trabajo(
             boleta_id=boleta_id,
             usuario=str(registro.get('Nombre_Usuario', '') or registro.get('Cuenta', '')).strip(),
@@ -181,7 +173,7 @@ class PlanificadorService:
         if inicio and minutos:
             restante = max(0, math.ceil((inicio + timedelta(minutes=minutos) - ahora).total_seconds() / 60))
         impresora.libre_en = max(impresora.libre_en, restante)
-        impresora.filamento = _filamento_de(registro)
+        impresora.filamento = catalogo.filamento_de(registro)
         impresora.boleta_en_curso = int(registro.get('ID Boleta') or 0)
 
 

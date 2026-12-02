@@ -1,6 +1,6 @@
 """Fase 6: Cancelación.
 
-Registra el motivo de cancelación en un cuadro de texto multilínea, sincronizado
+Registra el motivo de cancelación en un cuadro de texto multilínea, enlazado
 con la variable `F6_Motivo_Cancelacion`.
 """
 

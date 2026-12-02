@@ -1,0 +1,63 @@
+"""Diálogo «operador + texto» para registros que no se pueden eliminar.
+
+Lo usan «+ Registrar fallo» (Impresión) y «↩ Regresar a Impresión»
+(Despegado y Entrega): piden quién lo registra y una descripción o motivo,
+ambos obligatorios.
+"""
+
+from PySide6.QtWidgets import QDialog, QLineEdit, QPlainTextEdit, QVBoxLayout
+
+from . import dialogos
+from .componentes import barra_botones, boton, texto
+
+
+def pedir_registro(padre, titulo, operador, etiqueta, ayuda, accion, color, falta_texto, falta_operador):
+    """Muestra el diálogo y devuelve (operador, texto) ya sin espacios, o None si se canceló.
+
+    `operador` es el valor inicial del campo; `accion` el texto del botón
+    principal (relleno de `color`); `falta_texto`/`falta_operador` los
+    avisos cuando el campo correspondiente está vacío.
+    """
+    dialogo = QDialog(padre)
+    dialogo.setWindowTitle(titulo)
+    dialogo.resize(480, 340)
+    columna = QVBoxLayout(dialogo)
+    columna.setContentsMargins(0, 0, 0, 0)
+    columna.setSpacing(0)
+    contenido = QVBoxLayout()
+    contenido.setContentsMargins(18, 16, 18, 12)
+    contenido.setSpacing(6)
+    columna.addLayout(contenido, 1)
+
+    contenido.addWidget(texto("Operador", "etiquetaCampo"))
+    campo_operador = QLineEdit(operador)
+    contenido.addWidget(campo_operador)
+    contenido.addSpacing(6)
+    contenido.addWidget(texto(etiqueta, "etiquetaCampo"))
+    contenido.addWidget(texto(ayuda, "ayuda"))
+    cuadro = QPlainTextEdit()
+    cuadro.setTabChangesFocus(True)
+    contenido.addWidget(cuadro, 1)
+
+    resultado = {}
+
+    def confirmar():
+        descripcion = cuadro.toPlainText().strip()
+        quien = campo_operador.text().strip()
+        if not descripcion:
+            dialogos.aviso(dialogo, "Campo vacío", falta_texto)
+            return
+        if not quien:
+            dialogos.aviso(dialogo, "Campo vacío", falta_operador)
+            return
+        resultado['valor'] = (quien, descripcion)
+        dialogo.accept()
+
+    barra, botones = barra_botones()
+    botones.addStretch(1)
+    botones.addWidget(boton("Cancelar", dialogo.reject))
+    botones.addWidget(boton(accion, confirmar, "primario", color))
+    columna.addWidget(barra)
+    cuadro.setFocus()
+    dialogo.exec()
+    return resultado.get('valor')

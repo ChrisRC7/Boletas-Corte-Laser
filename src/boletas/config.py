@@ -1,7 +1,7 @@
 """Configuración y constantes de la aplicación de boletas.
 
 Centraliza en un único lugar todo lo que define el "qué" del dominio (fases,
-columnas del Excel, opciones de los desplegables, valores por defecto y
+columnas de la tabla, opciones de los desplegables, valores por defecto y
 precio). Así, para cambiar una fase o una opción no hay que tocar la lógica ni
 la interfaz: basta con editar este archivo.
 
@@ -14,8 +14,12 @@ Las consultas derivadas (opciones de uso, colores disponibles...) están en
 """
 
 # --- Persistencia ---------------------------------------------------------
-# Archivo Excel donde se guardan todas las boletas. Es una ruta relativa al
-# directorio de trabajo desde donde se ejecuta la aplicación.
+# Base de datos SQLite donde se guardan todas las boletas. Es una ruta relativa
+# al directorio de trabajo desde donde se ejecuta la aplicación (puede ser una
+# carpeta compartida para que varias PCs usen la misma).
+DB_FILE = "control_impresiones.db"
+# Excel de las versiones anteriores. Solo se lee una vez, para importar sus
+# boletas cuando todavía no existe la base de datos; nunca se modifica.
 EXCEL_FILE = "control_impresiones.xlsx"
 
 # --- Active Directory (solo lectura) --------------------------------------
@@ -101,8 +105,8 @@ USOS = [
 PRIORIDAD_POR_DEFECTO = 4
 
 
-# --- Columnas del Excel ---------------------------------------------------
-# Orden canónico de las columnas con las que se guarda el archivo.
+# --- Columnas de la tabla de boletas --------------------------------------
+# Orden canónico de las columnas (en la base de datos y en el reporte).
 COLUMNAS = [
     'ID Boleta', 'Fase Actual',
     # Fase 1
@@ -114,7 +118,7 @@ COLUMNAS = [
     'Tipo_Impresora',
     # Fase 3
     'F3_Operador', 'F3_Fecha', 'F3_Hora', 'Confirmacion_Usuario', 'Impresora_Num', 'F3_Envio_Correo',
-    'Fallo_Lista', 'F3_Notas',
+    'Fallo_Lista', 'F3_Notas', 'Reimpresiones',
     # Fase 4 (Despegado)
     'F4_Operador', 'F4_Fecha', 'F4_Hora', 'Observaciones_Despegado', 'F4_Imprimio_Correctamente', 'F4_Envio_Correo',
     # Fase 5 (Entrega)
@@ -144,6 +148,7 @@ FIELD_NAMES = {
 
     'F3_Operador': 'Operador (Impresión)', 'Impresora_Num': 'Número de Impresora',
     'F3_Fecha': 'Fecha (Impresión)', 'F3_Hora': 'Hora (Impresión)',
+    'Reimpresiones': 'Reimpresiones',
 
     'F4_Operador': 'Operador (Despegado)',
     'F4_Fecha': 'Fecha (Despegado)', 'F4_Hora': 'Hora (Despegado)',
@@ -167,6 +172,21 @@ REQUIRED_FIELDS = {
     4: ['F5_Operador', 'F5_Fecha', 'F5_Hora'],
     5: ['F6_Operador', 'F6_Fecha', 'F6_Hora', 'F6_Motivo_Cancelacion'],
 }
+
+
+# --- Regresar a Impresión (reimpresión) -------------------------------------
+# Desde estas fases se puede devolver la pieza a la Impresión (escribiendo el
+# motivo). El intento anterior se archiva en la columna `Reimpresiones` (JSON)
+# y luego se vacían estos campos para registrar la impresión nueva. Los fallos,
+# las notas y la confirmación del usuario se conservan.
+FASE_REIMPRESION = "3. Impresión"
+FASES_PUEDEN_REIMPRIMIR = ["4. Despegado de Piezas", "5. Entrega de Piezas"]
+CAMPOS_REINICIO_REIMPRESION = [
+    'F3_Operador', 'F3_Fecha', 'F3_Hora', 'Impresora_Num', 'F3_Envio_Correo',
+    'F4_Operador', 'F4_Fecha', 'F4_Hora', 'Observaciones_Despegado', 'F4_Imprimio_Correctamente',
+    'F4_Envio_Correo',
+    'F5_Operador', 'F5_Fecha', 'F5_Hora', 'Verificacion_Cobro', 'Recibido_Conforme',
+]
 
 
 # Fases a las que se puede pasar desde cualquier punto (sin completar las
