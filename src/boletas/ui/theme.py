@@ -10,7 +10,9 @@ se ven. Así se dibujan rápido y se ven iguales en todas las ventanas. Para
 cambiar una propiedad después de mostrar el widget se usa `repintar()`.
 """
 
+import atexit
 import os
+import shutil
 import tempfile
 
 from PySide6.QtCore import QLibraryInfo, QLocale, Qt, QTranslator
@@ -147,6 +149,7 @@ def _crear_iconos():
     empaquetar archivos aparte en el ejecutable.
     """
     carpeta = tempfile.mkdtemp(prefix="laimi_estilo_")
+    atexit.register(shutil.rmtree, carpeta, ignore_errors=True)  # Se borra al cerrar la aplicación.
     iconos = {
         "marca": '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" '
                  'fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" '

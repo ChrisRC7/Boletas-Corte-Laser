@@ -24,6 +24,9 @@ def enlazar_texto(campo, var):
 
     def desde_variable():
         if campo.text() != var.get():
+            validador = campo.validator()
+            if isinstance(validador, ValidadorPatron):
+                validador.aceptar_siguiente(var.get())
             campo.setText(var.get())
 
     def desde_campo(texto):
@@ -159,22 +162,40 @@ class ValidadorPatron(QValidator):
     Solo afecta a lo que se teclea o se pega: un valor puesto por el programa
     (cargado de la base de datos, del AD...) se acepta siempre. Borrar se
     permite aunque el resultado no cumpla el patrón, para poder corregir un
-    valor viejo.
+    valor viejo; reemplazar una selección por texto que no cumple, no.
     """
 
     def __init__(self, patron, campo):
         super().__init__(campo)
         self._patron = re.compile(patron)
         self._anterior = campo.text()
+        self._programado = None
         campo.textChanged.connect(self._recordar)
 
     def _recordar(self, texto):
         self._anterior = texto
 
+    def aceptar_siguiente(self, texto):
+        """El programa va a poner `texto` en el campo: se acepta aunque no cumpla el patrón."""
+        self._programado = texto
+
+    @staticmethod
+    def _insertado(anterior, nuevo):
+        """Lo que se agregó al pasar de `anterior` a `nuevo` (vacío si solo se borró)."""
+        inicio = 0
+        limite = min(len(anterior), len(nuevo))
+        while inicio < limite and anterior[inicio] == nuevo[inicio]:
+            inicio += 1
+        fin = 0
+        while fin < limite - inicio and anterior[-1 - fin] == nuevo[-1 - fin]:
+            fin += 1
+        return nuevo[inicio:len(nuevo) - fin]
+
     def validate(self, texto, posicion):
         if self._patron.fullmatch(texto):
             return QValidator.Acceptable, texto, posicion
-        if len(texto) < len(self._anterior):
+        if texto == self._programado or not self._insertado(self._anterior, texto):
+            # Valor puesto por el programa, o solo se borró: se permite (a medio corregir).
             return QValidator.Intermediate, texto, posicion
         return QValidator.Invalid, texto, posicion
 

@@ -25,7 +25,7 @@ from ..repository import BoletaRepository, ErrorDatos
 from ..services import UsuarioService
 from . import dialogos, theme
 from .boleta_form import BoletaForm
-from .componentes import ajustar_a_pantalla, barra_botones, boton, separador_vertical, tarjeta, texto
+from .componentes import Ventana, ajustar_a_pantalla, barra_botones, boton, separador_vertical, tarjeta, texto
 from .config_window import ConfigWindow
 from .historial_window import HistorialWindow
 from .menu_boton import MenuBoton
@@ -76,6 +76,14 @@ class App(QMainWindow):
                 f"Se importaron {self.repo.importadas} boletas de '{self.repo.excel_file}' a la base de "
                 f"datos '{self.repo.db_file}'.\n\nDesde ahora los datos se guardan en la base de datos. "
                 "El Excel ya no se usa: consérvelo como respaldo."))
+
+    # --- Ciclo de vida ----------------------------------------------------
+    def closeEvent(self, evento):
+        """Al cerrar la principal se cierran las demás ventanas (cada boleta avisa si tiene cambios)."""
+        if Ventana.cerrar_todas():
+            evento.accept()
+        else:
+            evento.ignore()
 
     def _avisar_error_guardado(self, error, parent=None):
         """Traduce un error al escribir la base de datos a un mensaje para el usuario."""

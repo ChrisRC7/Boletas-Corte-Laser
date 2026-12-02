@@ -18,9 +18,12 @@ MARGEN_ANCHO = 40
 MARGEN_ALTO = 60
 
 
-def ajustar_a_pantalla(ventana, ancho, alto, min_ancho, min_alto):
-    """Da a `ventana` el tamaño pedido, recortado para que quepa en la pantalla, y la centra."""
-    pantalla = ventana.screen() or QGuiApplication.primaryScreen()
+def ajustar_a_pantalla(ventana, ancho, alto, min_ancho, min_alto, referencia=None):
+    """Da a `ventana` el tamaño pedido, recortado para que quepa en la pantalla, y la centra.
+
+    Se usa la pantalla de `referencia` (p. ej. la ventana principal) si se da.
+    """
+    pantalla = (referencia or ventana).screen() or QGuiApplication.primaryScreen()
     zona = pantalla.availableGeometry()
     ancho = min(ancho, zona.width() - MARGEN_ANCHO)
     alto = min(alto, zona.height() - MARGEN_ALTO)
@@ -30,26 +33,44 @@ def ajustar_a_pantalla(ventana, ancho, alto, min_ancho, min_alto):
 
 
 class Ventana(QWidget):
-    """Ventana secundaria (no modal) que pertenece a la principal y se libera al cerrarse.
+    """Ventana secundaria (no modal) que se libera al cerrarse.
 
-    Se pueden tener varias abiertas a la vez (p. ej. dos boletas). El contenido
-    va en `self.layout_principal` (vertical, sin márgenes).
+    Es independiente de la principal (tiene su botón en la barra de tareas y
+    puede quedar detrás de ella), así se pueden tener varias abiertas a la vez
+    (p. ej. dos boletas) y cambiar entre ellas. `Ventana.abiertas` las guarda
+    mientras existen; `cerrar_todas()` se usa al cerrar la principal. El
+    contenido va en `self.layout_principal` (vertical, sin márgenes).
     """
 
+    abiertas = set()
+
     def __init__(self, padre, titulo, ancho, alto, min_ancho, min_alto):
-        super().__init__(padre, Qt.Window)
+        super().__init__(None, Qt.Window)
         self.setAttribute(Qt.WA_DeleteOnClose)
+        Ventana.abiertas.add(self)
+        self.destroyed.connect(lambda _obj=None, v=self: Ventana.abiertas.discard(v))
         self.setWindowTitle(titulo)
         self.layout_principal = QVBoxLayout(self)
         self.layout_principal.setContentsMargins(0, 0, 0, 0)
         self.layout_principal.setSpacing(0)
-        ajustar_a_pantalla(self, ancho, alto, min_ancho, min_alto)
+        # Se abre en la misma pantalla que `padre` (la ventana principal).
+        ajustar_a_pantalla(self, ancho, alto, min_ancho, min_alto, referencia=padre)
 
     def mostrar(self):
         """Muestra la ventana al frente (en Windows, una ventana nueva puede quedar detrás)."""
         self.show()
         self.raise_()
         self.activateWindow()
+
+    @classmethod
+    def cerrar_todas(cls):
+        """Cierra las ventanas abiertas. False si alguna no se cerró (p. ej. cambios sin guardar)."""
+        for ventana in list(cls.abiertas):
+            if ventana.isVisible() and not ventana.close():
+                ventana.raise_()
+                ventana.activateWindow()
+                return False
+        return True
 
 
 # --- Zonas --------------------------------------------------------------------------

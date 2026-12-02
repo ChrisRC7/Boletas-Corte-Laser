@@ -287,6 +287,16 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
 - La boleta se arma completa antes de mostrarse; si no existe, no se abre la
   ventana. Al guardar se cierra sin preguntar; con «Cerrar» o la X se pide
   confirmación si hay cambios sin guardar.
+- Las ventanas secundarias (boletas y Herramientas) son independientes: cada
+  una tiene su botón en la barra de tareas y la principal puede quedar
+  delante. Al cerrar la principal se cierran todas; si una boleta tiene
+  cambios sin guardar y el operador elige no descartarlos, la aplicación
+  sigue abierta.
+- Campos con formato (teléfono, carné, fechas, horas): no se puede escribir
+  ni pegar texto que no cumpla el formato (tampoco reemplazando una
+  selección); borrar sí se permite, para corregir un valor viejo.
+- Tiempos medidos (equipo de desarrollo): abrir una boleta ≈ 60 ms y llenar
+  la tabla principal con 5000 boletas ≈ 25 ms.
 - El `.exe` ya no necesita `--collect-data customtkinter`, pero pesa más
   porque incluye Qt.
 
