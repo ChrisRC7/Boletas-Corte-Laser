@@ -11,31 +11,42 @@ desplegable editable; `opciones` es una función que devuelve los valores, así
 se pueden refrescar con `actualizar_opciones()`).
 """
 
-import tkinter as tk
-
-import customtkinter as ctk
+from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from . import theme
+from .componentes import boton, texto
 
 
-class TablaEditable(ctk.CTkFrame):
+class TablaEditable(QWidget):
 
-    def __init__(self, parent, columnas, filas, color, **kwargs):
-        super().__init__(parent, fg_color="transparent", **kwargs)
+    def __init__(self, columnas, filas, color, padre=None):
+        super().__init__(padre)
         self.columnas = columnas
-        self.color = color
-        self.filas = []  # [(marco, {clave: variable}, {clave: widget})]
+        self.color = color  # Nombre de color de `theme.COLORES`.
+        self.filas = []  # [(marco, {clave: widget})]
 
-        encabezado = ctk.CTkFrame(self, fg_color="transparent")
-        encabezado.pack(fill="x")
-        for columna in columnas:
-            ctk.CTkLabel(encabezado, text=columna["titulo"], width=columna.get("ancho", 120),
-                         anchor="w", font=theme.font(12, "bold"), text_color=theme.TEXT).pack(side="left", padx=4)
+        columna = QVBoxLayout(self)
+        columna.setContentsMargins(0, 0, 0, 0)
+        columna.setSpacing(4)
 
-        self.cuerpo = ctk.CTkFrame(self, fg_color="transparent")
-        self.cuerpo.pack(fill="x")
-        ctk.CTkButton(self, text="+ Agregar fila", width=120, fg_color=color,
-                      hover_color=theme.darken(color), command=self.agregar).pack(anchor="w", pady=(6, 0), padx=4)
+        encabezado = QHBoxLayout()
+        encabezado.setSpacing(8)
+        for col in columnas:
+            titulo = texto(col["titulo"], "etiquetaCampo")
+            titulo.setFixedWidth(col.get("ancho", 120))
+            encabezado.addWidget(titulo)
+        encabezado.addStretch(1)
+        columna.addLayout(encabezado)
+
+        self.cuerpo = QVBoxLayout()
+        self.cuerpo.setSpacing(4)
+        columna.addLayout(self.cuerpo)
+        agregar = boton("+  Agregar fila", lambda: self.agregar(), "primario", color)
+        fila_boton = QHBoxLayout()
+        fila_boton.addWidget(agregar)
+        fila_boton.addStretch(1)
+        columna.addSpacing(4)
+        columna.addLayout(fila_boton)
 
         for fila in filas:
             self.agregar(fila)
@@ -43,64 +54,79 @@ class TablaEditable(ctk.CTkFrame):
     # --- Filas --------------------------------------------------------------
     def agregar(self, valores=None):
         valores = valores or {}
-        marco = ctk.CTkFrame(self.cuerpo, fg_color="transparent")
-        marco.pack(fill="x", pady=1)
-        variables, widgets = {}, {}
+        marco = QWidget()
+        fila = QHBoxLayout(marco)
+        fila.setContentsMargins(0, 0, 0, 0)
+        fila.setSpacing(8)
+        widgets = {}
         for columna in self.columnas:
             clave, tipo, ancho = columna["clave"], columna["tipo"], columna.get("ancho", 120)
             if tipo == "bool":
-                variable = tk.BooleanVar(value=bool(valores.get(clave, columna.get("defecto", True))))
-                widget = ctk.CTkCheckBox(marco, text="", variable=variable, width=ancho,
-                                         checkbox_width=18, checkbox_height=18,
-                                         fg_color=self.color, hover_color=theme.darken(self.color))
+                widget = QCheckBox()
+                widget.setChecked(bool(valores.get(clave, columna.get("defecto", True))))
+                theme.marcar(widget, color=self.color)
+            elif tipo == "opcion":
+                widget = QComboBox()
+                widget.setEditable(True)
+                widget.setInsertPolicy(QComboBox.NoInsert)
+                widget.addItems([str(o) for o in columna["opciones"]()])
+                widget.setEditText(str(valores.get(clave, columna.get("defecto", ""))))
             else:
-                variable = tk.StringVar(value=str(valores.get(clave, columna.get("defecto", ""))))
-                if tipo == "opcion":
-                    widget = ctk.CTkComboBox(marco, variable=variable, width=ancho, font=theme.font(12),
-                                             values=[str(o) for o in columna["opciones"]()])
-                else:
-                    widget = ctk.CTkEntry(marco, textvariable=variable, width=ancho, font=theme.font(12),
-                                          border_color=theme.SEPARATOR)
-            widget.pack(side="left", padx=4)
-            variables[clave], widgets[clave] = variable, widget
+                widget = QLineEdit(str(valores.get(clave, columna.get("defecto", ""))))
+            widget.setFixedWidth(ancho)
+            fila.addWidget(widget)
+            widgets[clave] = widget
 
-        fila = (marco, variables, widgets)
-        ctk.CTkButton(marco, text="✕", width=28, fg_color=theme.DANGER, hover_color=theme.darken(theme.DANGER),
-                      command=lambda: self._quitar(fila)).pack(side="left", padx=4)
-        self.filas.append(fila)
+        registro = (marco, widgets)
+        quitar = boton("✕", lambda: self._quitar(registro), "delicado")
+        theme.marcar(quitar, compacto=True)
+        quitar.setFixedWidth(34)
+        quitar.setToolTip("Quitar esta fila")
+        fila.addWidget(quitar)
+        fila.addStretch(1)
+        self.cuerpo.addWidget(marco)
+        self.filas.append(registro)
 
-    def _quitar(self, fila):
-        fila[0].destroy()
-        self.filas.remove(fila)
+    def _quitar(self, registro):
+        registro[0].deleteLater()
+        self.filas.remove(registro)
 
     def actualizar_opciones(self):
-        """Vuelve a leer las opciones de las columnas desplegables."""
-        for _marco, _variables, widgets in self.filas:
+        """Vuelve a leer las opciones de las columnas desplegables (sin cambiar lo escrito)."""
+        for _marco, widgets in self.filas:
             for columna in self.columnas:
                 if columna["tipo"] == "opcion":
-                    widgets[columna["clave"]].configure(values=[str(o) for o in columna["opciones"]()])
+                    combo = widgets[columna["clave"]]
+                    actual = combo.currentText()
+                    combo.clear()
+                    combo.addItems([str(o) for o in columna["opciones"]()])
+                    combo.setEditText(actual)
 
     # --- Lectura ------------------------------------------------------------
+    @staticmethod
+    def _texto(widget):
+        return widget.currentText() if isinstance(widget, QComboBox) else widget.text()
+
     def valores(self):
         """Lista de diccionarios con los valores convertidos. Lanza ValueError si hay errores."""
         resultado = []
-        for n, (_marco, variables, _widgets) in enumerate(self.filas, 1):
+        for n, (_marco, widgets) in enumerate(self.filas, 1):
             fila = {}
             for columna in self.columnas:
                 clave, tipo, titulo = columna["clave"], columna["tipo"], columna["titulo"]
                 if tipo == "bool":
-                    fila[clave] = bool(variables[clave].get())
+                    fila[clave] = widgets[clave].isChecked()
                     continue
-                texto = variables[clave].get().strip()
-                if not texto:
+                valor = self._texto(widgets[clave]).strip()
+                if not valor:
                     raise ValueError(f"Fila {n}: falta «{titulo}».")
                 try:
                     if tipo == "entero":
-                        fila[clave] = int(texto)
+                        fila[clave] = int(valor)
                     elif tipo == "decimal":
-                        fila[clave] = float(texto.replace(",", "."))
+                        fila[clave] = float(valor.replace(",", "."))
                     else:
-                        fila[clave] = texto
+                        fila[clave] = valor
                 except ValueError:
                     raise ValueError(f"Fila {n}: «{titulo}» debe ser un número.") from None
             resultado.append(fila)

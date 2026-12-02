@@ -6,21 +6,17 @@ arma el correo (`correos.armar`) y lo abre como borrador en Outlook
 llama a `al_abrir()` para que la fase marque su casilla de "correo enviado".
 """
 
-from tkinter import messagebox
-
-import customtkinter as ctk
-
 from .. import correos, outlook
+from . import dialogos
 
 
-def boton_correo(section, parent, tipo, texto, al_abrir=None, antes=None, width=170):
+def boton_correo(section, tipo, texto, al_abrir=None, antes=None):
     """Crea (sin ubicar) el botón del correo `tipo` (ver `correos`).
 
     `antes()` (opcional) se llama justo antes de armar el correo, p. ej. para
     poner la fecha y hora de ahora si están vacías.
     """
-    boton = ctk.CTkButton(parent, text=texto, width=width,
-                          fg_color=section.color, hover_color=section.hover_color)
+    boton = section.boton_fase(texto)
 
     def abrir():
         if antes:
@@ -30,15 +26,13 @@ def boton_correo(section, parent, tipo, texto, al_abrir=None, antes=None, width=
         datos['ID Boleta'] = form.boleta_id if form.boleta_id is not None else form.parent_app.get_next_id()
         faltan = correos.faltantes(tipo, datos)
         if faltan:
-            messagebox.showwarning(
-                "Faltan datos para el correo",
-                "Complete estos datos antes de abrir el correo:\n\n"
-                + "\n".join(f"• {campo}" for campo in faltan),
-                parent=form,
-            )
+            dialogos.aviso(form, "Faltan datos para el correo",
+                           "Complete estos datos antes de abrir el correo:\n\n"
+                           + "\n".join(f"• {campo}" for campo in faltan))
             return
         correo = correos.armar(tipo, datos)
-        boton.configure(state="disabled", text="Abriendo Outlook…")
+        boton.setEnabled(False)
+        boton.setText("Abriendo Outlook…")
 
         def tarea():
             try:
@@ -48,13 +42,14 @@ def boton_correo(section, parent, tipo, texto, al_abrir=None, antes=None, width=
             return None
 
         def terminar(error):
-            boton.configure(state="normal", text=texto)
+            boton.setEnabled(True)
+            boton.setText(texto)
             if error:
-                messagebox.showerror("Outlook", str(error), parent=form)
+                dialogos.error(form, "Outlook", str(error))
             elif al_abrir:
                 al_abrir()
 
         form.en_segundo_plano(tarea, terminar)
 
-    boton.configure(command=abrir)
+    boton.clicked.connect(lambda _marcado=False: abrir())
     return boton

@@ -23,16 +23,16 @@ aquí en una lista de solo lectura y se guardan como JSON en la columna
 """
 
 import json
-import tkinter as tk
 from datetime import datetime
-from tkinter import messagebox
 
-import customtkinter as ctk
+from PySide6.QtWidgets import QListWidget
 
 from ... import catalogo, config, correos, reimpresion
 from .. import theme
+from ..componentes import texto
+from ..dialogo_registro import pedir_registro
 from ..enviar_correo import boton_correo
-from .base import PhaseSection, PAD_X, PAD_Y
+from .base import PhaseSection
 
 
 class Phase3Impresion(PhaseSection):
@@ -50,17 +50,15 @@ class Phase3Impresion(PhaseSection):
         self.label(row, 0, "CONFIRMACIÓN\nDEL USUARIO")
         confirmacion = self.cell(row, 1, colspan=3)
         self.radio_group(confirmacion, 'Confirmacion_Usuario',
-                         config.CONFIRMACION_OPTIONS, item_width=180)
-        boton_correo(self, confirmacion, correos.AUTORIZACION, "✉  Solicitar autorización",
-                     al_abrir=self._marcar_confirmacion_por_correo).grid(
-            row=0, column=len(config.CONFIRMACION_OPTIONS), padx=(10, 0))
+                         config.CONFIRMACION_OPTIONS, item_width=170)
+        confirmacion.poner(boton_correo(self, correos.AUTORIZACION, "✉  Solicitar autorización",
+                                        al_abrir=self._marcar_confirmacion_por_correo),
+                           columna=len(config.CONFIRMACION_OPTIONS))
 
         # Tipo de impresora pedido en la Revisión (solo lectura).
         row = self.new_row()
         self.label(row, 0, "IMPRIMIR EN", "Tipo de impresora\n(se elige en la Revisión)")
-        self.tipo_label = ctk.CTkLabel(frame, text="", font=theme.font(14, "bold"),
-                                       text_color=theme.ACCENT_RED, anchor="w")
-        self.tipo_label.grid(row=row, column=1, sticky="w", padx=(0, PAD_X), pady=PAD_Y)
+        self.tipo_label = self.poner(texto("", "destacado"), row, 1, estirar=False)
 
         row = self.new_row()
         self.label(row, 0, "IMPRESORA", "Solo las del tipo indicado")
@@ -71,56 +69,43 @@ class Phase3Impresion(PhaseSection):
             per_row=4, labels=textos if config.USAR_TIPO_IMPRESORA else None,
             item_width=150 if config.USAR_TIPO_IMPRESORA else 40,
         )
-        self.vars['Tipo_Impresora'].trace_add('write', lambda *_: self._actualizar_tipo())
+        self.vars['Tipo_Impresora'].observar(self._actualizar_tipo)
         self._actualizar_tipo()
 
         # Aviso al usuario de que empezó la impresión: botón + la casilla que marca.
         row = self.new_row()
         self.label(row, 0, "AVISO DE INICIO", "Correo al usuario cuando\nempieza la impresión")
         correo = self.cell(row, 1, colspan=3)
-        boton_correo(self, correo, correos.INICIO, "✉  Correo de inicio", width=150,
-                     antes=self._fecha_si_vacia,
-                     al_abrir=lambda: self.vars['F3_Envio_Correo'].set(True)).pack(side="left")
-        self.checkbox(correo, 'F3_Envio_Correo', "Envío de correo de notificación de inicio",
-                      text_color=theme.ACCENT_RED).pack(side="left", padx=(14, 0))
+        correo.poner(boton_correo(self, correos.INICIO, "✉  Correo de inicio", antes=self._fecha_si_vacia,
+                                  al_abrir=lambda: self.vars['F3_Envio_Correo'].set(True)))
+        correo.poner(self.checkbox('F3_Envio_Correo', "Envío de correo de notificación de inicio", alerta=True))
 
         # Sistema dinámico de fallos
         row = self.new_row()
         self.label(row, 0, "DETECCIÓN DE FALLOS", "Descripción, fecha, hora\ny operador\n(no se pueden eliminar)")
-        fallos_frame = self.cell(row, 1, colspan=3, sticky="ew")
-        fallos_frame.grid_columnconfigure(0, weight=1)
-
-        self.fallos_listbox = tk.Listbox(
-            fallos_frame, height=4, font=(theme.FONT_FAMILY, 10), relief="flat",
-            highlightthickness=1, highlightbackground=theme.SEPARATOR, highlightcolor=self.color,
-            selectbackground=self.color, selectforeground="white", activestyle="none",
-        )
-        fallos_scroll = ctk.CTkScrollbar(fallos_frame, height=60, command=self.fallos_listbox.yview)
-        self.fallos_listbox.configure(yscrollcommand=fallos_scroll.set)
-        self.fallos_listbox.grid(row=0, column=0, sticky="ew")
-        fallos_scroll.grid(row=0, column=1, sticky="ns")
-
-        botones = ctk.CTkFrame(fallos_frame, fg_color="transparent")
-        botones.grid(row=1, column=0, columnspan=2, sticky="w", pady=(6, 0))
-        ctk.CTkButton(botones, text="+ Registrar fallo", width=130, fg_color=self.color,
-                      hover_color=self.hover_color, command=self._agregar_fallo).pack(side="left")
+        fallos = self.cell(row, 1, colspan=3, sticky="ew")
+        self.fallos_listbox = self._lista(alto=104)
+        fallos.poner(self.fallos_listbox, estirar=True)
+        fallos.poner(self.boton_fase("+  Registrar fallo", self._agregar_fallo), fila=1, columna=0)
         self._refrescar_lista_fallos()
 
         # Reimpresiones (solo lectura): intentos anteriores y su motivo.
         row = self.new_row()
         self.label(row, 0, "REIMPRESIONES", "Motivo, desde qué fase\ny con qué impresora")
-        reimp_frame = self.cell(row, 1, colspan=3, sticky="ew")
-        reimp_frame.grid_columnconfigure(0, weight=1)
-        self.reimpresiones_listbox = tk.Listbox(
-            reimp_frame, height=3, font=(theme.FONT_FAMILY, 10), relief="flat",
-            highlightthickness=1, highlightbackground=theme.SEPARATOR, highlightcolor=self.color,
-            selectbackground=self.color, selectforeground="white", activestyle="none",
-        )
-        self.reimpresiones_listbox.grid(row=0, column=0, sticky="ew")
+        reimp = self.cell(row, 1, colspan=3, sticky="ew")
+        self.reimpresiones_listbox = self._lista(alto=80)
+        reimp.poner(self.reimpresiones_listbox, estirar=True)
         self._refrescar_reimpresiones()
 
         row = self.new_row()
         self.text_area(row, 'F3_Notas', "NOTAS DE\nIMPRESIÓN", "Observaciones sobre\nla impresión", height=90)
+
+    def _lista(self, alto):
+        lista = QListWidget()
+        lista.setFixedHeight(alto)
+        lista.setWordWrap(True)
+        theme.marcar(lista, color=self.color_nombre)
+        return lista
 
     def on_populate(self, boleta_data):
         self._actualizar_tipo()  # La impresora se carga después que el tipo.
@@ -143,19 +128,19 @@ class Phase3Impresion(PhaseSection):
         """Muestra el tipo pedido y deshabilita las impresoras de otro tipo."""
         tipo = self.vars['Tipo_Impresora'].get().strip()
         if not config.USAR_TIPO_IMPRESORA:
-            self.tipo_label.configure(text="Cualquier impresora")
+            self.tipo_label.setText("Cualquier impresora")
         elif not tipo:
-            self.tipo_label.configure(text="(sin indicar en la Revisión)")
+            self.tipo_label.setText("(sin indicar en la Revisión)")
         elif tipo == config.TIPO_IMPRESORA_CUALQUIERA:
-            self.tipo_label.configure(text="Cualquier impresora")
+            self.tipo_label.setText("Cualquier impresora")
         else:
-            self.tipo_label.configure(text=tipo)
+            self.tipo_label.setText(tipo)
 
         seleccionada = self.vars['Impresora_Num'].get()
-        for numero, boton in self.impresora_radios.items():
+        for numero, opcion in self.impresora_radios.items():
             compatible = catalogo.tipo_compatible(tipo, catalogo.tipo_de_impresora(numero))
             # La ya elegida queda habilitada para no "perderla" al editar boletas viejas.
-            boton.configure(state='normal' if compatible or numero == seleccionada else 'disabled')
+            opcion.setEnabled(compatible or numero == seleccionada)
 
     def problemas(self):
         """La impresora elegida debe ser del tipo pedido (pudo cambiar en la Revisión).
@@ -192,68 +177,40 @@ class Phase3Impresion(PhaseSection):
         self._refrescar_reimpresiones()
 
     def _refrescar_reimpresiones(self):
-        self.reimpresiones_listbox.delete(0, tk.END)
+        self.reimpresiones_listbox.clear()
         if not self.reimpresiones:
-            self.reimpresiones_listbox.insert(tk.END, "(ninguna)")
+            self.reimpresiones_listbox.addItem("(ninguna)")
         for i, entrada in enumerate(self.reimpresiones, 1):
-            self.reimpresiones_listbox.insert(tk.END, f"{i}. {reimpresion.texto_entrada(entrada)}")
+            self.reimpresiones_listbox.addItem(f"{i}. {reimpresion.texto_entrada(entrada)}")
 
     # --- Gestión de la lista de fallos ------------------------------------
     def _agregar_fallo(self):
-        dialog = ctk.CTkToplevel(self.form)
-        dialog.title("Registrar fallo")
-        dialog.geometry("420x300")
-        dialog.configure(fg_color=theme.PAPER)
-        dialog.transient(self.form)
-        # CTkToplevel aún no es visible al crearse: el grab se hace un instante después.
-        dialog.after(150, dialog.grab_set)
-
         # Operador que detectó el fallo (por defecto, el de la Impresión).
-        ctk.CTkLabel(dialog, text="Operador:", font=theme.font(12, "bold")).pack(pady=(10, 0), padx=10, anchor="w")
-        operador_var = tk.StringVar(value=self.vars['F3_Operador'].get().strip())
-        ctk.CTkEntry(dialog, textvariable=operador_var, font=theme.font(12),
-                     border_color=theme.SEPARATOR).pack(padx=10, fill="x")
-
-        ctk.CTkLabel(dialog, text="Descripción del Fallo:", font=theme.font(12, "bold")).pack(pady=(10, 0), padx=10, anchor="w")
-        ctk.CTkLabel(dialog, text="Una vez guardado, el fallo no se puede eliminar.", font=theme.font(10),
-                     text_color=theme.HINT).pack(padx=10, anchor="w")
-        descripcion_text = ctk.CTkTextbox(dialog, height=110, wrap="word", border_width=1,
-                                          border_color=theme.SEPARATOR, font=theme.font(12))
-        descripcion_text.pack(pady=5, padx=10, fill="both", expand=True)
-        dialog.after(200, descripcion_text.focus_set)
-
-        def guardar_fallo():
-            descripcion = descripcion_text.get("1.0", "end-1c").strip()
-            if not descripcion:
-                messagebox.showwarning("Campo Vacío", "Por favor ingrese una descripción del fallo.", parent=dialog)
-                return
-            operador = operador_var.get().strip()
-            if not operador:
-                messagebox.showwarning("Campo Vacío", "Indique el operador que detectó el fallo.", parent=dialog)
-                return
-            ahora = datetime.now()
-            self.fallos_lista.append({
-                "descripcion": descripcion,
-                "fecha": ahora.strftime(config.FORMATO_FECHA),
-                "hora": ahora.strftime(config.FORMATO_HORA),
-                "operador": operador,
-            })
-            self._refrescar_lista_fallos()
-            dialog.destroy()
-
-        btn_frame = ctk.CTkFrame(dialog, fg_color="transparent")
-        btn_frame.pack(pady=10)
-        ctk.CTkButton(btn_frame, text="Cancelar", width=100, command=dialog.destroy,
-                      **theme.boton_secundario()).pack(side="left", padx=5)
-        ctk.CTkButton(btn_frame, text="Registrar fallo", width=130, fg_color=self.color,
-                      hover_color=self.hover_color, command=guardar_fallo).pack(side="left", padx=5)
+        registro = pedir_registro(
+            self.form, "Registrar fallo", self.vars['F3_Operador'].get().strip(),
+            "Descripción del fallo", "Una vez guardado, el fallo no se puede eliminar.",
+            "Registrar fallo", self.color_nombre,
+            falta_texto="Por favor ingrese una descripción del fallo.",
+            falta_operador="Indique el operador que detectó el fallo.")
+        if registro is None:
+            return
+        operador, descripcion = registro
+        ahora = datetime.now()
+        self.fallos_lista.append({
+            "descripcion": descripcion,
+            "fecha": ahora.strftime(config.FORMATO_FECHA),
+            "hora": ahora.strftime(config.FORMATO_HORA),
+            "operador": operador,
+        })
+        self._refrescar_lista_fallos()
 
     def _refrescar_lista_fallos(self):
-        self.fallos_listbox.delete(0, tk.END)
+        self.fallos_listbox.clear()
         if not self.fallos_lista:
-            self.fallos_listbox.insert(tk.END, "(sin fallos registrados)")
+            self.fallos_listbox.addItem("(sin fallos registrados)")
         for i, fallo in enumerate(self.fallos_lista, 1):
-            self.fallos_listbox.insert(tk.END, f"{i}. {self._texto_fallo(fallo)}")
+            self.fallos_listbox.addItem(f"{i}. {self._texto_fallo(fallo)}")
+        self.fallos_listbox.scrollToBottom()
 
     @staticmethod
     def _texto_fallo(fallo):

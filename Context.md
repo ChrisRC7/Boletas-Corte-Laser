@@ -262,6 +262,34 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
   las tablas anchas (orden, historial) muestran una barra horizontal solo
   cuando no caben. Revisado con capturas de cada ventana a su tamaño mínimo.
 
+## Interfaz en PySide6 / Qt (2026-12-01)
+
+- La interfaz pasó de CustomTkinter a **PySide6 (Qt 6)** para que sea más
+  fluida y se vea más moderna. Las capas de datos y servicios no cambiaron.
+  Antes de migrar se guardó en un commit el último ajuste de rendimiento de
+  CustomTkinter (`rendimiento.py`), que ya no hace falta y se eliminó.
+- **Por qué es más fluida:** las tablas son `QTableView` con modelo (se llenan
+  de una vez, sin crear un widget por celda) y Qt dibuja de forma nativa, sin
+  un canvas por widget. Abrir una boleta, redimensionar y desplazarse ya no se
+  traba; ir a una fase desplaza la vista con una animación corta.
+- **Aspecto:** una sola hoja de estilos en `theme.py` (botones primario,
+  secundario y delicado; pastillas de filtro; barras de fase con insignias
+  «✓ Completa» y «● Fase actual»; barras de desplazamiento finas). Se
+  conservan los colores de fase y las etiquetas en mayúsculas de la boleta.
+- **Modelo de los formularios:** `ui/variables.py` reemplaza a
+  `tk.StringVar`/`BooleanVar` con la misma idea (`get`, `set`, `observar`; los
+  observadores se llaman en cada `set`) y `ui/enlaces.py` las une a los
+  widgets. La lógica de las fases casi no cambió.
+- Novedades pequeñas: columnas ordenables con clic en el título (ventana
+  principal e historial; el orden de impresión no, porque va agrupado por
+  impresora), botón para borrar el texto de búsqueda, Ctrl+S para guardar la
+  boleta, diálogos con botones en español.
+- La boleta se arma completa antes de mostrarse; si no existe, no se abre la
+  ventana. Al guardar se cierra sin preguntar; con «Cerrar» o la X se pide
+  confirmación si hay cambios sin guardar.
+- El `.exe` ya no necesita `--collect-data customtkinter`, pero pesa más
+  porque incluye Qt.
+
 ## Notas de diseño para lo que viene
 
 - **SQLite / Jetson:** reemplazar solo `repository.py` manteniendo la misma

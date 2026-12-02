@@ -4,9 +4,8 @@
 (p. ej. si el usuario la rechaza).
 """
 
-from .. import theme
 from ..regresar_impresion import fila_regresar_impresion
-from .base import PhaseSection, PAD_X, PAD_Y
+from .base import PhaseSection
 
 
 class Phase5Entrega(PhaseSection):
@@ -16,9 +15,7 @@ class Phase5Entrega(PhaseSection):
         self.operator_row()
 
         row = self.new_row()
-        self.checkbox(frame, 'Verificacion_Cobro', "Verificación del cobro", text_color=theme.ACCENT_RED).grid(
-            row=row, column=0, columnspan=2, sticky="w", padx=PAD_X, pady=PAD_Y)
-        self.checkbox(frame, 'Recibido_Conforme', "Recibido conforme").grid(
-            row=row, column=2, columnspan=2, sticky="w", padx=PAD_X, pady=PAD_Y)
+        self.poner(self.checkbox('Verificacion_Cobro', "Verificación del cobro", alerta=True), row, 0, colspan=2)
+        self.poner(self.checkbox('Recibido_Conforme', "Recibido conforme"), row, 2, colspan=2)
 
         fila_regresar_impresion(self)

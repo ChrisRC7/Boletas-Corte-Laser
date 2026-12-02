@@ -14,15 +14,15 @@ Registra los datos del usuario y de la pieza. Tiene lógica propia:
   también los gramos y el tiempo de la Revisión a partir del G-code.
 """
 
-import tkinter as tk
-
-import customtkinter as ctk
+from PySide6.QtWidgets import QComboBox
 
 from ... import catalogo, config
 from ...directorio_ad import es_carne, es_correo, es_cuenta, normalizar_cuenta
-from .. import theme
+from ..componentes import texto
+from ..enlaces import abrir_lista_al_pulsar, al_perder_foco, enlazar_combo
 from ..importar_slicer import fila_prusaslicer
-from .base import PhaseSection, PAD_X, PAD_Y, PATRON_ENTERO, PATRON_TELEFONO
+from ..variables import Variable
+from .base import PhaseSection, PATRON_ENTERO, PATRON_TELEFONO
 
 
 class Phase1Recepcion(PhaseSection):
@@ -48,18 +48,18 @@ class Phase1Recepcion(PhaseSection):
         row = self.new_row()
         nombre_entry = self.field(row, 0, 'Nombre_Usuario', "NOMBRE DEL USUARIO",
                                   "Nombre, correo o carné", colspan=3)
-        nombre_entry.bind("<FocusOut>", self._on_nombre_changed)
-        nombre_entry.bind("<Return>", self._on_nombre_changed)
+        al_perder_foco(nombre_entry, self._on_nombre_changed)
+        nombre_entry.returnPressed.connect(self._on_nombre_changed)
 
         # CUENTA y CARNÉ autocompletan los datos del usuario (historial o AD).
         row = self.new_row()
         cuenta_entry = self.field(row, 0, 'Cuenta', "CUENTA", config.AD_DOMINIO_CORREO)
-        cuenta_entry.bind("<FocusOut>", lambda _e: self._autocompletar_usuario('Cuenta'))
+        al_perder_foco(cuenta_entry, lambda: self._autocompletar_usuario('Cuenta'))
         self.field(row, 2, 'Carrera', "CARRERA")
 
         row = self.new_row()
         carne_entry = self.field(row, 0, 'Carné', "CARNÉ")
-        carne_entry.bind("<FocusOut>", self._on_carne_changed)
+        al_perder_foco(carne_entry, self._on_carne_changed)
         self.restringir(self.field(row, 2, 'Teléfono', "TELÉFONO"), PATRON_TELEFONO)
 
         # USO: opciones a la izquierda y el detalle (curso/evento) a la derecha.
@@ -69,8 +69,7 @@ class Phase1Recepcion(PhaseSection):
         self.radio_group(opciones, 'Uso', catalogo.opciones_uso(), per_row=1,
                          command=self._on_uso_selected, item_width=220)
         self.label(row, 2, "INDICAR", "Curso / Evento")
-        self.uso_detalle_entry = self.entry(frame, 'Uso_Detalle', state='disabled')
-        self.uso_detalle_entry.grid(row=row, column=3, sticky="ew", padx=(0, PAD_X), pady=PAD_Y)
+        self.uso_detalle_entry = self.poner(self.entry('Uso_Detalle', estado='disabled'), row, 3)
 
         row = self.new_row()
         self.field(row, 0, 'Nombre_Pieza', "ARCHIVO", "Boleta-carné-n.º de impresión")
@@ -78,8 +77,8 @@ class Phase1Recepcion(PhaseSection):
 
         row = self.new_row()
         self.label(row, 0, "CANTIDAD DE COPIAS", "Marcar 0 si es solo la original")
-        copias = self.restringir(self.entry(frame, 'Cantidad_Copias', width=80), PATRON_ENTERO)
-        copias.grid(row=row, column=1, sticky="w", padx=(0, PAD_X), pady=PAD_Y)
+        copias = self.restringir(self.entry('Cantidad_Copias', ancho=80), PATRON_ENTERO)
+        self.poner(copias, row, 1, estirar=False)
 
         # MATERIAL: opciones en una línea + campo "Otro".
         row = self.new_row()
@@ -87,23 +86,26 @@ class Phase1Recepcion(PhaseSection):
         materiales = self.cell(row, 1, colspan=3)
         self.radio_group(materiales, 'Material', config.MATERIAL_OPTIONS,
                          command=self._on_material_selected, item_width=60)
-        self.material_detalle_entry = self.entry(materiales, 'Material_Otro_Detalle', width=160, state='disabled')
-        self.material_detalle_entry.grid(row=0, column=len(config.MATERIAL_OPTIONS), padx=(0, 4))
+        self.material_detalle_entry = self.entry('Material_Otro_Detalle', ancho=170, estado='disabled')
+        self.material_detalle_entry.setPlaceholderText("¿Cuál?")
+        materiales.poner(self.material_detalle_entry, columna=len(config.MATERIAL_OPTIONS))
 
         # COLOR: debajo del material, con los colores disponibles de ese material.
         row = self.new_row()
         self.label(row, 0, "COLOR DEL\nFILAMENTO", "Según el material")
-        self.vars['Color_Filamento'] = tk.StringVar()
-        self.color_combo = ctk.CTkComboBox(
-            frame, variable=self.vars['Color_Filamento'], values=[], state='disabled', width=200,
-            border_color=theme.SEPARATOR, button_color=self.color, button_hover_color=self.hover_color,
-            font=theme.font(12), dropdown_font=theme.font(12),
-        )
-        self.color_combo.grid(row=row, column=1, sticky="w", padx=(0, PAD_X), pady=PAD_Y)
+        self.vars['Color_Filamento'] = Variable()
+        # Editable para poder mostrar un color guardado que ya no está en la lista;
+        # cuando el material tiene colores, el texto es de solo lectura (se elige de la lista).
+        self.color_combo = QComboBox()
+        self.color_combo.setEditable(True)
+        self.color_combo.setInsertPolicy(QComboBox.NoInsert)
+        self.color_combo.setFixedWidth(220)
+        abrir_lista_al_pulsar(enlazar_combo(self.color_combo, self.vars['Color_Filamento']))
+        self._estado_color('disabled')
+        self.poner(self.color_combo, row, 1, estirar=False)
         # Aviso cuando el material elegido no tiene ningún color disponible.
-        self.color_aviso = ctk.CTkLabel(frame, text="", font=theme.font(11), text_color=theme.ACCENT_RED,
-                                        anchor="w", justify="left", wraplength=380)
-        self.color_aviso.grid(row=row, column=2, columnspan=2, sticky="w", padx=(0, PAD_X), pady=PAD_Y)
+        self.color_aviso = texto("", "alerta", ajustar=True)
+        self.poner(self.color_aviso, row, 2, colspan=2)
 
         # RESOLUCIÓN | RELLENO lado a lado, como en la boleta.
         row = self.new_row()
@@ -112,7 +114,7 @@ class Phase1Recepcion(PhaseSection):
                          per_row=3, default=config.RESOLUCION_DEFAULT, item_width=60)
         self.label(row, 2, "RELLENO (%)", "Mayor porcentaje = piezas\nmás resistentes y más tiempo")
         self.radio_group(self.cell(row, 3), 'Relleno', config.RELLENO_OPTIONS,
-                         per_row=7, default=config.RELLENO_DEFAULT, item_width=50)
+                         per_row=7, default=config.RELLENO_DEFAULT, item_width=46)
 
         # Llena también los gramos y el tiempo de la Revisión (Fase 2).
         fila_prusaslicer(self, 'Uso_Material_g', 'Tiempo_Impresion_HHMM', parametros=True)
@@ -160,66 +162,77 @@ class Phase1Recepcion(PhaseSection):
         """
         material = self.vars['Material'].get()
         color = self.vars['Color_Filamento']
-        self.color_aviso.configure(text="")
+        self.color_aviso.setText("")
         if not material:
-            self.color_combo.configure(values=[], state='disabled')
+            self._estado_color('disabled')
             return
         if not catalogo.material_tiene_colores(material):
-            self.color_combo.configure(values=[], state='normal')
+            self._estado_color('normal')
             return
         colores = catalogo.colores_disponibles(material)
-        self.color_combo.configure(values=colores, state='readonly')
+        self._estado_color('readonly', colores)
         if limpiar and color.get() not in colores:
             color.set(colores[0] if len(colores) == 1 else '')
         if not colores:
             # Sin este aviso la lista queda vacía y no se entiende por qué no se puede avanzar.
-            self.color_aviso.configure(
-                text=f"No hay colores disponibles de {material}. Elija otro material o "
-                     "marque un color como disponible en ⚙ Configuración > Colores.")
+            self.color_aviso.setText(
+                f"No hay colores disponibles de {material}. Elija otro material o "
+                "marque un color como disponible en ⚙ Configuración > Colores.")
+
+    def _estado_color(self, estado, colores=()):
+        """'disabled' (sin material), 'normal' (se escribe a mano) o 'readonly' (se elige de `colores`)."""
+        actual = self.vars['Color_Filamento'].get()
+        self.color_combo.blockSignals(True)  # Cambiar la lista no debe tocar el color elegido.
+        self.color_combo.clear()
+        self.color_combo.addItems([str(c) for c in colores])
+        self.color_combo.setEditText(actual)
+        self.color_combo.blockSignals(False)
+        self.color_combo.setEnabled(estado != 'disabled')
+        self.color_combo.lineEdit().setReadOnly(estado == 'readonly')
+        self.color_combo.lineEdit().setPlaceholderText(
+            {'disabled': "Elija el material", 'normal': "Escriba el color", 'readonly': "Elija un color"}[estado])
 
     def _set_enabled(self, entry, key, enabled):
-        if enabled:
-            entry.configure(state='normal', fg_color=("#F9F9FA", "#343638"))
-        else:
+        if not enabled:
             self.vars[key].set('')
-            entry.configure(state='disabled', fg_color=theme.BG)
+        entry.setEnabled(enabled)
 
     # --- Autocompletado del usuario ---------------------------------------
-    def _on_nombre_changed(self, _event=None):
+    def _on_nombre_changed(self):
         """Si en el nombre se escribió un correo, una cuenta o un carné, se usa para autocompletar.
 
         Los correos se asumen de `config.AD_DOMINIO_CORREO`, así que basta con el
         usuario (p. ej. "chrodriguez"). Como una sola palabra también puede ser
         un nombre, en ese caso solo se reemplaza si la cuenta existe.
         """
-        texto = self.vars['Nombre_Usuario'].get().strip()
-        if es_carne(texto):
-            campo, valor = 'Carné', texto
-        elif es_correo(texto):
-            campo, valor = 'Cuenta', normalizar_cuenta(texto)
-        elif es_cuenta(texto):
-            self._probar_cuenta_en_nombre(texto)
+        texto_nombre = self.vars['Nombre_Usuario'].get().strip()
+        if es_carne(texto_nombre):
+            campo, valor = 'Carné', texto_nombre
+        elif es_correo(texto_nombre):
+            campo, valor = 'Cuenta', normalizar_cuenta(texto_nombre)
+        elif es_cuenta(texto_nombre):
+            self._probar_cuenta_en_nombre(texto_nombre)
             return
         else:
             return  # Es un nombre: se deja tal cual.
-        self._nombre_provisional = texto
+        self._nombre_provisional = texto_nombre
         self.vars[campo].set(valor)
         if campo == 'Carné':
             self._update_part_name()
         self._autocompletar_usuario(campo, forzar=True)
 
-    def _probar_cuenta_en_nombre(self, texto):
-        """Busca `texto` como cuenta; si existe, la usa. Si no, se queda como nombre."""
-        cuenta = normalizar_cuenta(texto)
+    def _probar_cuenta_en_nombre(self, texto_nombre):
+        """Busca `texto_nombre` como cuenta; si existe, la usa. Si no, se queda como nombre."""
+        cuenta = normalizar_cuenta(texto_nombre)
         usuarios = self.form.parent_app.usuarios
 
         def aplicar(datos):
             # Se descarta si el operador cambió el nombre mientras se buscaba.
-            if not datos or self.vars['Nombre_Usuario'].get().strip() != texto:
+            if not datos or self.vars['Nombre_Usuario'].get().strip() != texto_nombre:
                 return
             self.vars['Cuenta'].set(cuenta)
             self._buscado['Cuenta'] = cuenta
-            self._nombre_provisional = texto
+            self._nombre_provisional = texto_nombre
             self._llenar_datos_usuario(datos, 'Cuenta')
 
         datos = usuarios.datos_desde_historial('Cuenta', cuenta)
@@ -228,7 +241,7 @@ class Phase1Recepcion(PhaseSection):
         else:
             self.form.en_segundo_plano(lambda: usuarios.datos_desde_directorio('Cuenta', cuenta), aplicar)
 
-    def _on_carne_changed(self, _event=None):
+    def _on_carne_changed(self):
         self._update_part_name()
         self._autocompletar_usuario('Carné')
 
@@ -308,7 +321,7 @@ class Phase1Recepcion(PhaseSection):
         numero = self.form.parent_app.numero_impresion(carne, boleta_id)
         return f"{boleta_id}-{carne}-{numero}"
 
-    def _update_part_name(self, _event=None, forzar=False):
+    def _update_part_name(self, forzar=False):
         """Genera el nombre del archivo cuando cambia el carné (o está vacío).
 
         Si el carné es el mismo con el que ya se generó (o el de la boleta

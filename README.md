@@ -1,6 +1,6 @@
 # Control de Impresiones — Boletas de Corte Láser 🖨️ 
 
-Aplicación de escritorio (CustomTkinter) para gestionar las **boletas de impresión 3D
+Aplicación de escritorio (PySide6 / Qt) para gestionar las **boletas de impresión 3D
 / corte láser** del LAIMI. Permite registrar cada solicitud y seguirla a lo
 largo de sus **6 fases**, desde la recepción hasta la entrega (o cancelación).
 Los datos se guardan en una base de datos **SQLite** (`control_impresiones.db`)
@@ -223,11 +223,17 @@ Boletas Corte Laser/
     │   ├── prusaslicer.py     # Gramos y tiempo desde G-code/3MF de PrusaSlicer
     │   ├── correos.py         # Plantillas de los correos al usuario (autorización, inicio, finalización)
     │   ├── outlook.py         # Abre los correos como borrador en Outlook (COM vía PowerShell)
-    │   └── ui/                # Interfaz gráfica (CustomTkinter)
+    │   └── ui/                # Interfaz gráfica (PySide6 / Qt)
     │       ├── __init__.py
-    │       ├── theme.py       # Colores de cada fase, fuentes y estilos de botón (primario/secundario)
+    │       ├── theme.py       # Colores de cada fase, fuentes y la hoja de estilos (QSS) de toda la app
+    │       ├── variables.py   # Variable/VariableBool: el valor de cada campo (observable, sin widgets)
+    │       ├── enlaces.py     # Une widgets y variables; restricción de lo que se escribe; foco
+    │       ├── segundo_plano.py # Tareas lentas (AD, Outlook, PrusaSlicer) en un hilo
+    │       ├── dialogos.py    # Mensajes Sí/No/Aceptar y selectores de archivo en español
+    │       ├── tabla.py       # Tabla de solo lectura (listados ordenables, aviso de tabla vacía)
     │       ├── menu_boton.py  # Botón «Texto ▾» que agrupa acciones y menús de clic derecho
-    │       ├── componentes.py # Encabezado, barra de botones, aviso de lista vacía, tamaño según la pantalla
+    │       ├── componentes.py # Ventana secundaria, encabezado, barra de botones, botones, tamaño según la pantalla
+    │       ├── dialogo_registro.py # Diálogo «operador + texto» (fallos y reimpresiones)
     │       ├── main_window.py # Ventana principal (listado, búsqueda, filtros)
     │       ├── boleta_form.py # Orquestador del formulario (arma secciones, navega, guarda)
     │       ├── config_window.py # Ventana de Configuración
@@ -259,7 +265,7 @@ repositorio, pero la lógica de datos no sabe nada de la interfaz.
 
 ```
         ┌──────────────────────────────┐
-        │        UI (CustomTkinter)     │  main_window.py · boleta_form.py
+        │        UI (PySide6 / Qt)      │  main_window.py · boleta_form.py
         │  ventanas, botones, widgets   │
         └───────────────┬──────────────┘
                         │ usa
@@ -285,7 +291,8 @@ repositorio, pero la lógica de datos no sabe nada de la interfaz.
 | `correos.py`         | Asunto y cuerpo HTML de los correos al usuario a partir de los datos de la boleta. | Plantillas |
 | `outlook.py`         | Abre un correo como borrador en Outlook clásico (nunca lo envía solo).           | Adaptador |
 | `ui/main_window.py`  | Ventana principal: actúa como **controlador** entre la vista y el repositorio.   | Separación vista/lógica |
-| `ui/theme.py`        | Colores de cada fase, fuentes y estilos de botón. Único lugar con la apariencia visual. | Configuración centralizada |
+| `ui/theme.py`        | Colores de cada fase, fuentes y la hoja de estilos (QSS). Único lugar con la apariencia visual: los widgets solo llevan propiedades (`variante`, `color`...). | Configuración centralizada |
+| `ui/variables.py` · `ui/enlaces.py` | Cada campo guarda su valor en una `Variable` enlazada al widget; la lógica de las fases solo usa las variables. | Modelo–vista |
 | `ui/boleta_form.py`  | **Orquestador** del formulario: arma las secciones desplegables, navega y guarda; no conoce el detalle de cada fase. | Separación vista/lógica |
 | `ui/phases/`         | **Una fase por archivo.** Cada fase (sección desplegable) es una clase autocontenida con sus widgets, callbacks y carga/guardado. | **Strategy / Plugin** |
 
@@ -346,16 +353,16 @@ Con [PyInstaller](https://pyinstaller.org/):
 
 ```bash
 cd "Boletas Corte Laser/src"
-python -m PyInstaller --onefile --windowed --noupx --collect-data customtkinter main.py
+python -m PyInstaller --onefile --windowed --noupx main.py
 ```
 
 El ejecutable queda en `src/dist/`. PyInstaller detecta automáticamente los
-módulos del paquete `boletas/` al seguir los imports desde `main.py`.
-`--collect-data customtkinter` incluye los archivos de temas que CustomTkinter
-necesita en tiempo de ejecución; sin esa opción el `.exe` no abre.
+módulos del paquete `boletas/` al seguir los imports desde `main.py`, e incluye
+Qt (PySide6) por su cuenta: no hace falta ninguna opción extra. El `.exe` pesa
+más que con CustomTkinter porque lleva Qt dentro.
 
 > El comando regenera `main.spec`. No compiles con un `main.spec` antiguo
-> (`pyinstaller main.spec`) si no incluye los datos de CustomTkinter.
+> (`pyinstaller main.spec`) de la versión con CustomTkinter.
 
 ---
 
@@ -372,6 +379,7 @@ necesita en tiempo de ejecución; sin esa opción el `.exe` no abre.
 | Cambiar/añadir una **fase** del formulario| `ui/phases/faseN_*.py` (+ registro y `config.py`)   |
 | Cambiar la ventana principal o la navegación | `ui/main_window.py` o `ui/boleta_form.py`        |
 | Cambiar el color de una fase o la fuente  | `ui/theme.py` → `PHASE_COLORS` / `FONT_FAMILY`      |
+| Cambiar el aspecto de botones, campos o tablas | `ui/theme.py` → `hoja_estilos()`              |
 
 ---
 
@@ -380,5 +388,5 @@ necesita en tiempo de ejecución; sin esa opción el `.exe` no abre.
 - Python 3
 - [sqlite3](https://docs.python.org/3/library/sqlite3.html) — base de datos (viene con Python)
 - [openpyxl](https://openpyxl.readthedocs.io/) — reporte en Excel e importación del Excel anterior
-- [CustomTkinter](https://customtkinter.tomschimansky.com/) — interfaz gráfica
-  moderna sobre [tkinter](https://docs.python.org/3/library/tkinter.html)
+- [PySide6](https://doc.qt.io/qtforpython-6/) — interfaz gráfica con Qt 6
+  (ventanas, tablas, hoja de estilos)

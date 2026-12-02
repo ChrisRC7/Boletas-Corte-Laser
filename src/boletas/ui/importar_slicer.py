@@ -17,12 +17,12 @@ opciones en `boletas/catalogo.py`.
 """
 
 import os
-from tkinter import filedialog, messagebox
 
-import customtkinter as ctk
+import shiboken6
 
 from .. import catalogo, config, prusaslicer
-from . import theme
+from . import dialogos
+from .componentes import texto
 
 TEXTO_BOTON = "Desde PrusaSlicer…"
 
@@ -44,24 +44,22 @@ def fila_prusaslicer(section, gramos_key=None, tiempo_key=None, parametros=False
     row = section.new_row()
     section.label(row, 0, "PRUSASLICER", "Llena " + "\n+ ".join(que))
     celda = section.cell(row, 1, colspan=3)
-    boton_prusaslicer(section, celda, gramos_key, tiempo_key, parametros).pack(side="left")
-    ctk.CTkLabel(celda, text="G-code (.gcode/.bgcode), proyecto .3mf o modelo .stl",
-                 font=theme.font(10), text_color=theme.HINT).pack(side="left", padx=(10, 0))
+    celda.poner(boton_prusaslicer(section, gramos_key, tiempo_key, parametros))
+    celda.poner(texto("G-code (.gcode/.bgcode), proyecto .3mf o modelo .stl", "ayuda"))
     return row
 
 
-def boton_prusaslicer(section, parent, gramos_key=None, tiempo_key=None, parametros=False):
+def boton_prusaslicer(section, gramos_key=None, tiempo_key=None, parametros=False):
     """Crea (sin ubicar) el botón de importar desde PrusaSlicer."""
-    boton = ctk.CTkButton(parent, text=TEXTO_BOTON, width=150,
-                          fg_color=section.color, hover_color=section.hover_color)
+    boton = section.boton_fase(TEXTO_BOTON)
 
     def importar():
-        ruta = filedialog.askopenfilename(
-            parent=section.form, title="G-code, proyecto 3MF o modelo de PrusaSlicer",
-            filetypes=_TIPOS_ARCHIVO)
+        ruta = dialogos.abrir_archivo(section.form, "G-code, proyecto 3MF o modelo de PrusaSlicer",
+                                      _TIPOS_ARCHIVO)
         if not ruta:
             return
-        boton.configure(state="disabled", text="Leyendo…")
+        boton.setEnabled(False)
+        boton.setText("Leyendo…")
 
         def tarea():
             try:
@@ -72,11 +70,11 @@ def boton_prusaslicer(section, parent, gramos_key=None, tiempo_key=None, paramet
         section.form.en_segundo_plano(tarea, lambda resultado: terminar(ruta, resultado))
 
     def terminar(ruta, resultado):
-        if boton.winfo_exists():
-            boton.configure(state="normal", text=TEXTO_BOTON)
+        if shiboken6.isValid(boton):
+            boton.setEnabled(True)
+            boton.setText(TEXTO_BOTON)
         if isinstance(resultado, Exception) or resultado is None:
-            messagebox.showerror("PrusaSlicer", str(resultado or "No se pudo leer el archivo."),
-                                 parent=section.form)
+            dialogos.error(section.form, "PrusaSlicer", str(resultado or "No se pudo leer el archivo."))
             return
 
         nuevos, avisos = {}, []
@@ -93,12 +91,11 @@ def boton_prusaslicer(section, parent, gramos_key=None, tiempo_key=None, paramet
 
         avisos = _aplicar(section.form, nuevos) + avisos
         if avisos:
-            messagebox.showinfo(
-                "PrusaSlicer",
-                f"Datos tomados de «{os.path.basename(ruta)}».\n\n" + "\n".join(f"• {a}" for a in avisos),
-                parent=section.form)
+            dialogos.info(section.form, "PrusaSlicer",
+                          f"Datos tomados de «{os.path.basename(ruta)}».\n\n"
+                          + "\n".join(f"• {a}" for a in avisos))
 
-    boton.configure(command=importar)
+    boton.clicked.connect(lambda _marcado=False: importar())
     return boton
 
 

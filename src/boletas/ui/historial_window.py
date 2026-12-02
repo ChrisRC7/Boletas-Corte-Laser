@@ -8,230 +8,215 @@
   hay pendiente de imprimir, en impresión y lo consumido. Al elegir una fila se
   listan las boletas pendientes de ese filamento (que también se pueden abrir).
 
-Los datos se leen al abrir y con «🔄 Actualizar».
+Los datos se leen al abrir y con «🔄 Actualizar». Las columnas se pueden
+ordenar con un clic en su título.
 """
 
-import tkinter as tk
-from tkinter import ttk, messagebox
-
-import customtkinter as ctk
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QTabWidget, QVBoxLayout, QWidget
 
 from .. import demanda, historial
 from ..repository import ErrorDatos
-from . import theme
-from .componentes import AvisoVacio, ajustar_a_pantalla, barra_botones, barras_desplazamiento, encabezado
+from . import dialogos, theme
+from .componentes import Ventana, barra_botones, boton, encabezado, texto
+from .tabla import Tabla
 
-COLOR = theme.PHASE_COLORS[2]
+COLOR = theme.color_fase(2)
 TODOS = "Todos"
+PESTANA_HISTORIAL = 0
 
 
 def _gramos(valor):
     return f"{valor:,.1f}" if valor else ""
 
 
-class HistorialWindow(ctk.CTkToplevel):
+class HistorialWindow(Ventana):
 
     def __init__(self, parent_app, abrir_boleta=None):
-        super().__init__(parent_app)
+        super().__init__(parent_app, "Historial de impresiones y demanda de material", 1260, 720,
+                         min_ancho=950, min_alto=480)
         self.parent_app = parent_app
         self.abrir_boleta = abrir_boleta
         self.registros = []
         self.impresiones = []
         self.demandas = []
-        self.title("Historial de impresiones y demanda de material")
-        ajustar_a_pantalla(self, 1240, 700, min_ancho=950, min_alto=480)
-        self.configure(fg_color=theme.BG)
 
         self._construir()
         self.actualizar()
-        self.after(200, self._al_frente)
-
-    def _al_frente(self):
-        if self.winfo_exists():
-            self.lift()
-            self.focus_force()
 
     # --- Construcción -------------------------------------------------------
     def _construir(self):
-        encabezado(self, "HISTORIAL Y DEMANDA", COLOR)
+        cabecera, _fila = encabezado("HISTORIAL Y DEMANDA", COLOR)
+        self.layout_principal.addWidget(cabecera)
+
+        contenido = QWidget()
+        contenido.setObjectName("fondo")
+        columna = QVBoxLayout(contenido)
+        columna.setContentsMargins(14, 12, 14, 10)
+        self.pestanas = QTabWidget()
+        theme.marcar(self.pestanas, color=COLOR)
+        self.pestanas.addTab(self._construir_historial(), "Historial de impresiones")
+        self.pestanas.addTab(self._construir_demanda(), "Demanda de material")
+        self.pestanas.currentChanged.connect(lambda _i: self._actualizar_boton_abrir())
+        columna.addWidget(self.pestanas)
+        self.layout_principal.addWidget(contenido, 1)
 
         # Abajo: Actualizar a la izquierda; Cerrar y la acción principal (Abrir boleta) a la derecha.
-        botones = barra_botones(self)
-        secundario = theme.boton_secundario()
-        ctk.CTkButton(botones, text="🔄  Actualizar", width=130, command=self.actualizar,
-                      **secundario).pack(side="left", padx=12, pady=10)
-        ctk.CTkLabel(botones, text="Elija una fila y pulse «Abrir boleta» (o haga doble clic).",
-                     font=theme.font(12), text_color=theme.HINT).pack(side="left", padx=8)
-        self.abrir_button = ctk.CTkButton(botones, text="Abrir boleta", width=130, font=theme.font(12, "bold"),
-                                          command=self._abrir_seleccionada, **theme.boton_primario(theme.INK))
-        self.abrir_button.pack(side="right", padx=(6, 12), pady=10)
-        ctk.CTkButton(botones, text="Cerrar", width=100, command=self.destroy,
-                      **secundario).pack(side="right", padx=6, pady=10)
-
-        self.pestanas = ctk.CTkTabview(self, fg_color=theme.BG, segmented_button_selected_color=COLOR,
-                                       segmented_button_selected_hover_color=theme.darken(COLOR),
-                                       command=self._actualizar_boton_abrir)
-        self.pestanas.pack(expand=True, fill="both", padx=8, pady=(4, 0))
-        self._construir_historial(self.pestanas.add("Historial de impresiones"))
-        self._construir_demanda(self.pestanas.add("Demanda de material"))
+        barra, botones = barra_botones()
+        botones.addWidget(boton("🔄  Actualizar", self.actualizar))
+        botones.addSpacing(8)
+        botones.addWidget(texto("Elija una fila y pulse «Abrir boleta» (o haga doble clic).", "nota"))
+        botones.addStretch(1)
+        botones.addWidget(boton("Cerrar", self.close, ancho=100))
+        self.abrir_button = boton("Abrir boleta", self._abrir_seleccionada, "primario", "tinta", ancho=130)
+        botones.addWidget(self.abrir_button)
+        self.layout_principal.addWidget(barra)
         self._actualizar_boton_abrir()
 
     @staticmethod
-    def _tabla(parent, columnas, anchos, izquierda=(), height=None):
-        marco = ctk.CTkFrame(parent, fg_color=theme.PAPER, corner_radius=6)
-        tabla = ttk.Treeview(marco, columns=columnas, show='headings', height=height or 10)
-        for columna, ancho in zip(columnas, anchos):
-            tabla.heading(columna, text=columna)
-            tabla.column(columna, width=ancho, minwidth=40, anchor='w' if columna in izquierda else 'center')
-        tabla.tag_configure('par', background=theme.lighten(COLOR, 0.85))
-        tabla.tag_configure('impar', background=theme.PAPER)
-        barras_desplazamiento(marco, tabla)
-        tabla.pack(side="left", expand=True, fill="both", padx=(6, 0), pady=6)
-        tabla.aviso_vacio = AvisoVacio(marco)
-        return marco, tabla
+    def _pagina():
+        pagina = QWidget()
+        pagina.setObjectName("pagina")
+        columna = QVBoxLayout(pagina)
+        columna.setContentsMargins(12, 12, 12, 12)
+        columna.setSpacing(8)
+        return pagina, columna
 
-    def _construir_historial(self, pestana):
-        filtros = ctk.CTkFrame(pestana, fg_color="transparent")
-        filtros.pack(fill="x", pady=(0, 4))
-        self.filtro_vars = {}
+    def _construir_historial(self):
+        pagina, columna = self._pagina()
+        filtros = QHBoxLayout()
+        filtros.setSpacing(6)
         self.filtro_menus = {}
-        for clave, texto, ancho in (('impresora', "Impresora", 90), ('material', "Material", 130),
-                                    ('color', "Color", 130)):
-            ctk.CTkLabel(filtros, text=texto, font=theme.font(12, "bold"),
-                         text_color=theme.TEXT).pack(side="left", padx=(8, 4))
-            var = tk.StringVar(value=TODOS)
-            menu = ctk.CTkOptionMenu(filtros, variable=var, values=[TODOS], width=ancho, font=theme.font(12),
-                                     dynamic_resizing=False, command=lambda _v: self._mostrar_historial())
-            menu.pack(side="left")
-            self.filtro_vars[clave], self.filtro_menus[clave] = var, menu
-        ctk.CTkLabel(filtros, text="Buscar", font=theme.font(12, "bold"),
-                     text_color=theme.TEXT).pack(side="left", padx=(12, 4))
-        self.texto_var = tk.StringVar()
-        entrada = ctk.CTkEntry(filtros, textvariable=self.texto_var, width=220, font=theme.font(12),
-                               placeholder_text="Boleta, carné, usuario, motivo…")
-        entrada.pack(side="left")
-        self.texto_var.trace_add('write', lambda *_: self._mostrar_historial())
-        ctk.CTkButton(filtros, text="✕  Quitar filtros", width=120, command=self._limpiar_filtros,
-                      **theme.boton_secundario()).pack(side="left", padx=6)
-        self.historial_total = ctk.CTkLabel(filtros, text="", font=theme.font(12), text_color=theme.TEXT)
-        self.historial_total.pack(side="right", padx=8)
+        for clave, titulo, ancho in (('impresora', "Impresora", 110), ('material', "Material", 130),
+                                     ('color', "Color", 140)):
+            filtros.addWidget(texto(titulo, "etiquetaCampo"))
+            menu = QComboBox()
+            menu.addItem(TODOS)
+            menu.setFixedWidth(ancho)
+            menu.activated.connect(lambda _i: self._mostrar_historial())
+            filtros.addWidget(menu)
+            filtros.addSpacing(8)
+            self.filtro_menus[clave] = menu
+        filtros.addWidget(texto("Buscar", "etiquetaCampo"))
+        self.texto_busqueda = QLineEdit()
+        self.texto_busqueda.setPlaceholderText("Boleta, carné, usuario, motivo…")
+        self.texto_busqueda.setClearButtonEnabled(True)
+        self.texto_busqueda.setFixedWidth(240)
+        self.texto_busqueda.textChanged.connect(lambda _t: self._mostrar_historial())
+        filtros.addWidget(self.texto_busqueda)
+        filtros.addWidget(boton("✕  Quitar filtros", self._limpiar_filtros))
+        filtros.addStretch(1)
+        self.historial_total = texto("", "etiquetaCampo")
+        filtros.addWidget(self.historial_total)
+        columna.addLayout(filtros)
 
-        columnas = ('Fecha', 'Hora', 'Boleta', 'Impresora', 'Material', 'Color', 'Gramos', 'Tiempo',
-                    'Operador', 'Usuario', 'Carné', 'Resultado', 'Motivo de reimpresión')
-        anchos = (85, 75, 55, 115, 80, 90, 65, 60, 100, 140, 75, 95, 200)
-        marco, self.tabla_historial = self._tabla(
-            pestana, columnas, anchos, izquierda=('Impresora', 'Operador', 'Usuario', 'Motivo de reimpresión'))
-        marco.pack(expand=True, fill="both")
-        self.tabla_historial.tag_configure('reimpresa', foreground=theme.ACCENT_RED)
-        self.tabla_historial.bind("<Double-1>", self._abrir_desde_historial)
-        self.tabla_historial.bind("<<TreeviewSelect>>", lambda _e: self._actualizar_boton_abrir())
+        self.tabla_historial = Tabla([
+            ("Fecha", 90, "center"), ("Hora", 80, "center"), ("Boleta", 65, "center"), ("Impresora", 120, "w"),
+            ("Material", 85, "center"), ("Color", 95, "center"), ("Gramos", 70, "center"),
+            ("Tiempo", 65, "center"), ("Operador", 110, "w"), ("Usuario", 150, "w"), ("Carné", 80, "center"),
+            ("Resultado", 100, "center"), ("Motivo de reimpresión", 200, "w")])
+        self.tabla_historial.activada.connect(self._abrir_desde_historial)
+        self.tabla_historial.seleccion_cambiada.connect(self._actualizar_boton_abrir)
+        columna.addWidget(self.tabla_historial, 1)
+        return pagina
 
-    def _construir_demanda(self, pestana):
-        ctk.CTkLabel(
-            pestana, font=theme.font(11), text_color=theme.HINT, anchor="w", justify="left",
-            text=(f"Pendiente = aún no se ha puesto a imprimir (sin canceladas; las reimpresiones vuelven a contar). "
-                  f"Consumido = gramos de todas las impresiones del historial; «{demanda.DIAS_RECIENTES} días» = "
-                  "las puestas en ese periodo. Seleccione una fila para ver sus boletas pendientes."),
-            wraplength=1150).pack(fill="x", padx=8, pady=(0, 4))
+    def _construir_demanda(self):
+        pagina, columna = self._pagina()
+        columna.addWidget(texto(
+            f"Pendiente = aún no se ha puesto a imprimir (sin canceladas; las reimpresiones vuelven a contar). "
+            f"Consumido = gramos de todas las impresiones del historial; «{demanda.DIAS_RECIENTES} días» = "
+            "las puestas en ese periodo. Seleccione una fila para ver sus boletas pendientes.",
+            "nota", ajustar=True))
 
-        columnas = ('Material', 'Color', 'Disponible', 'Boletas pendientes', 'Gramos pendientes', 'Rollos',
-                    'Sin gramos', 'En impresión', f'Consumido {demanda.DIAS_RECIENTES} días', 'Consumido total',
-                    'Impresiones')
-        anchos = (100, 105, 80, 130, 130, 60, 80, 95, 130, 115, 85)
-        marco, self.tabla_demanda = self._tabla(pestana, columnas, anchos, izquierda=('Material', 'Color'))
-        marco.pack(expand=True, fill="both")
-        self.tabla_demanda.tag_configure('agotado', foreground=theme.ACCENT_RED)
-        self.tabla_demanda.bind("<<TreeviewSelect>>", lambda _e: self._mostrar_detalle_demanda())
+        self.tabla_demanda = Tabla([
+            ("Material", 100, "w"), ("Color", 110, "w"), ("Disponible", 85, "center"),
+            ("Boletas pendientes", 130, "center"), ("Gramos pendientes", 130, "center"), ("Rollos", 65, "center"),
+            ("Sin gramos", 85, "center"), ("En impresión", 100, "center"),
+            (f"Consumido {demanda.DIAS_RECIENTES} días", 135, "center"), ("Consumido total", 120, "center"),
+            ("Impresiones", 90, "center")])
+        self.tabla_demanda.seleccion_cambiada.connect(self._mostrar_detalle_demanda)
+        columna.addWidget(self.tabla_demanda, 3)
 
-        ctk.CTkLabel(pestana, text="BOLETAS PENDIENTES DEL FILAMENTO SELECCIONADO", font=theme.font(12, "bold"),
-                     text_color=theme.TEXT, anchor="w").pack(fill="x", padx=8, pady=(6, 0))
-        columnas = ('Boleta', 'Fase', 'Usuario', 'Gramos', 'Tiempo', 'Uso')
-        anchos = (60, 190, 230, 80, 70, 200)
-        marco, self.tabla_detalle = self._tabla(pestana, columnas, anchos, izquierda=('Fase', 'Usuario', 'Uso'),
-                                                height=6)
-        marco.pack(fill="x")
-        self.tabla_detalle.bind("<Double-1>", self._abrir_desde_detalle)
-        self.tabla_detalle.bind("<<TreeviewSelect>>", lambda _e: self._actualizar_boton_abrir())
+        columna.addWidget(texto("BOLETAS PENDIENTES DEL FILAMENTO SELECCIONADO", "etiquetaCampo"))
+        self.tabla_detalle = Tabla([("Boleta", 65, "center"), ("Fase", 190, "w"), ("Usuario", 230, "w"),
+                                    ("Gramos", 80, "center"), ("Tiempo", 75, "center"), ("Uso", 200, "w")])
+        self.tabla_detalle.activada.connect(self._abrir_desde_detalle)
+        self.tabla_detalle.seleccion_cambiada.connect(self._actualizar_boton_abrir)
+        columna.addWidget(self.tabla_detalle, 2)
+        return pagina
 
     # --- Datos -----------------------------------------------------------------
     def actualizar(self):
         try:
             self.registros = self.parent_app.repo.registros()
         except ErrorDatos as error:
-            messagebox.showerror("Base de datos", str(error), parent=self)
+            dialogos.error(self, "Base de datos", str(error))
             return
         self.impresiones = historial.impresiones(self.registros)
         self.demandas = demanda.calcular(self.registros)
         for clave, menu in self.filtro_menus.items():
-            opciones = [TODOS] + historial.valores(self.impresiones, clave)
-            menu.configure(values=opciones)
-            if self.filtro_vars[clave].get() not in opciones:
-                self.filtro_vars[clave].set(TODOS)
+            actual = menu.currentText()
+            opciones = [TODOS] + [str(v) for v in historial.valores(self.impresiones, clave)]
+            menu.clear()
+            menu.addItems(opciones)
+            menu.setCurrentText(actual if actual in opciones else TODOS)
         self._mostrar_historial()
         self._mostrar_demanda()
 
     def _limpiar_filtros(self):
-        for var in self.filtro_vars.values():
-            var.set(TODOS)
-        self.texto_var.set("")  # Vuelve a mostrar el historial (trace).
+        for menu in self.filtro_menus.values():
+            menu.setCurrentText(TODOS)
+        self.texto_busqueda.clear()
+        self._mostrar_historial()
 
     def _filtro(self, clave):
-        valor = self.filtro_vars[clave].get()
+        valor = self.filtro_menus[clave].currentText()
         return None if valor == TODOS else valor
 
     def _mostrar_historial(self):
         lista = historial.filtrar(self.impresiones, impresora=self._filtro('impresora'),
                                   material=self._filtro('material'), color=self._filtro('color'),
-                                  texto=self.texto_var.get())
-        tabla = self.tabla_historial
-        tabla.delete(*tabla.get_children())
-        for n, i in enumerate(lista):
-            etiquetas = ('par' if n % 2 == 0 else 'impar',)
-            if i.resultado == historial.REIMPRESA:
-                etiquetas += ('reimpresa',)
+                                  texto=self.texto_busqueda.text())
+        filas, colores = [], []
+        for i in lista:
             impresora = f"{i.impresora} · {i.tipo_impresora}" if i.tipo_impresora else i.impresora
-            tabla.insert('', 'end', tags=etiquetas, values=(
-                i.fecha, i.hora, i.boleta, impresora, i.material, i.color, _gramos(i.gramos), i.tiempo,
-                i.operador, i.usuario, i.carne, i.resultado, i.motivo))
+            filas.append((i.fecha, i.hora, i.boleta, impresora, i.material, i.color, _gramos(i.gramos), i.tiempo,
+                          i.operador, i.usuario, i.carne, i.resultado, i.motivo))
+            colores.append(theme.ACCENT_RED if i.resultado == historial.REIMPRESA else None)
         if not self.impresiones:
             aviso = ("Todavía no hay impresiones registradas.\n"
                      "Aparecen aquí cuando a una boleta se le elige impresora en la Fase 3.")
         else:
             aviso = "Ninguna impresión coincide con los filtros.\nPulse «✕ Quitar filtros» para ver todas."
-        tabla.aviso_vacio.actualizar(not lista, aviso)
-        self._actualizar_boton_abrir()
+        self.tabla_historial.mostrar(filas, colores_texto=colores, vacio=aviso)
         gramos = sum(i.gramos or 0 for i in lista)
-        self.historial_total.configure(text=f"{len(lista)} impresiones · {gramos:,.1f} g")
+        self.historial_total.setText(f"{len(lista)} impresiones · {gramos:,.1f} g")
+        self._actualizar_boton_abrir()
 
     def _mostrar_demanda(self):
-        tabla = self.tabla_demanda
-        tabla.delete(*tabla.get_children())
-        for n, d in enumerate(self.demandas):
-            etiquetas = ('par' if n % 2 == 0 else 'impar',)
+        filas, colores = [], []
+        for d in self.demandas:
             disponible = {True: "Sí", False: "Agotado", None: "—"}[d.disponible]
-            if d.disponible is False and d.pendientes:
-                etiquetas += ('agotado',)
-            tabla.insert('', 'end', iid=str(n), tags=etiquetas, values=(
-                d.material, d.color, disponible, len(d.pendientes) or "", _gramos(d.gramos_pendientes),
-                d.rollos or "", d.sin_gramos or "", len(d.en_impresion) or "",
-                _gramos(d.consumido_reciente), _gramos(d.consumido), d.impresiones or ""))
-        tabla.aviso_vacio.actualizar(not self.demandas, "Todavía no hay material pendiente ni consumido.")
-        self.tabla_detalle.delete(*self.tabla_detalle.get_children())
-        self._actualizar_boton_abrir()
+            filas.append((d.material, d.color, disponible, len(d.pendientes) or "", _gramos(d.gramos_pendientes),
+                          d.rollos or "", d.sin_gramos or "", len(d.en_impresion) or "",
+                          _gramos(d.consumido_reciente), _gramos(d.consumido), d.impresiones or ""))
+            colores.append(theme.ACCENT_RED if d.disponible is False and d.pendientes else None)
+        self.tabla_demanda.mostrar(filas, colores_texto=colores,
+                                   vacio="Todavía no hay material pendiente ni consumido.")
+        self._mostrar_detalle_demanda()
 
     def _mostrar_detalle_demanda(self):
-        tabla = self.tabla_detalle
-        tabla.delete(*tabla.get_children())
-        seleccion = self.tabla_demanda.selection()
-        if not seleccion:
-            return
-        d = self.demandas[int(seleccion[0])]
-        por_numero = {int(r.get('ID Boleta') or 0): r for r in self.registros}
-        for n, numero in enumerate(d.pendientes):
-            r = por_numero.get(numero, {})
-            tabla.insert('', 'end', tags=('par' if n % 2 == 0 else 'impar',), values=(
-                numero, r.get('Fase Actual', ''), r.get('Nombre_Usuario', '') or r.get('Cuenta', ''),
-                r.get('Uso_Material_g', ''), r.get('Tiempo_Impresion_HHMM', ''), r.get('Uso', '')))
+        fila = self.tabla_demanda.fila_elegida()
+        filas = []
+        if fila is not None:
+            d = self.demandas[fila]
+            por_numero = {int(r.get('ID Boleta') or 0): r for r in self.registros}
+            for numero in d.pendientes:
+                r = por_numero.get(numero, {})
+                filas.append((numero, r.get('Fase Actual', ''), r.get('Nombre_Usuario', '') or r.get('Cuenta', ''),
+                              r.get('Uso_Material_g', ''), r.get('Tiempo_Impresion_HHMM', ''), r.get('Uso', '')))
+        vacio = "Elija un filamento arriba para ver sus boletas pendientes." if fila is None else \
+            "Este filamento no tiene boletas pendientes."
+        self.tabla_detalle.mostrar(filas, vacio=vacio)
         self._actualizar_boton_abrir()
 
     # --- Abrir boletas -----------------------------------------------------------
@@ -241,38 +226,28 @@ class HistorialWindow(ctk.CTkToplevel):
         En el historial la boleta es la 3.ª columna; en la demanda, la 1.ª de
         la lista de boletas pendientes del filamento.
         """
-        if self.pestanas.get() == "Historial de impresiones":
-            tabla, columna = self.tabla_historial, 2
+        if self.pestanas.currentIndex() == PESTANA_HISTORIAL:
+            valor = self.tabla_historial.valor_elegido(2)
         else:
-            tabla, columna = self.tabla_detalle, 0
-        seleccion = tabla.selection()
-        if not seleccion:
-            return None
-        valores = tabla.item(seleccion[0], 'values')
+            valor = self.tabla_detalle.valor_elegido(0)
         try:
-            return int(valores[columna])
-        except (IndexError, ValueError):
+            return int(valor)
+        except (TypeError, ValueError):
             return None
 
     def _actualizar_boton_abrir(self):
-        theme.activar_primario(self.abrir_button, bool(self.abrir_boleta) and self._boleta_elegida() is not None)
+        if hasattr(self, 'abrir_button'):
+            self.abrir_button.setEnabled(bool(self.abrir_boleta) and self._boleta_elegida() is not None)
 
     def _abrir_seleccionada(self):
         numero = self._boleta_elegida()
         if numero is not None and self.abrir_boleta:
             self.abrir_boleta(numero)
 
-    def _abrir(self, tabla):
-        item = tabla.focus()
-        if item and self.abrir_boleta:
-            valores = tabla.item(item, 'values')
-            if valores:
-                self.abrir_boleta(int(valores[0]))
+    def _abrir_desde_historial(self, fila):
+        if self.abrir_boleta:
+            self.abrir_boleta(int(self.tabla_historial.fila(fila)[2]))
 
-    def _abrir_desde_historial(self, _event):
-        item = self.tabla_historial.focus()
-        if item and self.abrir_boleta:
-            self.abrir_boleta(int(self.tabla_historial.item(item, 'values')[2]))
-
-    def _abrir_desde_detalle(self, _event):
-        self._abrir(self.tabla_detalle)
+    def _abrir_desde_detalle(self, fila):
+        if self.abrir_boleta:
+            self.abrir_boleta(int(self.tabla_detalle.fila(fila)[0]))

@@ -18,79 +18,88 @@ Reglas de navegación:
   se había llegado y "Siguiente" termina en la Entrega (no pasa a Cancelación).
 - Volver a una fase anterior no "retrocede" la boleta: al guardar, `Fase Actual`
   es la fase más avanzada a la que se llegó (o la detectada por operadores).
+
+La ventana se arma completa antes de mostrarse (`cargada` dice si la boleta
+existía); quien la crea la muestra con `mostrar()`.
 """
 
-import threading
-import tkinter as tk
-from tkinter import messagebox
 from datetime import datetime
 
-import customtkinter as ctk
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QTimer
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
 
 from .. import catalogo, config, fechas
 from ..services import PhaseDetector
-from . import theme
-from .componentes import ajustar_a_pantalla
+from . import dialogos, theme
+from .componentes import Ventana, boton, separador_vertical, texto
 from .menu_boton import MenuBoton
 from .phases import build_phases
-from .rendimiento import construir_oculta
+from .segundo_plano import en_segundo_plano
+from .variables import Variable
+
+DURACION_DESPLAZAMIENTO_MS = 260
 
 
-class BoletaForm(ctk.CTkToplevel):
+class BoletaForm(Ventana):
     """Ventana para crear o editar una boleta."""
 
     def __init__(self, parent_app, boleta_id=None, copiar_de=None):
         """`copiar_de`: ID de una boleta cuya Recepción se copia en esta (nueva)."""
-        super().__init__(parent_app)
+        if boleta_id:
+            titulo = f"Editando Boleta #{boleta_id}"
+        elif copiar_de:
+            titulo = f"Nueva Boleta (copia de la #{copiar_de})"
+        else:
+            titulo = "Añadir Nueva Boleta de Impresión"
+        super().__init__(parent_app, titulo, 1080, 900, min_ancho=900, min_alto=520)
         self.parent_app = parent_app
         self.boleta_id = boleta_id
-        self.vars = {'Fase Actual': tk.StringVar(value=config.FASES[0])}
+        self.vars = {'Fase Actual': Variable(config.FASES[0])}
         # Última fase actual aceptada (para revertir el selector si no se puede avanzar).
         self._fase_confirmada = 0
         # Fase más avanzada a la que se llegó (sin contar Cancelación): es la
         # que se guarda como `Fase Actual` aunque se vuelva a fases anteriores.
         self._fase_maxima = 0
         self._refresco_pendiente = False
+        # Al cerrar tras guardar no hay nada que confirmar.
+        self._cerrar_sin_preguntar = False
+        self._animacion = None
 
-        if self.boleta_id:
-            self.title(f"Editando Boleta #{self.boleta_id}")
-        elif copiar_de:
-            self.title(f"Nueva Boleta (copia de la #{copiar_de})")
-        else:
-            self.title("Añadir Nueva Boleta de Impresión")
-        ajustar_a_pantalla(self, 1020, 860, min_ancho=900, min_alto=520)
-        self.configure(fg_color=theme.BG)
-
-        # Invisible hasta estar armada y desplazada a la fase actual (no se ve
-        # cómo aparecen y se acomodan los widgets).
-        with construir_oculta(self, antes_de_mostrar=lambda: self._scroll_to(self.phases[self.current_index()])):
-            if not self._construir(copiar_de):
-                return
-
-        # En Windows, CTkToplevel a veces se abre detrás de la ventana principal.
-        self.after(200, self._bring_to_front)
-
+        self.cargada = self._construir(copiar_de)
+        if not self.cargada:
+            return
         # Datos tal como se abrieron: al cerrar con la X se avisa si cambiaron.
         self._datos_iniciales = self._datos_formulario()
-        self.protocol("WM_DELETE_WINDOW", self._al_cerrar)
+        QShortcut(QKeySequence.Save, self, activated=self.guardar_cambios)
 
     def _construir(self, copiar_de):
-        """Crea las secciones y carga los datos. Devuelve False si la boleta no existe (ventana cerrada)."""
-        self._build_banner(copiar_de)
-        self._build_controls()  # Se empaca arriba, antes que el área con scroll.
+        """Crea las secciones y carga los datos. Devuelve False si la boleta no existe."""
+        self.layout_principal.addWidget(self._build_banner(copiar_de))
+        self.layout_principal.addWidget(self._build_controls())
 
-        self.scroll = ctk.CTkScrollableFrame(self, fg_color=theme.BG, corner_radius=0)
-        self.scroll.pack(expand=True, fill="both", padx=6, pady=(0, 4))
+        self.scroll = QScrollArea()
+        self.scroll.setObjectName("areaFases")
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        contenido = QWidget()
+        contenido.setObjectName("fondo")
+        self._lista_fases = QVBoxLayout(contenido)
+        self._lista_fases.setContentsMargins(16, 14, 16, 18)
+        self._lista_fases.setSpacing(10)
+        self.scroll.setWidget(contenido)
+        self.layout_principal.addWidget(self.scroll, 1)
 
         # Cada fase se construye a sí misma como una sección desplegable.
         self.phases = build_phases(self)
         for phase in self.phases:
             antes = set(self.vars)
-            phase.build(self.scroll)
+            phase.build(self._lista_fases)
             phase.keys = set(self.vars) - antes  # Campos propios de la fase.
+        self._lista_fases.addStretch(1)
         for nombre, var in self.vars.items():
             if nombre != 'Fase Actual':
-                var.trace_add('write', self._programar_refresco)
+                var.observar(self._programar_refresco)
 
         if self.boleta_id:
             return self.populate_form()
@@ -100,6 +109,11 @@ class BoletaForm(ctk.CTkToplevel):
             self.copiar_recepcion(copiar_de)
         return True
 
+    def mostrar(self):
+        super().mostrar()
+        # Ya con los tamaños calculados, se ve directamente la fase actual.
+        QTimer.singleShot(0, self, lambda: self._scroll_to(self.phases[self.current_index()], animar=False))
+
     # --- Cierre ---------------------------------------------------------------
     def _datos_formulario(self):
         """Lo que se guardaría ahora (variables + datos propios de cada fase, como los fallos)."""
@@ -108,87 +122,88 @@ class BoletaForm(ctk.CTkToplevel):
             phase.on_collect(datos)
         return datos
 
-    def _al_cerrar(self):
-        """Cerrar con la X: si hay cambios sin guardar, se pide confirmación."""
-        if self._datos_formulario() != self._datos_iniciales and not messagebox.askyesno(
-                "Cambios sin guardar",
-                "Hay cambios sin guardar en esta boleta.\n\n¿Cerrar de todas formas y descartarlos?",
-                icon="warning", parent=self):
+    def closeEvent(self, evento):
+        """Cerrar (X o «Cerrar»): si hay cambios sin guardar, se pide confirmación."""
+        if (self.cargada and not self._cerrar_sin_preguntar
+                and self._datos_formulario() != self._datos_iniciales
+                and not dialogos.confirmar(
+                    self, "Cambios sin guardar",
+                    "Hay cambios sin guardar en esta boleta.\n\n¿Cerrar de todas formas y descartarlos?",
+                    advertencia=True)):
+            evento.ignore()
             return
-        self.destroy()
+        evento.accept()
 
     # --- Construcción de la ventana ---------------------------------------
     def _build_banner(self, copiar_de=None):
         """Encabezado: LAIMI · Boleta N y, debajo, si es nueva, copia o una edición."""
-        banner = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=0, height=64)
-        banner.pack(fill="x")
-
-        ctk.CTkLabel(banner, text="▪ ▚ LAIMI", font=theme.font(24, "bold"),
-                     text_color=theme.TEXT).pack(side="left", padx=(20, 24), pady=12)
-        tk.Frame(banner, width=1, bg=theme.SEPARATOR).pack(side="left", fill="y", pady=14)
+        banner = QFrame()
+        banner.setObjectName("banner")
+        fila = QHBoxLayout(banner)
+        fila.setContentsMargins(22, 10, 22, 10)
+        fila.setSpacing(18)
+        fila.addWidget(texto("▪ ▚ LAIMI", "logo"))
+        fila.addWidget(separador_vertical())
 
         numero = self.boleta_id if self.boleta_id else self.parent_app.get_next_id()
         if self.boleta_id:
-            detalle = "Los cambios se guardan al pulsar «Guardar cambios»."
+            detalle = "Los cambios se guardan al pulsar «Guardar cambios» (Ctrl+S)."
         elif copiar_de:
             detalle = f"Nueva, con los datos de la boleta {copiar_de}. Se crea al pulsar «Guardar cambios»."
         else:
-            detalle = "Nueva. Se crea al pulsar «Guardar cambios»."
-        titulo = ctk.CTkFrame(banner, fg_color="transparent")
-        titulo.pack(side="left", padx=20, pady=8)
-        ctk.CTkLabel(titulo, text=f"Boleta {numero}", font=theme.font(20, "bold"), text_color=theme.TEXT,
-                     anchor="w", height=26).pack(anchor="w")
-        ctk.CTkLabel(titulo, text=detalle, font=theme.font(11), text_color=theme.HINT,
-                     anchor="w", height=16).pack(anchor="w")
+            detalle = "Nueva. Se crea al pulsar «Guardar cambios» (Ctrl+S)."
+        titulo = QVBoxLayout()
+        titulo.setSpacing(0)
+        titulo.addWidget(texto(f"Boleta {numero}", "tituloBoleta"))
+        titulo.addWidget(texto(detalle, "nota"))
+        fila.addLayout(titulo)
+        fila.addStretch(1)
+        return banner
 
     def _build_controls(self):
         """Barra de acciones, agrupada de izquierda a derecha:
 
         [◀ Anterior] [Fase actual ▾] [Siguiente ▶]  ·  [Vista ▾]  ·····  [Cerrar] [💾 Guardar cambios]
         """
-        controls = ctk.CTkFrame(self, fg_color=theme.PAPER, corner_radius=0)
-        controls.pack(side="top", fill="x")
-        tk.Frame(self, height=1, bg=theme.SEPARATOR).pack(side="top", fill="x")
-        secundario = theme.boton_secundario()
+        controles = QFrame()
+        controles.setObjectName("barraControles")
+        fila = QHBoxLayout(controles)
+        fila.setContentsMargins(18, 9, 18, 9)
+        fila.setSpacing(6)
 
         # Navegación entre fases: los tres controles juntos, el selector en medio.
-        ctk.CTkLabel(controls, text="Fase actual", font=theme.font(12, "bold"),
-                     text_color=theme.TEXT).pack(side="left", padx=(16, 8))
-        self.prev_button = ctk.CTkButton(controls, text="◀  Anterior", width=100,
-                                         command=self._previous_phase, **secundario)
-        self.prev_button.pack(side="left", padx=(0, 4), pady=10)
-        self.fase_menu = ctk.CTkOptionMenu(
-            controls, values=config.FASES, variable=self.vars['Fase Actual'], width=220,
-            font=theme.font(12, "bold"), dynamic_resizing=False,
-            command=self._on_fase_menu,
-        )
-        self.fase_menu.pack(side="left", padx=4)
-        self.next_button = ctk.CTkButton(controls, text="Siguiente  ▶", width=100,
-                                         command=self._next_phase, **secundario)
-        self.next_button.pack(side="left", padx=4, pady=10)
+        fila.addWidget(texto("Fase actual", "etiquetaCampo"))
+        fila.addSpacing(6)
+        self.prev_button = boton("◀  Anterior", self._previous_phase, ancho=100)
+        fila.addWidget(self.prev_button)
+        self.fase_menu = QComboBox()
+        self.fase_menu.addItems(config.FASES)
+        self.fase_menu.setFixedWidth(240)
+        theme.marcar(self.fase_menu, selector=True, color=theme.color_fase(0))
+        self.fase_menu.activated.connect(lambda indice: self._on_fase_menu(config.FASES[indice]))
+        self.vars['Fase Actual'].observar(
+            lambda: self.fase_menu.setCurrentText(self.vars['Fase Actual'].get()))
+        fila.addWidget(self.fase_menu)
+        self.next_button = boton("Siguiente  ▶", self._next_phase, ancho=100)
+        fila.addWidget(self.next_button)
 
         # Mostrar u ocultar secciones: no cambia datos, va agrupado en un menú.
-        MenuBoton(controls, "Vista", [
+        fila.addSpacing(14)
+        vista = MenuBoton("Vista", [
             ("Expandir todas las fases", self.expand_all),
             ("Contraer todas las fases", self.collapse_all),
             None,
             ("Ir a la fase actual", lambda: self.show_phase(self.current_index())),
-        ], width=100, **secundario).pack(side="left", padx=(20, 4))
+        ])
+        theme.marcar(vista, variante="secundario")
+        fila.addWidget(vista)
 
-        ctk.CTkButton(controls, text="💾  Guardar cambios", width=160, font=theme.font(13, "bold"),
-                      command=self.guardar_cambios, **theme.boton_primario()).pack(side="right", padx=(6, 16), pady=10)
-        ctk.CTkButton(controls, text="Cerrar", width=90, command=self._al_cerrar,
-                      **secundario).pack(side="right", padx=6, pady=10)
-
-        for tecla in ("s", "S"):  # También con Bloq Mayús.
-            self.bind(f"<Control-{tecla}>", lambda _e: self.guardar_cambios())
-
-    def _bring_to_front(self):
-        # La ventana pudo cerrarse antes (p. ej. si la boleta no existía).
-        if not self.winfo_exists():
-            return
-        self.lift()
-        self.focus_force()
+        fila.addStretch(1)
+        fila.addWidget(boton("Cerrar", self.close, ancho=90))
+        guardar = boton("💾  Guardar cambios", self.guardar_cambios, "primario", "exito", ancho=170)
+        guardar.setToolTip("Guardar la boleta (Ctrl+S)")
+        fila.addWidget(guardar)
+        return controles
 
     # --- Utilidad compartida con las fases --------------------------------
     def set_datetime(self, fecha_key, hora_key):
@@ -199,24 +214,12 @@ class BoletaForm(ctk.CTkToplevel):
             self.vars[hora_key].set(now.strftime(config.FORMATO_HORA))
 
     def en_segundo_plano(self, tarea, al_terminar):
-        """Ejecuta `tarea()` en un hilo y luego `al_terminar(resultado)` en la UI.
+        """Ejecuta `tarea()` en un hilo y luego `al_terminar(resultado)` en la ventana.
 
         Sirve para consultas lentas (p. ej. el AD) sin congelar la ventana. Si
         la ventana se cerró antes de terminar, el resultado se descarta.
         """
-        resultado = {}
-        hilo = threading.Thread(target=lambda: resultado.setdefault('valor', tarea()), daemon=True)
-        hilo.start()
-
-        def revisar():
-            if not self.winfo_exists():
-                return
-            if hilo.is_alive():
-                self.after(100, revisar)
-            else:
-                al_terminar(resultado.get('valor'))
-
-        self.after(100, revisar)
+        en_segundo_plano(self, tarea, al_terminar)
 
     def current_index(self):
         """Índice (0..5) de la fase marcada como actual."""
@@ -225,18 +228,26 @@ class BoletaForm(ctk.CTkToplevel):
 
     # --- Secciones desplegables -------------------------------------------
     def show_phase(self, index):
-        """Despliega una fase y desplaza la vista hasta ella."""
+        """Despliega una fase y desplaza la vista hasta ella (con un desplazamiento suave)."""
         phase = self.phases[index]
         phase.expand()
-        self.after(60, lambda: self._scroll_to(phase))
+        QTimer.singleShot(0, self, lambda: self._scroll_to(phase))
 
-    def _scroll_to(self, phase):
-        self.update_idletasks()
-        canvas = self.scroll._parent_canvas
-        canvas.configure(scrollregion=canvas.bbox("all"))
-        altura = self.scroll.winfo_height()
-        if altura > 0:
-            canvas.yview_moveto(phase.container.winfo_y() / altura)
+    def _scroll_to(self, phase, animar=True):
+        self.scroll.widget().layout().activate()  # Posiciones ya con la fase desplegada.
+        barra = self.scroll.verticalScrollBar()
+        destino = max(0, min(phase.container.y() - 10, barra.maximum()))
+        if self._animacion is not None:
+            self._animacion.stop()
+        if not animar or not self.isVisible():
+            barra.setValue(destino)
+            return
+        self._animacion = QPropertyAnimation(barra, b"value", self)
+        self._animacion.setDuration(DURACION_DESPLAZAMIENTO_MS)
+        self._animacion.setEasingCurve(QEasingCurve.OutCubic)
+        self._animacion.setStartValue(barra.value())
+        self._animacion.setEndValue(destino)
+        self._animacion.start()
 
     @staticmethod
     def _sin_orden(index):
@@ -277,24 +288,16 @@ class BoletaForm(ctk.CTkToplevel):
         else:
             self.phases[index].expand()
 
-    def _programar_refresco(self, *_):
+    def _programar_refresco(self):
         """Al escribir en cualquier campo, actualiza los candados (una vez por ciclo)."""
         if not self._refresco_pendiente:
-            self._refresco_pendiente = self.after_idle(self._refrescar_barras)
+            self._refresco_pendiente = True
+            QTimer.singleShot(0, self, self._refrescar_barras)
 
     def _refrescar_barras(self):
         self._refresco_pendiente = False
-        if self.winfo_exists():
-            for phase in self.phases:
-                phase.refresh_header()
-
-    def destroy(self):
-        # Un refresco pendiente (p. ej. tras normalizar la hora al guardar) no
-        # debe ejecutarse sobre widgets ya destruidos.
-        if self._refresco_pendiente:
-            self.after_cancel(self._refresco_pendiente)
-            self._refresco_pendiente = False
-        super().destroy()
+        for phase in self.phases:
+            phase.refresh_header()
 
     def expand_all(self):
         for phase in self.phases:
@@ -311,6 +314,7 @@ class BoletaForm(ctk.CTkToplevel):
 
     def _on_fase_menu(self, eleccion):
         """Cambio desde el selector: para ir hacia adelante hay que cumplir las fases previas."""
+        self.vars['Fase Actual'].set(eleccion)
         destino = config.FASES.index(eleccion)
         # Se avanza desde la fase más avanzada alcanzada (no desde la Cancelación,
         # que si no serviría de atajo para saltarse las fases intermedias).
@@ -341,15 +345,13 @@ class BoletaForm(ctk.CTkToplevel):
         self._fase_confirmada = index
         if config.FASES[index] not in config.FASES_SIN_ORDEN:
             self._fase_maxima = max(self._fase_maxima, index)
-        color = theme.PHASE_COLORS[index]
-        self.fase_menu.configure(fg_color=color, button_color=theme.darken(color, 0.1),
-                                 button_hover_color=theme.darken(color, 0.25))
+        theme.marcar(self.fase_menu, color=theme.color_fase(index))
         for phase in self.phases:
             if phase.is_locked():
                 phase.collapse()
             phase.refresh_header()
-        self.prev_button.configure(state='normal' if self._fase_anterior(index) is not None else 'disabled')
-        self.next_button.configure(state='normal' if self._fase_siguiente(index) is not None else 'disabled')
+        self.prev_button.setEnabled(self._fase_anterior(index) is not None)
+        self.next_button.setEnabled(self._fase_siguiente(index) is not None)
         self.show_phase(index)
 
     def _fase_siguiente(self, index):
@@ -404,12 +406,11 @@ class BoletaForm(ctk.CTkToplevel):
         problemas += self._formatos_invalidos(phase_index)
         problemas += self.phases[phase_index].problemas()
         if problemas:
-            messagebox.showwarning(
-                "Campos Obligatorios",
+            dialogos.aviso(
+                self, "Campos obligatorios",
                 f"Por favor, corrija lo siguiente en la fase "
                 f"«{config.FASES[phase_index]}» antes de continuar:\n\n"
                 + "\n".join(f"• {problema}" for problema in problemas),
-                parent=self,
             )
             return False
         return True
@@ -434,10 +435,10 @@ class BoletaForm(ctk.CTkToplevel):
         for key, valida, formato in zip(self._claves_fecha_hora(phase_index),
                                         (fechas.fecha_valida, fechas.hora_valida),
                                         ("dd/mm/aaaa", "hh:mm am/pm")):
-            texto = self.vars[key].get().strip() if key in self.vars else ''
-            if texto and not valida(texto):
+            texto_valor = self.vars[key].get().strip() if key in self.vars else ''
+            if texto_valor and not valida(texto_valor):
                 problemas.append(f"{config.FIELD_NAMES.get(key, key)} no es válida "
-                                 f"(«{texto}»; use {formato}).")
+                                 f"(«{texto_valor}»; use {formato}).")
         return problemas
 
     def _campos_faltantes(self, phase_index):
@@ -445,7 +446,7 @@ class BoletaForm(ctk.CTkToplevel):
         return [
             config.FIELD_NAMES.get(key, key)
             for key in catalogo.campos_obligatorios(phase_index)
-            if key in self.vars and not self.vars[key].get().strip()
+            if key in self.vars and not str(self.vars[key].get()).strip()
         ]
 
     def _fase_alcanzada(self, boleta_data):
@@ -475,11 +476,10 @@ class BoletaForm(ctk.CTkToplevel):
 
     # --- Carga / guardado --------------------------------------------------
     def populate_form(self):
-        """Carga la boleta guardada. Devuelve False (y cierra la ventana) si no existe."""
+        """Carga la boleta guardada. Devuelve False si no existe (la ventana no se muestra)."""
         boleta_data = self.parent_app.get_boleta_by_id(self.boleta_id)
         if boleta_data is None:
-            messagebox.showerror("Error", "No se encontró la boleta.", parent=self)
-            self.destroy()
+            dialogos.error(self.parent_app, "Error", "No se encontró la boleta.")
             return False
 
         self._cargar_valores(boleta_data, self.vars)
@@ -500,7 +500,7 @@ class BoletaForm(ctk.CTkToplevel):
             value = boleta_data.get(key, '')
             if value is None:
                 value = ''
-            if isinstance(var, tk.BooleanVar):
+            if var.es_bool:
                 var.set(str(value).lower() == 'true')
             else:
                 var.set(str(value))
@@ -545,9 +545,10 @@ class BoletaForm(ctk.CTkToplevel):
         if self.boleta_id:
             if not self.parent_app.update_record(self.boleta_id, form_data, parent=self):
                 return
-            messagebox.showinfo("Éxito", f"Boleta #{self.boleta_id} actualizada correctamente.", parent=self)
+            dialogos.info(self, "Éxito", f"Boleta #{self.boleta_id} actualizada correctamente.")
         else:
             if not self.parent_app.add_new_record(form_data, parent=self):
                 return
-            messagebox.showinfo("Éxito", f"Boleta #{form_data['ID Boleta']} creada correctamente.", parent=self)
-        self.destroy()
+            dialogos.info(self, "Éxito", f"Boleta #{form_data['ID Boleta']} creada correctamente.")
+        self._cerrar_sin_preguntar = True
+        self.close()
