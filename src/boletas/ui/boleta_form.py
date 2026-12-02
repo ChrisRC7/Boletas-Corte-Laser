@@ -33,6 +33,7 @@ from . import theme
 from .componentes import ajustar_a_pantalla
 from .menu_boton import MenuBoton
 from .phases import build_phases
+from .rendimiento import construir_oculta
 
 
 class BoletaForm(ctk.CTkToplevel):
@@ -60,6 +61,21 @@ class BoletaForm(ctk.CTkToplevel):
         ajustar_a_pantalla(self, 1020, 860, min_ancho=900, min_alto=520)
         self.configure(fg_color=theme.BG)
 
+        # Invisible hasta estar armada y desplazada a la fase actual (no se ve
+        # cómo aparecen y se acomodan los widgets).
+        with construir_oculta(self, antes_de_mostrar=lambda: self._scroll_to(self.phases[self.current_index()])):
+            if not self._construir(copiar_de):
+                return
+
+        # En Windows, CTkToplevel a veces se abre detrás de la ventana principal.
+        self.after(200, self._bring_to_front)
+
+        # Datos tal como se abrieron: al cerrar con la X se avisa si cambiaron.
+        self._datos_iniciales = self._datos_formulario()
+        self.protocol("WM_DELETE_WINDOW", self._al_cerrar)
+
+    def _construir(self, copiar_de):
+        """Crea las secciones y carga los datos. Devuelve False si la boleta no existe (ventana cerrada)."""
         self._build_banner(copiar_de)
         self._build_controls()  # Se empaca arriba, antes que el área con scroll.
 
@@ -76,21 +92,13 @@ class BoletaForm(ctk.CTkToplevel):
             if nombre != 'Fase Actual':
                 var.trace_add('write', self._programar_refresco)
 
-        # En Windows, CTkToplevel a veces se abre detrás de la ventana principal.
-        self.after(200, self._bring_to_front)
-
         if self.boleta_id:
-            if not self.populate_form():
-                return
-        else:
-            self.set_datetime('F1_Fecha', 'F1_Hora')
-            self.set_current_phase(0)
-            if copiar_de:
-                self.copiar_recepcion(copiar_de)
-
-        # Datos tal como se abrieron: al cerrar con la X se avisa si cambiaron.
-        self._datos_iniciales = self._datos_formulario()
-        self.protocol("WM_DELETE_WINDOW", self._al_cerrar)
+            return self.populate_form()
+        self.set_datetime('F1_Fecha', 'F1_Hora')
+        self.set_current_phase(0)
+        if copiar_de:
+            self.copiar_recepcion(copiar_de)
+        return True
 
     # --- Cierre ---------------------------------------------------------------
     def _datos_formulario(self):

@@ -6,6 +6,8 @@ fuente basta con editar este archivo.
 
 import customtkinter as ctk
 
+from .rendimiento import acelerar_customtkinter
+
 # Color de la barra de cada fase, en el mismo orden que config.FASES.
 # Las fases 1-5 copian los colores de la boleta en papel.
 PHASE_COLORS = [
@@ -33,7 +35,8 @@ FONT_FAMILY = "Segoe UI"
 
 
 def setup():
-    """Configura CustomTkinter (modo claro, como la hoja de papel)."""
+    """Configura CustomTkinter (modo claro, como la hoja de papel) y sus ajustes de rendimiento."""
+    acelerar_customtkinter()
     ctk.set_appearance_mode("light")
     ctk.set_default_color_theme("blue")
 
