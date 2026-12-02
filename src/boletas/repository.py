@@ -16,12 +16,17 @@ métodos y recibe diccionarios `{columna: valor}` (los vacíos como '').
 
 Los errores de SQLite se relanzan como `ErrorDatos`, con un mensaje apto para
 mostrarse; la capa de UI lo traduce a un `messagebox`.
+
+Con `solo_lectura=True` (lo usa el portal web de los estudiantes) la conexión se
+abre en modo de solo lectura: SQLite rechaza cualquier escritura y nunca crea
+el archivo si no existe.
 """
 
 import os
 import sqlite3
 from contextlib import closing
 from datetime import datetime
+from pathlib import Path
 
 from . import catalogo, config, excel_antiguo
 from .fechas import leer_fecha_hora
@@ -44,17 +49,23 @@ def _q(nombre):
 class BoletaRepository:
     """Gestiona la lectura, escritura y consultas de las boletas."""
 
-    def __init__(self, db_file=None, excel_file=None):
+    def __init__(self, db_file=None, excel_file=None, solo_lectura=False):
         # Se leen aquí (no como valor por defecto del parámetro) para respetar
         # las rutas cambiadas desde la Configuración.
         self.db_file = db_file or config.DB_FILE
         self.excel_file = excel_file or config.EXCEL_FILE
+        # True = solo consultas (portal web): `load`, `add` y `update` fallan con ErrorDatos.
+        self.solo_lectura = solo_lectura
         # Boletas importadas del Excel anterior en este arranque (None = no hubo importación).
         self.importadas = None
 
     # --- Conexión -----------------------------------------------------------
     def _conectar(self):
-        conexion = sqlite3.connect(self.db_file, timeout=ESPERA_BLOQUEO, isolation_level=None)
+        if self.solo_lectura:
+            uri = Path(os.path.abspath(self.db_file)).as_uri() + "?mode=ro"
+            conexion = sqlite3.connect(uri, uri=True, timeout=ESPERA_BLOQUEO, isolation_level=None)
+        else:
+            conexion = sqlite3.connect(self.db_file, timeout=ESPERA_BLOQUEO, isolation_level=None)
         conexion.row_factory = sqlite3.Row
         return conexion
 
@@ -64,6 +75,8 @@ class BoletaRepository:
                               "Espere un momento y vuelva a intentarlo.")
         if isinstance(error, sqlite3.OperationalError) and 'readonly' in str(error).lower():
             return ErrorDatos(f"No hay permiso para escribir en '{self.db_file}'.")
+        if self.solo_lectura and 'unable to open' in str(error).lower():
+            return ErrorDatos(f"No se encontró o no se puede abrir la base de datos '{self.db_file}'.")
         return ErrorDatos(f"Error en la base de datos '{self.db_file}': {error}")
 
     def _leer(self, sql, parametros=()):
@@ -190,6 +203,13 @@ class BoletaRepository:
                 leer_fecha_hora(b.get('F1_Fecha', ''), b.get('F1_Hora', '')) or datetime.max,
                 b[ID]))
         return boletas
+
+    def por_carne(self, carne):
+        """Boletas de un carné (el número exacto, sin espacios alrededor), por número de boleta."""
+        carne = str(carne).strip()
+        if not carne:
+            return []
+        return self._leer(f'SELECT * FROM {TABLA} WHERE TRIM("Carné") = ? ORDER BY {_q(ID)}', (carne,))
 
     def numero_impresion(self, carne, boleta_id):
         """Número de impresión del usuario para una boleta: 1 si es su primera.

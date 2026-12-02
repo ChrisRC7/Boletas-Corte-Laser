@@ -37,6 +37,18 @@ PRECIO_POR_GRAMO = 50
 # Gramos de material que trae un rollo de filamento (para el orden de impresión).
 GRAMOS_POR_ROLLO = 1000
 
+# --- Portal web de seguimiento (estudiantes) -------------------------------
+# Página donde cada estudiante consulta, con su carné, el estado y el historial
+# de sus impresiones desde el teléfono o la computadora (ver `boletas/web/`).
+# Solo lee la base de datos. Se arranca con `python web.py` (p. ej. en la
+# Jetson); las opciones de la línea de comandos tienen prioridad sobre estas.
+PORTAL_HOST = "0.0.0.0"          # 0.0.0.0 = aceptar conexiones de toda la red
+PORTAL_PUERTO = 8080
+# Consultas permitidas por dirección IP y minuto (frena a quien pruebe carnés al azar).
+PORTAL_CONSULTAS_POR_MINUTO = 20
+# Cada cuánto la página abierta vuelve a pedir el estado (0 = no se actualiza sola).
+PORTAL_SEGUNDOS_ACTUALIZACION = 60
+
 # --- PrusaSlicer ------------------------------------------------------------
 # Ruta de prusa-slicer-console.exe. Vacío = buscarlo en la instalación habitual.
 PRUSASLICER_RUTA = ""
