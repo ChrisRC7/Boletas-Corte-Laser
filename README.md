@@ -18,6 +18,10 @@ vez; el Excel no se modifica y queda como respaldo.
 impresora, carrera y operador, el detalle completo de las boletas, los usuarios
 y los fallos de impresión.
 
+Los estudiantes pueden ver **en qué fase va cada impresión y su historial**
+desde el teléfono o la computadora con el **portal web de seguimiento**: escriben
+su carné y listo (ver [📱 Portal web para estudiantes](#-portal-web-para-estudiantes)).
+
 El formulario de cada boleta imita la **boleta impresa**: todas las fases están
 en una sola vista, una debajo de otra, cada una con su barra de color que se
 **despliega u oculta** al hacer clic.
@@ -193,6 +197,129 @@ gramos/tiempo aparecen en "Sin programar".
 
 ---
 
+## 📱 Portal web para estudiantes
+
+Página web de **solo lectura** donde cada estudiante escribe su **carné** y ve,
+desde el teléfono o la computadora:
+
+- Un **resumen**: cuántas impresiones tiene en curso, listas para retirar,
+  entregadas y canceladas.
+- Una **tarjeta por boleta** con el estado en palabras («En cola de impresión»,
+  «Imprimiendo», «Lista para retirar»…), una barra de avance por fases y, en
+  **Ver detalles**, la fecha de cada fase, el filamento, el material y el tiempo
+  estimados, el costo, la impresora, el fin estimado de la impresión y las
+  reimpresiones con su motivo.
+- Arriba las boletas en curso (primero las listas para retirar) y abajo el
+  **historial** (entregadas y canceladas, con el motivo de la cancelación).
+
+```
+LAIMI · Seguimiento de impresiones 3D
+Carné 2024123456                                   [Cambiar carné]
+[4 En curso] [1 ✓ Listas para retirar] [1 Entregadas] [1 Canceladas]
+EN CURSO
+┌ Boleta #6                               ✓ Lista para retirar ┐
+│ Su pieza está lista. Puede pasar a retirarla al laboratorio. │
+│ ████ ████ ████ ████ ////   Paso 5 de 5 · Entrega             │
+│ ▸ Ver detalles                                               │
+└──────────────────────────────────────────────────────────────┘
+```
+
+Se actualiza sola cada minuto mientras está abierta, tiene modo claro y oscuro,
+**Recordar en este dispositivo** guarda el carné en el teléfono y se puede
+agregar a la pantalla de inicio. Un enlace `http://<servidor>:8080/#<carné>`
+abre directamente las impresiones de ese carné.
+
+**Qué estado se muestra** (lo decide `seguimiento.py`):
+
+| Fase actual de la boleta | Lo que ve el estudiante |
+|--------------------------|-------------------------|
+| Recepción | Recibida (sigue la revisión) |
+| Revisión sin / con operador | En revisión / Revisada (costo calculado, espera impresión) |
+| Impresión sin / con impresora | En cola de impresión / Imprimiendo (con fin estimado) |
+| Despegado sin / con operador | Impresión terminada / Lista para retirar |
+| Entrega sin / con operador | Lista para retirar / Entregada |
+| Cancelación | Cancelada (con el motivo) |
+
+**Privacidad y seguridad.** Como basta el carné, se muestra lo mínimo: ni el
+nombre, ni la cuenta, ni el teléfono, ni los operadores, ni las notas internas,
+ni los fallos. Cada dirección IP puede hacer como máximo
+`PORTAL_CONSULTAS_POR_MINUTO` (20) consultas por minuto, para frenar a quien
+pruebe carnés al azar. El carné viaja en el cuerpo de la petición (no en la
+dirección), así que no queda en la bitácora del servidor. La base de datos se
+abre en **modo de solo lectura**: el portal no puede modificar ni crear nada.
+
+### Cómo arrancarlo
+
+```bash
+cd src
+python web.py                                        # base de datos de configuracion.json / config.py
+python web.py --db /srv/laimi/control_impresiones.db --puerto 8080
+python web.py --help                                 # todas las opciones
+```
+
+- Solo necesita **Python 3.8 o superior**: no usa PySide6 ni openpyxl, así que
+  corre en la Jetson sin instalar nada. Si `waitress` está instalado
+  (`python3 -m pip install waitress`, opcional) se usa como servidor, que es más
+  robusto; si no, el de la biblioteca estándar.
+- Al arrancar muestra las direcciones donde quedó (p. ej.
+  `http://192.168.1.50:8080/`). `http://<servidor>:8080/api/salud` responde
+  `{"ok": true}` si puede leer la base de datos.
+- Debe leer **la misma base de datos** que usan las PCs del laboratorio. Lo
+  ideal es que el archivo viva en la Jetson y las PCs lo usen por una carpeta
+  compartida (Samba). Si al arrancar no la encuentra, el portal sigue
+  funcionando y responde «no disponible» hasta que se pueda leer.
+- `configuracion.json` (la de ⚙ Configuración) se lee del directorio desde
+  donde se ejecuta, o de la ruta de `--configuracion`. Puerto, límite de
+  consultas y frecuencia de actualización: `PORTAL_*` en `config.py`.
+
+### Dejarlo siempre encendido en la Jetson (systemd)
+
+> La Jetson Nano con JetPack 4 trae Ubuntu 18.04 con Python 3.6: instale
+> Python 3.8 (`sudo apt install python3.8`) y úselo para el portal.
+
+```ini
+# /etc/systemd/system/laimi-portal.service
+[Unit]
+Description=Portal de seguimiento de impresiones (LAIMI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=laimi
+WorkingDirectory=/home/laimi/Boletas-Corte-Laser/src
+ExecStart=/usr/bin/python3.8 web.py --db /srv/laimi/control_impresiones.db
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now laimi-portal     # arranca ahora y en cada encendido
+journalctl -u laimi-portal -f                # ver la bitácora
+```
+
+### Acceso desde cualquier lugar
+
+- **En la misma red (laboratorio / campus):** abrir `http://<IP de la
+  Jetson>:8080/` desde cualquier teléfono o computadora conectada a esa red.
+  Conviene fijar la IP de la Jetson en el router y, si tiene cortafuegos,
+  permitir el puerto (`sudo ufw allow 8080/tcp`).
+- **Desde fuera (datos móviles, casa):** las redes de la universidad no suelen
+  dejar entrar conexiones. Lo más simple y seguro es un **túnel** que sale desde
+  la Jetson (sin abrir puertos en el router) y da una dirección `https://`:
+  - **Cloudflare Tunnel** (`cloudflared`, tiene versión ARM64):
+    `cloudflared tunnel --url http://localhost:8080` da una dirección de prueba;
+    con un dominio propio se configura un nombre fijo.
+  - **Tailscale Funnel**: `tailscale funnel 8080`.
+
+  Detrás de un túnel o proxy, arranque el portal con `--detras-de-proxy` para
+  que el límite de consultas use la IP de cada estudiante y no la del túnel.
+  Antes de publicarlo fuera de la red, confírmelo con TI de la universidad.
+
+---
+
 ## 📁 Estructura del proyecto
 
 El código está **modularizado por capas** para que sea fácil de mantener: cada
@@ -204,6 +331,7 @@ Boletas Corte Laser/
 ├── requirements.txt           # Dependencias de Python
 └── src/
     ├── main.py                # Punto de entrada (arranca la app)
+    ├── web.py                 # Punto de entrada del portal web para estudiantes (solo lectura)
     ├── boletas/               # Paquete de la aplicación
     │   ├── __init__.py
     │   ├── config.py          # Constantes: fases, columnas, opciones, precio (valores por defecto)
@@ -223,6 +351,12 @@ Boletas Corte Laser/
     │   ├── prusaslicer.py     # Gramos y tiempo desde G-code/3MF de PrusaSlicer
     │   ├── correos.py         # Plantillas de los correos al usuario (autorización, inicio, finalización)
     │   ├── outlook.py         # Abre los correos como borrador en Outlook (COM vía PowerShell)
+    │   ├── seguimiento.py     # Lo que ve el estudiante de sus boletas (estado, fases, costo) en el portal
+    │   ├── web/               # Portal web de seguimiento (sin Qt, solo biblioteca estándar)
+    │   │   ├── app.py         # Aplicación WSGI: página, API JSON /api/consulta, cabeceras de seguridad
+    │   │   ├── limite.py      # Límite de consultas por dirección IP
+    │   │   ├── servidor.py    # Arranque (waitress o wsgiref) y opciones de la línea de comandos
+    │   │   └── estatico/      # index.html, estilos.css, app.js, icono.svg, manifest.webmanifest
     │   └── ui/                # Interfaz gráfica (PySide6 / Qt)
     │       ├── __init__.py
     │       ├── theme.py       # Colores de cada fase, fuentes y la hoja de estilos (QSS) de toda la app
@@ -290,6 +424,8 @@ repositorio, pero la lógica de datos no sabe nada de la interfaz.
 | `prusaslicer.py`     | Lee gramos y tiempo del G-code de PrusaSlicer (texto o binario) o slicea un 3MF/STL con su consola. | Adaptador |
 | `correos.py`         | Asunto y cuerpo HTML de los correos al usuario a partir de los datos de la boleta. | Plantillas |
 | `outlook.py`         | Abre un correo como borrador en Outlook clásico (nunca lo envía solo).           | Adaptador |
+| `seguimiento.py`     | Traduce las boletas de un carné a lo que ve el estudiante (estado en palabras, pasos con fechas, detalles), sin datos privados. | Servicio / modelo de vista |
+| `web/`               | Portal web: aplicación WSGI de solo lectura (página + API JSON), límite de consultas y servidor. No importa nada de `ui/`. | Adaptador (presentación web) |
 | `ui/main_window.py`  | Ventana principal: actúa como **controlador** entre la vista y el repositorio.   | Separación vista/lógica |
 | `ui/theme.py`        | Colores de cada fase, fuentes y la hoja de estilos (QSS). Único lugar con la apariencia visual: los widgets solo llevan propiedades (`variante`, `color`...). | Configuración centralizada |
 | `ui/variables.py` · `ui/enlaces.py` | Cada campo guarda su valor en una `Variable` enlazada al widget; la lógica de las fases solo usa las variables. | Modelo–vista |
@@ -380,6 +516,9 @@ más que con CustomTkinter porque lleva Qt dentro.
 | Cambiar la ventana principal o la navegación | `ui/main_window.py` o `ui/boleta_form.py`        |
 | Cambiar el color de una fase o la fuente  | `ui/theme.py` → `PHASE_COLORS` / `FONT_FAMILY`      |
 | Cambiar el aspecto de botones, campos o tablas | `ui/theme.py` → `hoja_estilos()`              |
+| Cambiar qué ve el estudiante en el portal (estados, textos, datos) | `seguimiento.py`                  |
+| Cambiar el aspecto o el comportamiento del portal | `web/estatico/estilos.css` · `web/estatico/app.js` |
+| Cambiar el puerto, el límite de consultas o la frecuencia de actualización del portal | `config.py` → `PORTAL_*` (o `python web.py --puerto …`) |
 
 ---
 
@@ -390,3 +529,6 @@ más que con CustomTkinter porque lleva Qt dentro.
 - [openpyxl](https://openpyxl.readthedocs.io/) — reporte en Excel e importación del Excel anterior
 - [PySide6](https://doc.qt.io/qtforpython-6/) — interfaz gráfica con Qt 6
   (ventanas, tablas, hoja de estilos)
+- [waitress](https://docs.pylonsproject.org/projects/waitress/) — *opcional*,
+  servidor del portal web para estudiantes (sin él se usa el de la biblioteca
+  estándar). El portal no necesita PySide6 ni openpyxl.

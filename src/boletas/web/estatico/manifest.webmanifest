@@ -1,0 +1,14 @@
+{
+  "name": "Mis impresiones · LAIMI",
+  "short_name": "Mis impresiones",
+  "description": "Estado e historial de sus impresiones 3D en el LAIMI.",
+  "lang": "es",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#EEF1F5",
+  "theme_color": "#3E73B9",
+  "icons": [
+    {"src": "/icono.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ]
+}

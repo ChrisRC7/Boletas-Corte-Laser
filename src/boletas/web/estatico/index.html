@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#3E73B9">
+  <meta name="description" content="Consulte con su carné el estado y el historial de sus impresiones 3D en el LAIMI.">
+  <title>Mis impresiones · LAIMI</title>
+  <link rel="icon" href="/icono.svg" type="image/svg+xml">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="stylesheet" href="/estilos.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="barra">
+    <div class="barra__contenido">
+      <img class="barra__logo" src="/icono.svg" alt="" width="32" height="32">
+      <div>
+        <strong class="barra__nombre">LAIMI</strong>
+        <span class="barra__lema">Seguimiento de impresiones 3D</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="contenido">
+    <!-- Consulta: el estudiante escribe su carné -->
+    <section id="consulta" class="tarjeta consulta" aria-labelledby="titulo-consulta">
+      <h1 id="titulo-consulta">Mis impresiones</h1>
+      <p class="secundario">Escriba su carné para ver en qué fase va cada impresión y su historial.</p>
+      <form id="formulario" novalidate>
+        <label for="carne">Carné</label>
+        <div class="consulta__fila">
+          <input id="carne" name="carne" type="text" inputmode="numeric" autocomplete="off"
+                 maxlength="16" placeholder="Ej.: 2024123456" required>
+          <button id="consultar" type="submit" class="boton">Consultar</button>
+        </div>
+        <label class="recordar">
+          <input id="recordar" type="checkbox"> Recordar en este dispositivo
+        </label>
+        <p id="error" class="aviso aviso--error" role="alert" hidden></p>
+      </form>
+    </section>
+
+    <!-- Resultado: resumen + tarjetas de cada boleta -->
+    <section id="resultado" class="resultado" aria-labelledby="titulo-resultado" hidden>
+      <div class="resultado__encabezado">
+        <div>
+          <h1 id="titulo-resultado" tabindex="-1">Carné <span id="carne-actual"></span></h1>
+          <p id="actualizado" class="secundario" aria-live="polite"></p>
+        </div>
+        <button id="cambiar" type="button" class="boton boton--secundario">Cambiar carné</button>
+      </div>
+
+      <p id="aviso-resultado" class="aviso aviso--error" role="alert" hidden></p>
+
+      <div id="resumen" class="resumen" aria-label="Resumen"></div>
+
+      <div id="vacio" class="tarjeta vacio" hidden>
+        <p><strong>No hay impresiones registradas con este carné.</strong></p>
+        <p class="secundario">Si acaba de entregar su archivo, puede tardar un poco en aparecer.
+          Si cree que es un error, consulte en el laboratorio.</p>
+      </div>
+
+      <section id="seccion-curso" aria-labelledby="titulo-curso" hidden>
+        <h2 id="titulo-curso" class="seccion__titulo">En curso</h2>
+        <div id="en-curso" class="lista"></div>
+      </section>
+
+      <section id="seccion-historial" aria-labelledby="titulo-historial" hidden>
+        <h2 id="titulo-historial" class="seccion__titulo">Historial</h2>
+        <div id="historial" class="lista"></div>
+      </section>
+    </section>
+  </main>
+
+  <footer class="pie secundario">
+    Consulta de solo lectura. Para cualquier cambio en una impresión, comuníquese con el laboratorio.
+  </footer>
+</body>
+</html>
