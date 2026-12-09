@@ -1,0 +1,22 @@
+# Servicio systemd: arranca el servidor de boletas al encender la Jetson y lo
+# reinicia si se cae. Instalar (una vez, con sudo):
+#   sudo cp boletas-servidor.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now boletas-servidor
+# Ver estado y registro:
+#   systemctl status boletas-servidor
+#   journalctl -u boletas-servidor -f
+[Unit]
+Description=Servidor de boletas del LAIMI
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=laimi
+ExecStart=/home/laimi/Desktop/Programas/Boletas-Corte-Laser/jetson/iniciar_servidor.sh
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONIOENCODING=utf-8
+
+[Install]
+WantedBy=multi-user.target

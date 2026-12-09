@@ -3,7 +3,7 @@
 Contexto del proyecto para retomar el trabajo entre sesiones. Las reglas de
 trabajo están en [CLAUDE.md](CLAUDE.md).
 
-_Última revisión: 2026-11-13._
+_Última revisión: 2026-12-09._
 
 ---
 
@@ -84,7 +84,7 @@ _Última revisión: 2026-11-13._
   original (True → 'True').
 - `BoletaRepository` abre una conexión por operación y devuelve **listas de
   diccionarios** (vacíos como ''). Ya no se usa pandas.
-- Cada alta/edición/borrado es una transacción (`BEGIN IMMEDIATE`) que toca solo
+- Cada alta/edición es una transacción (`BEGIN IMMEDIATE`) que toca solo
   la fila de esa boleta, y cada consulta lee la base de datos: **dos PCs con la
   misma base no se pisan** los cambios de boletas distintas. Si otro equipo
   está escribiendo se espera hasta 10 s; los errores salen como `ErrorDatos`.
@@ -92,13 +92,40 @@ _Última revisión: 2026-11-13._
   `config.EXCEL_FILE`, `excel_antiguo.leer` lo lee (con openpyxl) y se importa
   en la misma transacción que crea la tabla. El Excel no se toca. Si el Excel
   o la base de datos están dañados, la app avisa y se cierra sin crear nada.
-- El ID nuevo es `max(ID) + 1` (si se borra la última boleta, su número se
-  reutiliza). Si dos equipos crean la misma a la vez, el segundo recibe un
-  aviso y vuelve a guardar.
-- **Limitaciones:** dos equipos editando *la misma* boleta a la vez: gana el
-  último que guarda. SQLite en una carpeta compartida de red depende de que el
-  servidor de archivos respete los bloqueos; para muchas PCs convendría un
-  servidor (la idea de la Jetson Nano).
+- El ID nuevo lo asigna `add` **dentro de la transacción** (`MAX(ID) + 1`
+  bajo `BEGIN IMMEDIATE`) y lo devuelve; el ID que traiga el formulario se
+  ignora. El número que muestra una boleta nueva es provisional. Si
+  `Nombre_Pieza` llega vacío (la Recepción lo vacía cuando era el generado
+  con el número provisional), se genera con el definitivo
+  (`repositorio_base.nombre_pieza`); uno escrito a mano se respeta.
+- **Limitación:** dos equipos editando *la misma* boleta a la vez: gana el
+  último que guarda.
+
+## Servidor en la Jetson (2026-12-09)
+
+- Jetson Nano, JetPack 4 (L4T R32.7.6), **Python 3.6.9**, usuario `laimi`.
+  IP en la red del laboratorio (eth0): `172.18.186.135`; Tailscale:
+  `100.123.115.54` (solo la usa Chris, para administrarla por SSH).
+- Programa en `~/Desktop/Programas/Boletas-Corte-Laser` (copia de `src/`,
+  `jetson/`, README). Datos en `datos/control_impresiones.db`; clave opcional
+  en `datos/clave`.
+- `servidor.py`: `http.server` + `ThreadingMixIn` (stdlib), JSON, puerto 8765,
+  escucha en 0.0.0.0, clave opcional en la cabecera `X-Boletas-Clave`. Las
+  escrituras pasan además por un `threading.Lock`. `request_queue_size = 128`
+  (con el valor por defecto, 5, se rechazaban conexiones con muchas PCs a la
+  vez).
+- Las PCs usan `RepositorioRemoto` si `config.SERVIDOR_URL` (⚙ Configuración)
+  tiene valor; si no, SQLite local. Las consultas derivadas (orden por
+  prioridad, búsqueda, datos del usuario) se hacen en la PC con su propia
+  configuración; el servidor solo da filas, altas, ediciones y n.º de impresión.
+- `protocolo.VERSION`: la app lo compara al arrancar; subirlo si cambia el
+  protocolo.
+- Probado: 80 altas simultáneas (4 procesos × 20 hilos) en Windows y en la
+  Jetson → números 1..80 sin repetidos y nombres de archivo correctos; 15
+  altas simultáneas desde Windows a la Jetson por Tailscale; dos formularios
+  nuevos abiertos a la vez (mismo número provisional) → #1 y #2.
+- Pendiente: instalar el servicio systemd (necesita sudo) y configurar el
+  servidor en cada PC.
 
 ## Reporte en Excel (implementado)
 
@@ -129,7 +156,9 @@ _Última revisión: 2026-11-13._
 
 ## Peticiones pendientes (de "Cambios que quiere Aguirre.md")
 
-1. Base de datos en una **Jetson Nano** en red local (falta router).
+1. ~~Base de datos en una **Jetson Nano** en red local~~ ✅ Hecho: servidor
+   de boletas (ver "Servidor en la Jetson"); falta activar el servicio y
+   configurar las PCs.
 2. ~~Que **dos PCs** puedan escribir sin conflictos~~ ✅ Hecho con SQLite
    (ver "Persistencia actual" y sus limitaciones).
 3. Apartado para **notas tipo post-it**.
@@ -302,9 +331,10 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
 
 ## Notas de diseño para lo que viene
 
-- **SQLite / Jetson:** reemplazar solo `repository.py` manteniendo la misma
-  interfaz pública (`load`, `save`, `all`, `search`, `filter_by_phase`,
-  `get_next_id`, `get_by_id`, `add`, `update`, `delete`). Así la UI no cambia.
+- **Repositorios:** la interfaz pública está en `repositorio_base.RepositorioBase`
+  (`load`, `all`, `search`, `filter_by_phase`, `get_next_id`, `get_by_id`,
+  `numero_impresion`, `buscar_datos_usuario`, `add` → ID asignado, `update`).
+  Una operación nueva hay que añadirla al SQLite, al servidor y al remoto.
 - **Opciones editables:** `config.py` tiene los valores por defecto;
   `ajustes.cargar()` (al arrancar `App`) aplica `configuracion.json` encima.
   Nada debe capturar valores de `config` al importar (p. ej. como valor por

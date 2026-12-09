@@ -22,6 +22,20 @@ DB_FILE = "control_impresiones.db"
 # boletas cuando todavía no existe la base de datos; nunca se modifica.
 EXCEL_FILE = "control_impresiones.xlsx"
 
+# --- Servidor de boletas (Jetson) -------------------------------------------
+# Dirección del servidor que guarda las boletas para todas las PCs (`servidor.py`
+# corriendo en la Jetson), p. ej. "http://192.168.1.50:8765". Vacío = usar el
+# archivo SQLite `DB_FILE` de esta PC. Las PCs del laboratorio usan la IP de la
+# Jetson en la red local; por Tailscale se usa su IP 100.x.
+SERVIDOR_URL = ""
+# Clave compartida con el servidor (la misma que se le pasa con --clave).
+# Vacío = el servidor no pide clave.
+SERVIDOR_CLAVE = ""
+# Segundos máximos que se espera una respuesta del servidor.
+SERVIDOR_TIMEOUT_SEGUNDOS = 10
+# Puerto en el que escucha el servidor si no se indica otro.
+SERVIDOR_PUERTO = 8765
+
 # --- Active Directory (solo lectura) --------------------------------------
 # Dominio de los correos institucionales: en el AD solo se guarda el usuario.
 AD_DOMINIO_CORREO = "@estudiantec.cr"

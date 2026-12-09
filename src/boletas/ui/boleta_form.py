@@ -149,9 +149,11 @@ class BoletaForm(Ventana):
         if self.boleta_id:
             detalle = "Los cambios se guardan al pulsar «Guardar cambios» (Ctrl+S)."
         elif copiar_de:
-            detalle = f"Nueva, con los datos de la boleta {copiar_de}. Se crea al pulsar «Guardar cambios»."
+            detalle = (f"Nueva, con los datos de la boleta {copiar_de}. Se crea al pulsar «Guardar cambios»; "
+                       "el número es provisional (otra PC puede guardar antes).")
         else:
-            detalle = "Nueva. Se crea al pulsar «Guardar cambios» (Ctrl+S)."
+            detalle = ("Nueva. Se crea al pulsar «Guardar cambios» (Ctrl+S); "
+                       "el número es provisional (otra PC puede guardar antes).")
         titulo = QVBoxLayout()
         titulo.setSpacing(0)
         titulo.addWidget(texto(f"Boleta {numero}", "tituloBoleta"))
@@ -533,8 +535,8 @@ class BoletaForm(Ventana):
         # Si se volvió a una fase anterior, la boleta sigue en la más avanzada.
         detectada = config.FASES.index(PhaseDetector.detectar_fase_actual(form_data))
         form_data['Fase Actual'] = config.FASES[max(self._fase_maxima, detectada)]
-        if not self.boleta_id:
-            form_data['ID Boleta'] = self.parent_app.get_next_id()
+        # En una boleta nueva el número lo asigna el repositorio al guardar.
+        form_data.pop('ID Boleta', None)
 
         # Datos específicos de cada fase (p. ej. la lista de fallos en JSON).
         for phase in self.phases:
@@ -547,8 +549,9 @@ class BoletaForm(Ventana):
                 return
             dialogos.info(self, "Éxito", f"Boleta #{self.boleta_id} actualizada correctamente.")
         else:
-            if not self.parent_app.add_new_record(form_data, parent=self):
+            numero = self.parent_app.add_new_record(form_data, parent=self)
+            if numero is None:
                 return
-            dialogos.info(self, "Éxito", f"Boleta #{form_data['ID Boleta']} creada correctamente.")
+            dialogos.info(self, "Éxito", f"Boleta #{numero} creada correctamente.")
         self._cerrar_sin_preguntar = True
         self.close()

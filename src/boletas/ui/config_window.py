@@ -110,22 +110,27 @@ class ConfigWindow(Ventana):
         grid.addWidget(texto(contenido, "nota", ajustar=True), fila, 0, 1, 2)
 
     def _pestana_general(self, p, v):
-        self._fila(p, 0, 'DB_FILE', "Base de datos", v['DB_FILE'],
-                   "Ruta del archivo SQLite de boletas (puede estar en una carpeta compartida). "
-                   "Si la cambia, reinicie la aplicación.")
-        self._fila(p, 2, 'PRECIO_POR_GRAMO', "Precio por gramo (₡)", v['PRECIO_POR_GRAMO'])
-        self._fila(p, 4, 'GRAMOS_POR_ROLLO', "Gramos por rollo", v['GRAMOS_POR_ROLLO'],
+        self._fila(p, 0, 'SERVIDOR_URL', "Servidor de boletas", v['SERVIDOR_URL'],
+                   "Dirección del servidor de la Jetson, p. ej. http://<IP de la Jetson>:8765. Todas las PCs "
+                   "deben usar el mismo. Vacío = usar el archivo de abajo. Si la cambia, reinicie la aplicación.")
+        self._fila(p, 2, 'SERVIDOR_CLAVE', "Clave del servidor", v['SERVIDOR_CLAVE'],
+                   "La misma que se le dio al servidor con --clave (vacío si no tiene).")
+        self.campos['SERVIDOR_CLAVE'].setEchoMode(QLineEdit.EchoMode.Password)
+        self._fila(p, 4, 'DB_FILE', "Base de datos (sin servidor)", v['DB_FILE'],
+                   "Archivo SQLite que se usa cuando no hay servidor. Si la cambia, reinicie la aplicación.")
+        self._fila(p, 6, 'PRECIO_POR_GRAMO', "Precio por gramo (₡)", v['PRECIO_POR_GRAMO'])
+        self._fila(p, 8, 'GRAMOS_POR_ROLLO', "Gramos por rollo", v['GRAMOS_POR_ROLLO'],
                    "Material que trae un rollo de filamento (se usa para el orden de impresión).")
-        self._fila(p, 6, 'AD_DOMINIO_CORREO', "Dominio de los correos", v['AD_DOMINIO_CORREO'])
-        self._fila(p, 8, 'AD_TIMEOUT_SEGUNDOS', "Espera máxima del AD (s)", v['AD_TIMEOUT_SEGUNDOS'])
-        self._fila(p, 10, 'PRUSASLICER_RUTA', "PrusaSlicer (consola)", v['PRUSASLICER_RUTA'],
+        self._fila(p, 10, 'AD_DOMINIO_CORREO', "Dominio de los correos", v['AD_DOMINIO_CORREO'])
+        self._fila(p, 12, 'AD_TIMEOUT_SEGUNDOS', "Espera máxima del AD (s)", v['AD_TIMEOUT_SEGUNDOS'])
+        self._fila(p, 14, 'PRUSASLICER_RUTA', "PrusaSlicer (consola)", v['PRUSASLICER_RUTA'],
                    "Ruta de prusa-slicer-console.exe. Vacío = buscarlo en Archivos de programa.")
-        self._fila(p, 12, 'PRUSASLICER_PERFIL', "Perfil para STL (.ini)", v['PRUSASLICER_PERFIL'],
+        self._fila(p, 16, 'PRUSASLICER_PERFIL', "Perfil para STL (.ini)", v['PRUSASLICER_PERFIL'],
                    "PrusaSlicer > Archivo > Exportar > Exportar configuración. "
                    "Los .3mf y G-code no lo necesitan.")
-        self._fila(p, 14, 'PRUSASLICER_TIMEOUT_SEGUNDOS', "Espera máxima del slicer (s)",
+        self._fila(p, 18, 'PRUSASLICER_TIMEOUT_SEGUNDOS', "Espera máxima del slicer (s)",
                    v['PRUSASLICER_TIMEOUT_SEGUNDOS'])
-        self._fila(p, 16, 'DENSIDAD_FILAMENTO', "Densidad del filamento (g/cm³)", v['DENSIDAD_FILAMENTO'],
+        self._fila(p, 20, 'DENSIDAD_FILAMENTO', "Densidad del filamento (g/cm³)", v['DENSIDAD_FILAMENTO'],
                    "Solo si el perfil de PrusaSlicer no la trae y reporta 0 g.")
 
     def _pestana_opciones(self, p, v):
@@ -203,6 +208,8 @@ class ConfigWindow(Ventana):
         try:
             valores = {
                 'DB_FILE': c['DB_FILE'].strip().strip('"'),
+                'SERVIDOR_URL': c['SERVIDOR_URL'].strip().rstrip('/'),
+                'SERVIDOR_CLAVE': c['SERVIDOR_CLAVE'].strip(),
                 'AD_DOMINIO_CORREO': c['AD_DOMINIO_CORREO'].strip(),
                 'AD_TIMEOUT_SEGUNDOS': int(_numero(c['AD_TIMEOUT_SEGUNDOS'])),
                 'PRECIO_POR_GRAMO': _numero(c['PRECIO_POR_GRAMO']),
@@ -254,7 +261,7 @@ class ConfigWindow(Ventana):
                            + "\n".join(f"• {e}" for e in errores))
             return
 
-        datos_anterior = config.DB_FILE
+        datos_anterior = (config.DB_FILE, config.SERVIDOR_URL, config.SERVIDOR_CLAVE)
         try:
             ajustes.guardar(valores)
         except OSError as error:
@@ -262,8 +269,8 @@ class ConfigWindow(Ventana):
             return
 
         mensaje = "Configuración guardada. Se aplica a las boletas que abra a partir de ahora."
-        if config.DB_FILE != datos_anterior:
-            mensaje += "\n\nCambió la base de datos: reinicie la aplicación para usarlo."
+        if (config.DB_FILE, config.SERVIDOR_URL, config.SERVIDOR_CLAVE) != datos_anterior:
+            mensaje += "\n\nCambió dónde se guardan las boletas: reinicie la aplicación para usarlo."
         dialogos.info(self, "Configuración", mensaje)
         if self.al_guardar:
             self.al_guardar()

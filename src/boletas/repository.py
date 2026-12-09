@@ -15,25 +15,26 @@ métodos y recibe diccionarios `{columna: valor}` (los vacíos como '').
   modifica: queda como respaldo.
 
 Los errores de SQLite se relanzan como `ErrorDatos`, con un mensaje apto para
-mostrarse; la capa de UI lo traduce a un `messagebox`.
+mostrarse; la capa de UI lo traduce a un diálogo.
+
+Las consultas derivadas (búsqueda, orden por prioridad...) están en
+`repositorio_base.py`, compartidas con el repositorio remoto. `crear()` elige
+entre este repositorio y el servidor de la Jetson según la configuración.
+
+Compatible con Python 3.6: el servidor de la Jetson (`servidor.py`) lo usa
+para guardar las boletas.
 """
 
 import os
 import sqlite3
 from contextlib import closing
-from datetime import datetime
 
-from . import catalogo, config, excel_antiguo
-from .fechas import leer_fecha_hora
+from . import config, excel_antiguo
+from .repositorio_base import ID, ErrorDatos, RepositorioBase, nombre_pieza
 
 TABLA = "boletas"
-ID = 'ID Boleta'
 # Segundos que se espera si otro equipo está escribiendo en ese instante.
 ESPERA_BLOQUEO = 10
-
-
-class ErrorDatos(Exception):
-    """No se pudo leer o escribir la base de datos. El mensaje es apto para mostrarse."""
 
 
 def _q(nombre):
@@ -41,15 +42,15 @@ def _q(nombre):
     return '"' + str(nombre).replace('"', '""') + '"'
 
 
-class BoletaRepository:
-    """Gestiona la lectura, escritura y consultas de las boletas."""
+class BoletaRepository(RepositorioBase):
+    """Boletas en un archivo SQLite (en esta PC, en una carpeta compartida o en el servidor)."""
 
     def __init__(self, db_file=None, excel_file=None):
         # Se leen aquí (no como valor por defecto del parámetro) para respetar
         # las rutas cambiadas desde la Configuración.
         self.db_file = db_file or config.DB_FILE
         self.excel_file = excel_file or config.EXCEL_FILE
-        # Boletas importadas del Excel anterior en este arranque (None = no hubo importación).
+        self.ubicacion = self.db_file
         self.importadas = None
 
     # --- Conexión -----------------------------------------------------------
@@ -150,52 +151,21 @@ class BoletaRepository:
 
     # --- Consultas --------------------------------------------------------
     def all(self):
-        """Todas las boletas (lista de diccionarios), por número de boleta."""
         return self._leer(f"SELECT * FROM {TABLA} ORDER BY {_q(ID)}")
 
-    def registros(self):
-        """Todas las boletas como lista de diccionarios (valores vacíos -> '')."""
-        return self.all()
+    def _de_fase(self, fase):
+        return self._leer(f'SELECT * FROM {TABLA} WHERE "Fase Actual" = ? ORDER BY {_q(ID)}', (fase,))
 
-    def search(self, field, term):
-        """Filtra boletas por un campo y un término.
+    def get_by_id(self, boleta_id):
+        filas = self._leer(f"SELECT * FROM {TABLA} WHERE {_q(ID)} = ?", (int(boleta_id),))
+        return filas[0] if filas else None
 
-        - "ID Boleta": el número exacto (buscar 1 no devuelve la 10 ni la 11).
-        - "Operador": busca en las columnas de operador de todas las fases.
-        - El resto: el texto tal cual, en cualquier parte, sin distinguir mayúsculas.
-        """
-        term = str(term).strip()
-        if field == ID:
-            try:
-                numero = int(term.lstrip('#'))
-            except ValueError:
-                return []
-            boleta = self.get_by_id(numero)
-            return [boleta] if boleta else []
-        columnas = config.COLUMNAS_OPERADOR if field == "Operador" else [field]
-        buscado = term.lower()
-        return [boleta for boleta in self.all()
-                if any(buscado in str(boleta.get(columna, '')).lower() for columna in columnas)]
-
-    def filter_by_phase(self, fase):
-        """Devuelve las boletas de una fase.
-
-        En las fases con prioridad de impresión (Revisión e Impresión), el
-        resultado se ordena por prioridad de uso y luego por fecha de recepción.
-        """
-        boletas = self._leer(f'SELECT * FROM {TABLA} WHERE "Fase Actual" = ? ORDER BY {_q(ID)}', (fase,))
-        if fase in config.FASES_CON_PRIORIDAD:
-            boletas.sort(key=lambda b: (
-                catalogo.prioridad_uso(str(b.get('Uso', '')).strip()),
-                leer_fecha_hora(b.get('F1_Fecha', ''), b.get('F1_Hora', '')) or datetime.max,
-                b[ID]))
-        return boletas
+    def get_next_id(self):
+        filas = self._leer(f"SELECT MAX({_q(ID)}) AS maximo FROM {TABLA}")
+        return int(filas[0]['maximo'] or 0) + 1
 
     def numero_impresion(self, carne, boleta_id):
-        """Número de impresión del usuario para una boleta: 1 si es su primera.
-
-        Cuenta las boletas del mismo carné con un ID menor que `boleta_id`.
-        """
+        """Cuenta las boletas del mismo carné con un ID menor que `boleta_id` (+1)."""
         carne = str(carne).strip()
         if not carne:
             return 1
@@ -203,46 +173,32 @@ class BoletaRepository:
                            (carne, int(boleta_id)))
         return int(filas[0]['n']) + 1
 
-    def get_next_id(self):
-        """Calcula el siguiente ID de boleta disponible."""
-        filas = self._leer(f"SELECT MAX({_q(ID)}) AS maximo FROM {TABLA}")
-        return int(filas[0]['maximo'] or 0) + 1
-
-    def get_by_id(self, boleta_id):
-        """Devuelve los datos de una boleta como diccionario (vacíos -> ''), o None."""
-        filas = self._leer(f"SELECT * FROM {TABLA} WHERE {_q(ID)} = ?", (int(boleta_id),))
-        return filas[0] if filas else None
-
-    def buscar_datos_usuario(self, campo, valor):
-        """Datos del usuario (nombre, cuenta, carrera, carné, teléfono) de su boleta más reciente.
-
-        `campo` es 'Carné' o 'Cuenta'. La comparación ignora mayúsculas y
-        espacios. Devuelve un diccionario solo con los campos que tienen valor,
-        o None si el usuario no tiene boletas anteriores.
-        """
-        valor = str(valor).strip().lower()
-        if not valor or campo not in ('Carné', 'Cuenta'):
-            return None
-        coincidencias = [b for b in self.all() if str(b.get(campo, '')).strip().lower() == valor]
-        if not coincidencias:
-            return None
-        ultima = coincidencias[-1]
-        datos = {columna: str(ultima.get(columna, '')).strip() for columna in config.CAMPOS_DATOS_USUARIO}
-        return {columna: dato for columna, dato in datos.items() if dato} or None
-
     # --- Modificaciones (se guardan en la base de datos al momento) --------
     def add(self, record):
-        """Añade una boleta nueva (diccionario campo -> valor).
+        """Guarda una boleta nueva y devuelve su número (ver `RepositorioBase.add`).
 
-        Si no se puede guardar, la boleta no queda añadida y se lanza `ErrorDatos`.
+        El ID que traiga `record` se ignora: `BEGIN IMMEDIATE` bloquea las demás
+        escrituras mientras se calcula `MAX(ID) + 1` y se inserta, así que dos
+        altas simultáneas (de esta u otra PC, o del servidor) reciben números
+        distintos. `record` se actualiza con el ID y el nombre asignados.
         """
-        try:
-            self._escribir(lambda conexion: self._insertar(conexion, record))
-        except ErrorDatos as error:
-            if 'UNIQUE' in str(error):
-                raise ErrorDatos(f"La boleta #{record.get(ID)} ya existe: otro equipo acaba de crearla.\n"
-                                 "Vuelva a pulsar Guardar para usar el siguiente número.") from None
-            raise
+        def alta(conexion):
+            fila = conexion.execute(f"SELECT COALESCE(MAX({_q(ID)}), 0) + 1 FROM {TABLA}").fetchone()
+            nuevo = int(fila[0])
+            registro = dict(record)
+            registro[ID] = nuevo
+            carne = str(registro.get('Carné', '')).strip()
+            if not str(registro.get('Nombre_Pieza', '')).strip() and carne:
+                previas = conexion.execute(
+                    f'SELECT COUNT(*) FROM {TABLA} WHERE TRIM("Carné") = ? AND {_q(ID)} < ?',
+                    (carne, nuevo)).fetchone()[0]
+                registro['Nombre_Pieza'] = nombre_pieza(nuevo, carne, int(previas) + 1)
+            self._insertar(conexion, registro)
+            return registro
+
+        guardado = self._escribir(alta)
+        record.update(guardado)
+        return guardado[ID]
 
     def update(self, boleta_id, form_data):
         """Actualiza los campos de una boleta existente.
@@ -262,3 +218,11 @@ class BoletaRepository:
             return cursor.rowcount > 0
 
         return self._escribir(cambio)
+
+
+def crear():
+    """Repositorio según la configuración: el servidor (`config.SERVIDOR_URL`) o SQLite local."""
+    if str(config.SERVIDOR_URL).strip():
+        from .repositorio_remoto import RepositorioRemoto
+        return RepositorioRemoto(config.SERVIDOR_URL, config.SERVIDOR_CLAVE)
+    return BoletaRepository()

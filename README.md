@@ -4,10 +4,13 @@ Aplicación de escritorio (PySide6 / Qt) para gestionar las **boletas de impresi
 / corte láser** del LAIMI. Permite registrar cada solicitud y seguirla a lo
 largo de sus **6 fases**, desde la recepción hasta la entrega (o cancelación).
 Los datos se guardan en una base de datos **SQLite** (`control_impresiones.db`)
-**en el momento** en que se crea, edita o borra una boleta. Cada cambio toca
-solo la fila de esa boleta, así que varias PCs pueden usar la misma base de
-datos (en una carpeta compartida) sin pisarse los cambios. Si no se puede
-guardar, la app avisa y el formulario queda abierto para reintentar.
+**en el momento** en que se crea o edita una boleta. Lo normal es que esa base
+de datos esté en la **Jetson** y que todas las PCs del laboratorio hablen con
+el **servidor de boletas** que corre allí (ver [Servidor en la Jetson](#-servidor-de-boletas-en-la-jetson)):
+el número de cada boleta nueva lo asigna el servidor al guardarla, así que dos
+PCs que guardan a la vez nunca reciben el mismo número. Sin servidor configurado,
+la app usa un archivo SQLite en la propia PC. Si no se puede guardar, la app
+avisa y el formulario queda abierto para reintentar.
 
 Si en la carpeta hay un `control_impresiones.xlsx` de versiones anteriores y
 todavía no existe la base de datos, sus boletas **se importan solas** la primera
@@ -202,6 +205,7 @@ archivo tiene una única responsabilidad y las capas no se mezclan.
 Boletas Corte Laser/
 ├── README.md                  # Este archivo
 ├── requirements.txt           # Dependencias de Python
+├── jetson/                    # Arranque del servidor en la Jetson (script + servicio systemd)
 └── src/
     ├── main.py                # Punto de entrada (arranca la app)
     ├── boletas/               # Paquete de la aplicación
@@ -212,6 +216,10 @@ Boletas Corte Laser/
     │   ├── fechas.py          # Normaliza y lee fechas/horas escritas a mano
     │   ├── planificador.py    # Orden óptimo de impresión del día
     │   ├── repository.py      # Acceso a datos (SQLite)       [patrón Repository]
+    │   ├── repositorio_base.py # Interfaz común de los repositorios y consultas derivadas
+    │   ├── repositorio_remoto.py # Repositorio que habla con el servidor de la Jetson (HTTP)
+    │   ├── servidor.py        # Servidor de boletas (corre en la Jetson; dueño de la base SQLite)
+    │   ├── protocolo.py       # Rutas y versión del protocolo servidor <-> app
     │   ├── excel_antiguo.py   # Lee el Excel de versiones anteriores para importarlo (una vez)
     │   ├── metricas.py        # Métricas del servicio (totales y desgloses) para el reporte
     │   ├── reporte.py         # Reporte en Excel: resumen, gráficos y detalle
@@ -275,15 +283,21 @@ repositorio, pero la lógica de datos no sabe nada de la interfaz.
         └───────────────┬──────────────┘
                         │ usa
         ┌───────────────┴──────────────┐
-        │      Repository (datos)       │  repository.py
-        │  lee/escribe la base SQLite   │
+        │      Repository (datos)       │  repository.py (SQLite local)
+        │  lee/escribe las boletas      │  repositorio_remoto.py (Jetson)
+        └───────────────┬──────────────┘
+                        │ HTTP (red local / Tailscale)
+        ┌───────────────┴──────────────┐
+        │  servidor.py en la Jetson     │  único dueño de la base SQLite
         └──────────────────────────────┘
 ```
 
 | Capa / módulo        | Responsabilidad                                                                 | Patrón |
 |----------------------|---------------------------------------------------------------------------------|--------|
 | `config.py`          | Único lugar con las constantes del dominio (fases, columnas, opciones, precio). | Configuración centralizada |
-| `repository.py`      | Toda la lectura/escritura de la base SQLite y las consultas (alta, edición, búsqueda, filtros; no se borran boletas). | **Repository** |
+| `repository.py`      | Lectura/escritura de la base SQLite (alta, edición; no se borran boletas). Asigna el número de la boleta nueva dentro de la transacción. `crear()` elige SQLite local o servidor. | **Repository** |
+| `repositorio_base.py` · `repositorio_remoto.py` | Interfaz común y consultas derivadas (búsqueda, orden por prioridad); el remoto hace cada operación como petición HTTP al servidor. | **Repository** / Proxy |
+| `servidor.py` · `protocolo.py` | Servidor HTTP (solo biblioteca estándar, Python ≥ 3.6) que corre en la Jetson y es el único que toca la base de datos. | Cliente–servidor |
 | `metricas.py` · `reporte.py` | Calculan las métricas de las boletas y las escriben en el reporte de Excel (con gráficos). | Servicios |
 | `services.py`        | Cálculos reutilizables sin interfaz: precio, detección de la fase actual y autocompletado de usuarios (historial → AD). | Servicios |
 | `directorio_ad.py`   | Búsquedas de estudiantes en el Active Directory (solo lectura).                  | Adaptador |
@@ -341,9 +355,53 @@ cd src
 python main.py
 ```
 
-La base de datos `control_impresiones.db` se busca/crea en el directorio desde
-el que se ejecuta la aplicación (la ruta se puede cambiar en ⚙ Configuración,
-p. ej. a una carpeta compartida entre varias PCs).
+Sin servidor configurado, la base de datos `control_impresiones.db` se
+busca/crea en el directorio desde el que se ejecuta la aplicación (la ruta se
+puede cambiar en ⚙ Configuración).
+
+### Usar el servidor de la Jetson
+
+En cada PC: **⚙ Configuración → General → Servidor de boletas** =
+`http://172.18.186.135:8765` (IP de la Jetson en la red del laboratorio; por
+Tailscale, `http://100.123.115.54:8765`) y, si el servidor tiene clave, la
+misma en **Clave del servidor**. Guardar y reiniciar la aplicación.
+
+---
+
+## 🖥️ Servidor de boletas en la Jetson
+
+Está instalado en `~/Desktop/Programas/Boletas-Corte-Laser` (usuario
+`laimi`). Solo usa la biblioteca estándar de Python (la Jetson trae 3.6.9):
+no hay que instalar nada.
+
+- **Datos:** `~/Desktop/Programas/Boletas-Corte-Laser/datos/control_impresiones.db`.
+  Si ahí se deja un `control_impresiones.xlsx` antiguo antes del primer
+  arranque, se importa solo (necesita `pip3 install openpyxl`).
+- **Clave (opcional):** una línea en `datos/clave`. Las PCs deben poner la misma.
+- **Arrancar a mano:** `~/Desktop/Programas/Boletas-Corte-Laser/jetson/iniciar_servidor.sh`
+- **Arrancar con la Jetson** (una vez, con sudo):
+
+  ```bash
+  cd ~/Desktop/Programas/Boletas-Corte-Laser/jetson
+  sudo cp boletas-servidor.service /etc/systemd/system/
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now boletas-servidor
+  journalctl -u boletas-servidor -f     # ver el registro
+  ```
+
+- **Actualizar:** copiar de nuevo la carpeta `src/` y reiniciar
+  (`sudo systemctl restart boletas-servidor`). La app comprueba la versión del
+  protocolo al arrancar y avisa si el servidor es de otra versión.
+- **Respaldo:** basta copiar `datos/control_impresiones.db` con el servidor
+  detenido (o con `sqlite3 control_impresiones.db ".backup respaldo.db"`).
+
+Cómo se evita que dos boletas reciban el mismo número: la PC envía la boleta
+**sin número**; el servidor abre una transacción `BEGIN IMMEDIATE` (bloquea
+las demás escrituras), calcula `MAX(ID) + 1`, inserta y responde el número
+asignado. El número que muestra el formulario mientras se llena es
+provisional; si otra PC guarda antes, la boleta recibe el siguiente y el
+nombre de archivo generado (`<boleta>-<carné>-<n.º>`) se arma con el número
+definitivo. Un nombre escrito a mano se respeta.
 
 ---
 
@@ -387,6 +445,7 @@ más que con CustomTkinter porque lleva Qt dentro.
 
 - Python 3
 - [sqlite3](https://docs.python.org/3/library/sqlite3.html) — base de datos (viene con Python)
+- `http.server` / `urllib` — servidor de la Jetson y conexión desde las PCs (vienen con Python)
 - [openpyxl](https://openpyxl.readthedocs.io/) — reporte en Excel e importación del Excel anterior
 - [PySide6](https://doc.qt.io/qtforpython-6/) — interfaz gráfica con Qt 6
   (ventanas, tablas, hoja de estilos)

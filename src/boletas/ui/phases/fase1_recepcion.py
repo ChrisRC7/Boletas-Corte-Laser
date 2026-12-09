@@ -339,11 +339,10 @@ class Phase1Recepcion(PhaseSection):
             self._nombre_generado = nombre
 
     def on_collect(self, form_data):
-        # En una boleta nueva el ID definitivo se asigna al guardar: el nombre
-        # del archivo se recalcula con él (por si se abrieron dos boletas nuevas).
-        # Un nombre escrito a mano por el operador se respeta.
+        # En una boleta nueva el número definitivo lo asigna el repositorio al
+        # guardar (otra PC puede guardar antes). Si el nombre del archivo es el
+        # generado con el número provisional, se envía vacío para que el
+        # repositorio lo genere con el definitivo. Un nombre escrito a mano se respeta.
         generado = self.vars['Nombre_Pieza'].get().strip() == (self._nombre_generado or '')
-        if self.form.boleta_id is None and form_data.get('ID Boleta') and generado:
-            nombre = self._nombre_archivo(form_data['ID Boleta'])
-            if nombre:
-                form_data['Nombre_Pieza'] = nombre
+        if self.form.boleta_id is None and generado:
+            form_data['Nombre_Pieza'] = ''

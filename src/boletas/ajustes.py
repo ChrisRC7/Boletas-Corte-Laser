@@ -20,7 +20,7 @@ ARCHIVO_AJUSTES = "configuracion.json"
 
 # Atributos de `config` que se pueden editar desde la interfaz.
 EDITABLES = [
-    'DB_FILE', 'EXCEL_FILE', 'AD_DOMINIO_CORREO', 'AD_TIMEOUT_SEGUNDOS',
+    'DB_FILE', 'EXCEL_FILE', 'SERVIDOR_URL', 'SERVIDOR_CLAVE', 'AD_DOMINIO_CORREO', 'AD_TIMEOUT_SEGUNDOS',
     'PRECIO_POR_GRAMO', 'GRAMOS_POR_ROLLO',
     'PRUSASLICER_RUTA', 'PRUSASLICER_PERFIL', 'PRUSASLICER_TIMEOUT_SEGUNDOS', 'DENSIDAD_FILAMENTO',
     'USOS', 'PRIORIDAD_POR_DEFECTO',
@@ -123,8 +123,8 @@ def validar(valores):
             (repetidos if elemento in vistos else vistos).add(elemento)
         return repetidos
 
-    if not str(valores.get('DB_FILE', '')).strip():
-        errores.append("Falta el archivo de la base de datos.")
+    if not str(valores.get('DB_FILE', '')).strip() and not str(valores.get('SERVIDOR_URL', '')).strip():
+        errores.append("Falta el archivo de la base de datos (o la dirección del servidor).")
     if valores.get('PRECIO_POR_GRAMO', 0) < 0:
         errores.append("El precio por gramo no puede ser negativo.")
     for nombre, texto in (('GRAMOS_POR_ROLLO', "Los gramos por rollo"),

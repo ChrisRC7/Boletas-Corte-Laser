@@ -60,6 +60,9 @@ cd src && python main.py                 # ejecutar (la base de datos se crea en
 # Empaquetar (.exe en src/dist/). PyInstaller incluye Qt por su cuenta; no
 # compilar con un main.spec viejo de la versión con CustomTkinter.
 cd src && python -m PyInstaller --onefile --windowed --noupx main.py
+
+# Servidor de boletas (en la Jetson, Python 3.6.9): ver README, «Servidor de boletas en la Jetson»
+~/Desktop/Programas/Boletas-Corte-Laser/jetson/iniciar_servidor.sh
 ```
 
 No hay suite de tests ni linter configurado. `services.py` y `repository.py`
@@ -77,7 +80,12 @@ src/boletas/ajustes.py      → configuracion.json: opciones editables desde la 
 src/boletas/catalogo.py     → consultas sobre opciones (usos/prioridad, colores, impresoras, obligatorios)
 src/boletas/fechas.py       → normaliza y lee fechas/horas escritas a mano (sin UI)
 src/boletas/planificador.py → orden óptimo de impresión del día (sin UI)
-src/boletas/repository.py   → BoletaRepository (alta/edición/búsqueda/filtro sobre SQLite, sin borrado; cada cambio se guarda al momento; devuelve diccionarios)
+src/boletas/repository.py   → BoletaRepository (alta/edición sobre SQLite, sin borrado; el ID nuevo se asigna en la transacción); crear() elige local o servidor
+src/boletas/repositorio_base.py → RepositorioBase (interfaz común) + consultas derivadas (búsqueda, orden por prioridad), ErrorDatos
+src/boletas/repositorio_remoto.py → RepositorioRemoto: misma interfaz vía HTTP al servidor de la Jetson (urllib)
+src/boletas/servidor.py     → servidor HTTP de boletas para la Jetson (solo stdlib, Python 3.6), dueño único de la base SQLite
+src/boletas/protocolo.py    → rutas, cabecera de clave y versión compartidas por servidor y cliente
+jetson/                     → iniciar_servidor.sh y boletas-servidor.service (systemd)
 src/boletas/excel_antiguo.py → lee el Excel de versiones anteriores para importarlo una vez (sin UI)
 src/boletas/metricas.py     → totales y desgloses de las boletas para el reporte (sin UI)
 src/boletas/reporte.py      → reporte en Excel con resumen, gráficos y detalle (openpyxl, sin UI)
@@ -136,6 +144,10 @@ de datos no importa nada de la UI.
 - Los nombres de fase (`config.FASES`) se guardan tal cual en la columna
   `Fase Actual` de la base de datos: renombrar una fase implica migrar los datos
   existentes.
+- Los módulos que importa el servidor (`servidor`, `protocolo`, `repository`,
+  `repositorio_base`, `config`, `catalogo`, `fechas`, `excel_antiguo`) deben
+  seguir funcionando en **Python 3.6** (la Jetson): nada de `:=`,
+  `dataclasses`, `ThreadingHTTPServer`, `removeprefix`, `dict | dict`...
 - Errores de datos: el repositorio lanza `ErrorDatos` (mensaje legible), la UI
   lo muestra con `ui/dialogos.py`.
 - Interfaz (Qt): los widgets no llevan `setStyleSheet` propio; se marcan con

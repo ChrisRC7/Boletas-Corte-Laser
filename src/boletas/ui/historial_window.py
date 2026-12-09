@@ -15,7 +15,7 @@ ordenar con un clic en su título.
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QTabWidget, QVBoxLayout, QWidget
 
 from .. import demanda, historial
-from ..repository import ErrorDatos
+from ..repositorio_base import ErrorDatos
 from . import dialogos, theme
 from .componentes import Ventana, barra_botones, boton, encabezado, texto
 from .tabla import Tabla

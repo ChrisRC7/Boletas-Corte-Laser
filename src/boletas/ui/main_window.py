@@ -21,7 +21,8 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLi
 from .. import ajustes, config, reporte
 from ..directorio_ad import DirectorioAD
 from ..planificador import PlanificadorService
-from ..repository import BoletaRepository, ErrorDatos
+from .. import repository
+from ..repositorio_base import ErrorDatos
 from ..services import UsuarioService
 from . import dialogos, theme
 from .boleta_form import BoletaForm
@@ -56,7 +57,8 @@ class App(QMainWindow):
         # Los ajustes guardados desde la interfaz se aplican antes de usar config.
         error_ajustes = ajustes.cargar()
 
-        self.repo = BoletaRepository()
+        # SQLite local o el servidor de la Jetson, según la Configuración.
+        self.repo = repository.crear()
         try:
             self.repo.load()
         except ErrorDatos as error:
@@ -74,7 +76,7 @@ class App(QMainWindow):
             QTimer.singleShot(400, lambda: dialogos.info(
                 self, "Datos importados",
                 f"Se importaron {self.repo.importadas} boletas de '{self.repo.excel_file}' a la base de "
-                f"datos '{self.repo.db_file}'.\n\nDesde ahora los datos se guardan en la base de datos. "
+                f"datos '{self.repo.ubicacion}'.\n\nDesde ahora los datos se guardan en la base de datos. "
                 "El Excel ya no se usa: consérvelo como respaldo."))
 
     # --- Ciclo de vida ----------------------------------------------------
@@ -395,14 +397,18 @@ class App(QMainWindow):
         return self.repo.get_by_id(boleta_id)
 
     def add_new_record(self, record_dict, parent=None):
-        """Añade y guarda una boleta. Devuelve True si quedó guardada."""
+        """Añade y guarda una boleta. Devuelve el número asignado, o None si no se guardó.
+
+        El número lo asigna el repositorio al guardar (no el formulario), para que
+        dos PCs que guardan a la vez no reciban el mismo.
+        """
         try:
-            self.repo.add(record_dict)
+            numero = self.repo.add(record_dict)
         except Exception as error:
             self._avisar_error_guardado(error, parent)
-            return False
+            return None
         self.show_all_boletas()
-        return True
+        return numero
 
     def update_record(self, boleta_id, form_data, parent=None):
         """Actualiza y guarda una boleta. Devuelve True si quedó guardada."""
