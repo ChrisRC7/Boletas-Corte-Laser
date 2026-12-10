@@ -3,8 +3,8 @@
 Tiene la misma interfaz que `repository.BoletaRepository` (ver
 `repositorio_base.RepositorioBase`), pero cada operación es una petición HTTP
 a `servidor.py`. El servidor es el único que toca la base de datos y asigna
-el número de las boletas nuevas, así que varias PCs pueden crear boletas a la
-vez sin repetir números.
+el número de las boletas nuevas (al reservarlo, cuando se abre el formulario),
+así que varias PCs pueden crear boletas a la vez sin repetir números.
 
 Los fallos de red y los errores del servidor se relanzan como `ErrorDatos`
 con un mensaje apto para mostrarse.
@@ -96,6 +96,13 @@ class RepositorioRemoto(RepositorioBase):
         respuesta = self._pedir('GET', protocolo.RUTA_NUMERO_IMPRESION,
                                 parametros={'carne': carne, 'id': int(boleta_id)})
         return int(respuesta['numero'])
+
+    def reservar_numero(self):
+        return int(self._pedir('POST', protocolo.RUTA_RESERVAS)['id'])
+
+    def liberar_numero(self, boleta_id):
+        respuesta = self._pedir('DELETE', f"{protocolo.RUTA_RESERVAS}/{int(boleta_id)}")
+        return bool(respuesta.get('liberada'))
 
     def add(self, record):
         respuesta = self._pedir('POST', protocolo.RUTA_BOLETAS, datos=dict(record))

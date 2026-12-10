@@ -53,10 +53,25 @@ class RepositorioBase:
         raise NotImplementedError
 
     def get_next_id(self):
-        """Número que *probablemente* tendrá la próxima boleta (solo para mostrarlo).
+        """Número que *probablemente* tendrá la próxima reserva (solo informativo; no reserva nada)."""
+        raise NotImplementedError
 
-        El número definitivo lo asigna `add` al guardar: si otra PC guarda antes,
-        la boleta recibe el siguiente.
+    def reservar_numero(self):
+        """Reserva y devuelve el número de una boleta nueva (se llama al abrir el formulario).
+
+        Se asigna de forma atómica: dos PCs que crean una boleta a la vez
+        reciben números distintos, aunque ninguna haya guardado todavía. Lanza
+        `ErrorDatos` si no se pudo reservar.
+        """
+        raise NotImplementedError
+
+    def liberar_numero(self, boleta_id):
+        """Devuelve un número reservado cuya boleta se cerró sin guardar.
+
+        Solo se puede reutilizar si nadie reservó otro número después (era el
+        último): entonces la próxima boleta nueva lo recibe y devuelve True. Si
+        no, el número queda sin usar (como una boleta de papel anulada) y
+        devuelve False.
         """
         raise NotImplementedError
 
@@ -65,11 +80,12 @@ class RepositorioBase:
         raise NotImplementedError
 
     def add(self, record):
-        """Guarda una boleta nueva y devuelve el número que se le asignó.
+        """Guarda una boleta nueva y devuelve su número.
 
-        El número se asigna dentro de la misma transacción que la guarda, así
-        dos PCs que guardan a la vez nunca reciben el mismo. Si `Nombre_Pieza`
-        viene vacío y hay carné, se genera con ese número definitivo. Lanza
+        Si `record['ID Boleta']` trae el número reservado con `reservar_numero`,
+        se guarda con ese (error si ya existe una boleta con ese número). Si no
+        trae número, se reserva uno en la misma transacción. Si `Nombre_Pieza`
+        viene vacío y hay carné, se genera con el número definitivo. Lanza
         `ErrorDatos` si no se pudo guardar.
         """
         raise NotImplementedError
@@ -133,6 +149,17 @@ class RepositorioBase:
         ultima = coincidencias[-1]
         datos = {columna: str(ultima.get(columna, '')).strip() for columna in config.CAMPOS_DATOS_USUARIO}
         return {columna: dato for columna, dato in datos.items() if dato} or None
+
+
+def numero_de(valor):
+    """Número de boleta como entero positivo, o None si `valor` no es uno (vacío, texto, 0...)."""
+    if isinstance(valor, bool):
+        return None
+    try:
+        numero = int(str(valor).strip())
+    except (TypeError, ValueError):
+        return None
+    return numero if numero > 0 else None
 
 
 def nombre_pieza(boleta_id, carne, numero):

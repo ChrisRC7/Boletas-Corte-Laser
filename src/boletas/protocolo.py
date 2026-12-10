@@ -8,9 +8,12 @@ como JSON en UTF-8.
     GET  /boletas                      -> [boleta, ...]
     GET  /boletas?fase=<fase>          -> [boleta, ...]
     GET  /boletas/<id>                 -> boleta  (404 si no existe)
-    GET  /siguiente                    -> {"id": N}  (solo para mostrar)
+    GET  /siguiente                    -> {"id": N}  (solo informativo)
     GET  /numero_impresion?carne=&id=  -> {"numero": N}
-    POST /boletas      {registro}      -> {"id": N, "registro": {...}}  (el ID lo asigna el servidor)
+    POST /reservas                     -> {"id": N}  (reserva el número de una boleta nueva)
+    DELETE /reservas/<id>              -> {"liberada": bool}  (boleta cerrada sin guardar)
+    POST /boletas      {registro}      -> {"id": N, "registro": {...}}  (con el ID reservado, o
+                                          sin ID y el servidor asigna uno)
     PUT  /boletas/<id> {campos}        -> {"encontrada": bool}
 
 Los errores responden {"error": "<mensaje apto para mostrarse>"}.
@@ -20,11 +23,12 @@ Compatible con Python 3.6 (lo importa el servidor de la Jetson).
 
 # Se sube si cambian las rutas o los datos, para que la app avise si el
 # servidor es de otra versión.
-VERSION = 1
+VERSION = 2
 
 CABECERA_CLAVE = "X-Boletas-Clave"
 
 RUTA_SALUD = "/salud"
 RUTA_BOLETAS = "/boletas"
 RUTA_SIGUIENTE = "/siguiente"
+RUTA_RESERVAS = "/reservas"
 RUTA_NUMERO_IMPRESION = "/numero_impresion"

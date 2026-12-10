@@ -10,6 +10,12 @@ métodos y recibe diccionarios `{columna: valor}` (los vacíos como '').
   así que siempre se ve lo último que guardó cualquier equipo.
 - Todas las columnas (menos `ID Boleta`) se guardan como texto, igual que en el
   Excel original (True -> 'True').
+- El número de una boleta nueva se **reserva** al abrir el formulario
+  (`reservar_numero`) con un contador en la tabla `numeracion`, dentro de una
+  transacción: dos PCs que crean una boleta al mismo tiempo reciben números
+  distintos desde el primer momento. Un número reservado que no se guarda se
+  libera (`liberar_numero`) solo si nadie reservó otro después; si no, queda
+  sin usar (como una boleta de papel anulada).
 - La primera vez, si no existe la base de datos pero sí el Excel anterior
   (`config.EXCEL_FILE`), se importa (ver `excel_antiguo.py`). El Excel no se
   modifica: queda como respaldo.
@@ -30,9 +36,11 @@ import sqlite3
 from contextlib import closing
 
 from . import config, excel_antiguo
-from .repositorio_base import ID, ErrorDatos, RepositorioBase, nombre_pieza
+from .repositorio_base import ID, ErrorDatos, RepositorioBase, nombre_pieza, numero_de
 
 TABLA = "boletas"
+# Tabla de una sola fila con el último número de boleta reservado.
+TABLA_NUMERACION = "numeracion"
 # Segundos que se espera si otro equipo está escribiendo en ese instante.
 ESPERA_BLOQUEO = 10
 
@@ -132,6 +140,35 @@ class BoletaRepository(RepositorioBase):
             conexion.execute(f'UPDATE {TABLA} SET "Fase Actual" = ? WHERE "Fase Actual" = ?', (actual, vieja))
         for registro in antiguas or []:
             self._insertar(conexion, registro)
+        # Contador de números reservados (bases de datos de versiones anteriores
+        # no lo tienen: empieza en el número más alto que ya existe).
+        conexion.execute(f"CREATE TABLE IF NOT EXISTS {TABLA_NUMERACION} (ultimo INTEGER NOT NULL)")
+        if conexion.execute(f"SELECT COUNT(*) FROM {TABLA_NUMERACION}").fetchone()[0] == 0:
+            conexion.execute(f"INSERT INTO {TABLA_NUMERACION} (ultimo) VALUES (?)", (self._ultimo(conexion),))
+
+    @staticmethod
+    def _ultimo(conexion):
+        """Último número usado: el mayor entre el contador de reservas y las boletas guardadas.
+
+        Se toman los dos porque una versión anterior del programa (o la
+        importación del Excel) puede guardar boletas sin pasar por el contador.
+        """
+        guardado = conexion.execute(f"SELECT COALESCE(MAX({_q(ID)}), 0) FROM {TABLA}").fetchone()[0]
+        reservado = 0
+        if conexion.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                            (TABLA_NUMERACION,)).fetchone():
+            fila = conexion.execute(f"SELECT MAX(ultimo) FROM {TABLA_NUMERACION}").fetchone()
+            reservado = fila[0] or 0
+        return max(int(guardado), int(reservado))
+
+    @staticmethod
+    def _fijar_ultimo(conexion, numero):
+        conexion.execute(f"UPDATE {TABLA_NUMERACION} SET ultimo = ?", (int(numero),))
+
+    @staticmethod
+    def _existe(conexion, boleta_id):
+        return conexion.execute(f"SELECT 1 FROM {TABLA} WHERE {_q(ID)} = ?",
+                                (int(boleta_id),)).fetchone() is not None
 
     def _insertar(self, conexion, registro):
         """Inserta una fila; las columnas que no existan (datos de fases eliminadas) se crean."""
@@ -161,8 +198,11 @@ class BoletaRepository(RepositorioBase):
         return filas[0] if filas else None
 
     def get_next_id(self):
-        filas = self._leer(f"SELECT MAX({_q(ID)}) AS maximo FROM {TABLA}")
-        return int(filas[0]['maximo'] or 0) + 1
+        try:
+            with closing(self._conectar()) as conexion:
+                return self._ultimo(conexion) + 1
+        except sqlite3.Error as error:
+            raise self._error(error) from None
 
     def numero_impresion(self, carne, boleta_id):
         """Cuenta las boletas del mismo carné con un ID menor que `boleta_id` (+1)."""
@@ -173,18 +213,53 @@ class BoletaRepository(RepositorioBase):
                            (carne, int(boleta_id)))
         return int(filas[0]['n']) + 1
 
+    # --- Numeración -------------------------------------------------------
+    def reservar_numero(self):
+        """Reserva el número de una boleta nueva (ver `RepositorioBase.reservar_numero`).
+
+        `BEGIN IMMEDIATE` bloquea las demás escrituras mientras se lee y se sube
+        el contador, así que dos reservas simultáneas (de esta u otra PC, o del
+        servidor) nunca reciben el mismo número.
+        """
+        def reservar(conexion):
+            nuevo = self._ultimo(conexion) + 1
+            self._fijar_ultimo(conexion, nuevo)
+            return nuevo
+
+        return self._escribir(reservar)
+
+    def liberar_numero(self, boleta_id):
+        """Devuelve un número reservado que no se guardó (ver `RepositorioBase.liberar_numero`)."""
+        boleta_id = int(boleta_id)
+
+        def liberar(conexion):
+            if self._ultimo(conexion) != boleta_id or self._existe(conexion, boleta_id):
+                return False  # Ya se reservó otro después (o se guardó): queda sin usar.
+            self._fijar_ultimo(conexion, boleta_id - 1)
+            return True
+
+        return self._escribir(liberar)
+
     # --- Modificaciones (se guardan en la base de datos al momento) --------
     def add(self, record):
         """Guarda una boleta nueva y devuelve su número (ver `RepositorioBase.add`).
 
-        El ID que traiga `record` se ignora: `BEGIN IMMEDIATE` bloquea las demás
-        escrituras mientras se calcula `MAX(ID) + 1` y se inserta, así que dos
-        altas simultáneas (de esta u otra PC, o del servidor) reciben números
-        distintos. `record` se actualiza con el ID y el nombre asignados.
+        Si `record` trae el número que se reservó al abrir el formulario, se
+        guarda con ese. Si no trae número, se reserva uno en la misma
+        transacción. `record` se actualiza con el ID y el nombre asignados.
         """
+        reservado = numero_de(record.get(ID))
+
         def alta(conexion):
-            fila = conexion.execute(f"SELECT COALESCE(MAX({_q(ID)}), 0) + 1 FROM {TABLA}").fetchone()
-            nuevo = int(fila[0])
+            if reservado is None:
+                nuevo = self._ultimo(conexion) + 1
+            else:
+                nuevo = reservado
+                if self._existe(conexion, nuevo):
+                    raise ErrorDatos(f"Ya existe una boleta con el número {nuevo}. "
+                                     "Cierre esta boleta y vuelva a crearla para recibir un número nuevo.")
+            if nuevo > self._ultimo(conexion):
+                self._fijar_ultimo(conexion, nuevo)
             registro = dict(record)
             registro[ID] = nuevo
             carne = str(registro.get('Carné', '')).strip()

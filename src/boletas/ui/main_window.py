@@ -387,8 +387,25 @@ class App(QMainWindow):
             dialogos.info(self, "Reporte", f"Reporte guardado en:\n{ruta}")
 
     # --- API usada por BoletaForm -----------------------------------------
-    def get_next_id(self):
-        return self.repo.get_next_id()
+    def reservar_numero(self, parent=None):
+        """Reserva el número de una boleta nueva. Devuelve el número, o None (ya avisado) si falló."""
+        try:
+            return self.repo.reservar_numero()
+        except ErrorDatos as error:
+            dialogos.error(parent or self, "No se pudo crear la boleta",
+                           f"No se pudo reservar el número de la boleta nueva.\n\n{error}")
+            return None
+
+    def liberar_numero(self, numero):
+        """Devuelve el número de una boleta nueva que se cerró sin guardar.
+
+        Si no se puede (p. ej. se perdió la conexión), el número solo queda sin
+        usar: no hace falta avisar.
+        """
+        try:
+            self.repo.liberar_numero(numero)
+        except ErrorDatos:
+            pass
 
     def numero_impresion(self, carne, boleta_id):
         return self.repo.numero_impresion(carne, boleta_id)
@@ -397,10 +414,10 @@ class App(QMainWindow):
         return self.repo.get_by_id(boleta_id)
 
     def add_new_record(self, record_dict, parent=None):
-        """Añade y guarda una boleta. Devuelve el número asignado, o None si no se guardó.
+        """Añade y guarda una boleta. Devuelve su número, o None si no se guardó.
 
-        El número lo asigna el repositorio al guardar (no el formulario), para que
-        dos PCs que guardan a la vez no reciban el mismo.
+        `record_dict['ID Boleta']` es el número reservado al abrir el formulario
+        (`reservar_numero`).
         """
         try:
             numero = self.repo.add(record_dict)

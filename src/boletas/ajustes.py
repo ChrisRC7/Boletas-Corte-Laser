@@ -8,15 +8,27 @@ como siempre.
 
 El archivo se guarda en el directorio de trabajo de la aplicación. Si no
 existe, o tiene un valor inválido, se usan los valores por defecto.
+
+La clave del servidor **no** se guarda en texto plano: en el JSON va cifrada
+con `secretos.proteger` (DPAPI de Windows, solo la puede leer la misma cuenta
+de Windows en la misma PC) bajo `SERVIDOR_CLAVE_PROTEGIDA`. Un JSON de una
+versión anterior con la clave en texto plano se reescribe protegido al
+arrancar. La variable de entorno `BOLETAS_CLAVE`, si existe, tiene prioridad.
 """
 
 import copy
 import json
 import os
 
-from . import config
+from . import config, secretos
 
 ARCHIVO_AJUSTES = "configuracion.json"
+
+# Valores secretos: en memoria se usan como siempre (`config.X`), pero en el
+# JSON se guardan protegidos con otro nombre.
+SECRETOS = {'SERVIDOR_CLAVE': 'SERVIDOR_CLAVE_PROTEGIDA'}
+# Variable de entorno que, si existe, da la clave del servidor (y tiene prioridad).
+VARIABLE_CLAVE = "BOLETAS_CLAVE"
 
 # Atributos de `config` que se pueden editar desde la interfaz.
 EDITABLES = [
@@ -204,19 +216,55 @@ def cargar(ruta=ARCHIVO_AJUSTES):
         return f"No se pudo leer '{ruta}': {error}. Se usan los valores por defecto."
     if not isinstance(valores, dict):
         return f"'{ruta}' no tiene el formato esperado. Se usan los valores por defecto."
+    protegidos = {nombre: valores.pop(en_json) for nombre, en_json in SECRETOS.items() if en_json in valores}
+    en_texto_plano = [nombre for nombre in SECRETOS if str(valores.get(nombre) or '').strip()]
     ignorados = aplicar(valores)
     errores = validar(valores_actuales())
     if errores:
         aplicar(valores_por_defecto())
         return (f"La configuración de '{ruta}' no es válida; se usan los valores por defecto.\n\n"
                 + "\n".join(f"• {e}" for e in errores))
+    avisos = _cargar_secretos(protegidos)
+    if en_texto_plano:
+        avisos += _proteger_texto_plano(ruta)
     if ignorados:
-        return f"Se ignoraron valores inválidos en '{ruta}': {', '.join(ignorados)}."
-    return None
+        avisos.append(f"Se ignoraron valores inválidos en '{ruta}': {', '.join(ignorados)}.")
+    return "\n\n".join(avisos) or None
+
+
+def _cargar_secretos(protegidos):
+    """Descifra los secretos guardados (y aplica `BOLETAS_CLAVE`). Devuelve avisos."""
+    avisos = []
+    for nombre, valor in protegidos.items():
+        try:
+            setattr(config, nombre, secretos.recuperar(valor))
+        except secretos.ErrorSecreto as error:
+            setattr(config, nombre, '')
+            avisos.append(str(error))
+    clave_entorno = os.environ.get(VARIABLE_CLAVE, '')
+    if clave_entorno:
+        config.SERVIDOR_CLAVE = clave_entorno
+    return avisos
+
+
+def _proteger_texto_plano(ruta):
+    """Reescribe un JSON antiguo que tiene la clave en texto plano, ahora protegida. Devuelve avisos."""
+    try:
+        guardar(valores_actuales(), ruta)
+    except secretos.ErrorSecreto as error:
+        return [f"La clave del servidor sigue en texto plano en '{ruta}': {error}"]
+    except OSError as error:
+        return [f"No se pudo proteger la clave del servidor en '{ruta}': {error}"]
+    return []
 
 
 def guardar(valores, ruta=ARCHIVO_AJUSTES):
     """Escribe los valores en el JSON y, si se escribió bien, los aplica. Lanza la excepción si falla.
+
+    La clave del servidor se escribe protegida (`secretos.proteger`); si en
+    este sistema no se puede proteger, se lanza `secretos.ErrorSecreto` (un
+    `OSError`) y no se escribe nada. Si la clave es la de `BOLETAS_CLAVE`, no
+    se guarda (ya está en la variable de entorno).
 
     Se escribe en un temporal y luego se reemplaza el archivo: si falla, ni el
     JSON ni la configuración en memoria cambian.
@@ -224,6 +272,11 @@ def guardar(valores, ruta=ARCHIVO_AJUSTES):
     validos = {nombre: valor for nombre, valor in valores.items()
                if nombre in EDITABLES and _tipo_compatible(nombre, valor)}
     completos = dict(valores_actuales(), **copy.deepcopy(validos))
+    # Los secretos nunca se escriben en texto plano (lanza ErrorSecreto si no se pueden proteger).
+    for nombre, en_json in SECRETOS.items():
+        secreto = str(completos.pop(nombre, '') or '')
+        if secreto and secreto != os.environ.get(VARIABLE_CLAVE, ''):
+            completos[en_json] = secretos.proteger(secreto)
     temporal = f"{ruta}.tmp"
     try:
         with open(temporal, "w", encoding="utf-8") as archivo:

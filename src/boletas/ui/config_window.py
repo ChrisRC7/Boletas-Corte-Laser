@@ -114,7 +114,8 @@ class ConfigWindow(Ventana):
                    "Dirección del servidor de la Jetson, p. ej. http://<IP de la Jetson>:8765. Todas las PCs "
                    "deben usar el mismo. Vacío = usar el archivo de abajo. Si la cambia, reinicie la aplicación.")
         self._fila(p, 2, 'SERVIDOR_CLAVE', "Clave del servidor", v['SERVIDOR_CLAVE'],
-                   "La misma que se le dio al servidor con --clave (vacío si no tiene).")
+                   "La misma que tiene el servidor (vacío si no tiene). Se guarda cifrada: solo esta "
+                   "cuenta de Windows en esta PC la puede leer.")
         self.campos['SERVIDOR_CLAVE'].setEchoMode(QLineEdit.EchoMode.Password)
         self._fila(p, 4, 'DB_FILE', "Base de datos (sin servidor)", v['DB_FILE'],
                    "Archivo SQLite que se usa cuando no hay servidor. Si la cambia, reinicie la aplicación.")

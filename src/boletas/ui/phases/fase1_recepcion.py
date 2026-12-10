@@ -331,18 +331,18 @@ class Phase1Recepcion(PhaseSection):
         carne = self.vars['Carné'].get().strip()
         if not forzar and carne == self._carne_del_nombre and self.vars['Nombre_Pieza'].get().strip():
             return
-        boleta_id = self.form.boleta_id if self.form.boleta_id is not None else self.form.parent_app.get_next_id()
-        nombre = self._nombre_archivo(boleta_id)
+        nombre = self._nombre_archivo(self.form.numero)
         if nombre:
             self.vars['Nombre_Pieza'].set(nombre)
             self._carne_del_nombre = carne
             self._nombre_generado = nombre
 
     def on_collect(self, form_data):
-        # En una boleta nueva el número definitivo lo asigna el repositorio al
-        # guardar (otra PC puede guardar antes). Si el nombre del archivo es el
-        # generado con el número provisional, se envía vacío para que el
-        # repositorio lo genere con el definitivo. Un nombre escrito a mano se respeta.
+        # En una boleta nueva, si el nombre del archivo es el generado, se envía
+        # vacío para que el repositorio lo genere al guardar: el número de la
+        # boleta es el reservado, pero el n.º de impresión del usuario puede
+        # cambiar si otra PC guardó entretanto una boleta suya con un número
+        # menor. Un nombre escrito a mano se respeta.
         generado = self.vars['Nombre_Pieza'].get().strip() == (self._nombre_generado or '')
         if self.form.boleta_id is None and generado:
             form_data['Nombre_Pieza'] = ''

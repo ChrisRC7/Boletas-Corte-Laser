@@ -76,11 +76,12 @@ fuentes reales), ejecutando desde otra carpeta: la base de datos y
 ```
 src/main.py                 → boletas.ui.main_window.ejecutar(): QApplication + tema + App
 src/boletas/config.py       → FASES, COLUMNAS, REQUIRED_FIELDS, opciones, precio (valores por defecto)
-src/boletas/ajustes.py      → configuracion.json: opciones editables desde la UI, sin recompilar
+src/boletas/ajustes.py      → configuracion.json: opciones editables desde la UI, sin recompilar (la clave del servidor va protegida)
+src/boletas/secretos.py     → protege la clave del servidor con DPAPI de Windows (ctypes, sin UI)
 src/boletas/catalogo.py     → consultas sobre opciones (usos/prioridad, colores, impresoras, obligatorios)
 src/boletas/fechas.py       → normaliza y lee fechas/horas escritas a mano (sin UI)
 src/boletas/planificador.py → orden óptimo de impresión del día (sin UI)
-src/boletas/repository.py   → BoletaRepository (alta/edición sobre SQLite, sin borrado; el ID nuevo se asigna en la transacción); crear() elige local o servidor
+src/boletas/repository.py   → BoletaRepository (alta/edición sobre SQLite, sin borrado; el número se reserva al abrir la boleta nueva, tabla `numeracion`); crear() elige local o servidor
 src/boletas/repositorio_base.py → RepositorioBase (interfaz común) + consultas derivadas (búsqueda, orden por prioridad), ErrorDatos
 src/boletas/repositorio_remoto.py → RepositorioRemoto: misma interfaz vía HTTP al servidor de la Jetson (urllib)
 src/boletas/servidor.py     → servidor HTTP de boletas para la Jetson (solo stdlib, Python 3.6), dueño único de la base SQLite

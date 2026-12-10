@@ -19,8 +19,15 @@ Reglas de navegación:
 - Volver a una fase anterior no "retrocede" la boleta: al guardar, `Fase Actual`
   es la fase más avanzada a la que se llegó (o la detectada por operadores).
 
+Número de una boleta nueva: se reserva en cuanto se abre la ventana
+(`reservar_numero`), así dos PCs que crean boletas a la vez ya tienen números
+distintos antes de guardar. Si la ventana se cierra sin guardar, el número se
+libera (`liberar_numero`): la próxima boleta nueva lo recibe si nadie reservó
+otro después; si no, queda sin usar.
+
 La ventana se arma completa antes de mostrarse (`cargada` dice si la boleta
-existía); quien la crea la muestra con `mostrar()`.
+existía, o si se pudo reservar el número de una nueva); quien la crea la
+muestra con `mostrar()`.
 """
 
 from datetime import datetime
@@ -65,6 +72,13 @@ class BoletaForm(Ventana):
         # Al cerrar tras guardar no hay nada que confirmar.
         self._cerrar_sin_preguntar = False
         self._animacion = None
+        # Número reservado para una boleta nueva (None al editar una existente).
+        self.numero_reservado = None
+        if not boleta_id:
+            self.numero_reservado = parent_app.reservar_numero(parent=parent_app)
+            if self.numero_reservado is None:
+                self.cargada = False
+                return
 
         self.cargada = self._construir(copiar_de)
         if not self.cargada:
@@ -109,6 +123,11 @@ class BoletaForm(Ventana):
             self.copiar_recepcion(copiar_de)
         return True
 
+    @property
+    def numero(self):
+        """Número de la boleta: el de la boleta editada o el reservado para la nueva."""
+        return self.boleta_id if self.boleta_id else self.numero_reservado
+
     def mostrar(self):
         super().mostrar()
         # Ya con los tamaños calculados, se ve directamente la fase actual.
@@ -133,6 +152,13 @@ class BoletaForm(Ventana):
             evento.ignore()
             return
         evento.accept()
+        self._liberar_reserva()
+
+    def _liberar_reserva(self):
+        """Si la boleta nueva se cierra sin guardar, devuelve su número reservado."""
+        if self.numero_reservado is not None:
+            numero, self.numero_reservado = self.numero_reservado, None
+            self.parent_app.liberar_numero(numero)
 
     # --- Construcción de la ventana ---------------------------------------
     def _build_banner(self, copiar_de=None):
@@ -145,15 +171,15 @@ class BoletaForm(Ventana):
         fila.addWidget(texto("▪ ▚ LAIMI", "logo"))
         fila.addWidget(separador_vertical())
 
-        numero = self.boleta_id if self.boleta_id else self.parent_app.get_next_id()
+        numero = self.numero
         if self.boleta_id:
             detalle = "Los cambios se guardan al pulsar «Guardar cambios» (Ctrl+S)."
         elif copiar_de:
-            detalle = (f"Nueva, con los datos de la boleta {copiar_de}. Se crea al pulsar «Guardar cambios»; "
-                       "el número es provisional (otra PC puede guardar antes).")
+            detalle = (f"Nueva, con los datos de la boleta {copiar_de}. El número ya está reservado para "
+                       "esta boleta; se guarda al pulsar «Guardar cambios» (Ctrl+S).")
         else:
-            detalle = ("Nueva. Se crea al pulsar «Guardar cambios» (Ctrl+S); "
-                       "el número es provisional (otra PC puede guardar antes).")
+            detalle = ("Nueva. El número ya está reservado para esta boleta; "
+                       "se guarda al pulsar «Guardar cambios» (Ctrl+S).")
         titulo = QVBoxLayout()
         titulo.setSpacing(0)
         titulo.addWidget(texto(f"Boleta {numero}", "tituloBoleta"))
@@ -535,8 +561,10 @@ class BoletaForm(Ventana):
         # Si se volvió a una fase anterior, la boleta sigue en la más avanzada.
         detectada = config.FASES.index(PhaseDetector.detectar_fase_actual(form_data))
         form_data['Fase Actual'] = config.FASES[max(self._fase_maxima, detectada)]
-        # En una boleta nueva el número lo asigna el repositorio al guardar.
+        # Una boleta nueva se guarda con el número que se reservó al abrirla.
         form_data.pop('ID Boleta', None)
+        if not self.boleta_id:
+            form_data['ID Boleta'] = self.numero_reservado
 
         # Datos específicos de cada fase (p. ej. la lista de fallos en JSON).
         for phase in self.phases:
@@ -552,6 +580,7 @@ class BoletaForm(Ventana):
             numero = self.parent_app.add_new_record(form_data, parent=self)
             if numero is None:
                 return
+            self.numero_reservado = None  # Ya se usó: no hay que liberarlo al cerrar.
             dialogos.info(self, "Éxito", f"Boleta #{numero} creada correctamente.")
         self._cerrar_sin_preguntar = True
         self.close()

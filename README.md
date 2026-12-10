@@ -212,6 +212,7 @@ Boletas Corte Laser/
     │   ├── __init__.py
     │   ├── config.py          # Constantes: fases, columnas, opciones, precio (valores por defecto)
     │   ├── ajustes.py         # Lee/guarda configuracion.json (opciones editables sin recompilar)
+    │   ├── secretos.py        # Protege la clave del servidor (DPAPI de Windows) para no guardarla en texto plano
     │   ├── catalogo.py        # Consultas sobre las opciones (usos, colores, impresoras)
     │   ├── fechas.py          # Normaliza y lee fechas/horas escritas a mano
     │   ├── planificador.py    # Orden óptimo de impresión del día
@@ -366,6 +367,15 @@ En cada PC: **⚙ Configuración → General → Servidor de boletas** =
 Tailscale, `http://100.123.115.54:8765`) y, si el servidor tiene clave, la
 misma en **Clave del servidor**. Guardar y reiniciar la aplicación.
 
+La clave **no** se guarda en texto plano: en `configuracion.json` queda
+cifrada con DPAPI de Windows (`SERVIDOR_CLAVE_PROTEGIDA`), y solo la puede
+leer la misma cuenta de Windows en la misma PC. Si se copia el JSON a otra PC
+(u otra cuenta), la app avisa y hay que escribir la clave de nuevo. Un
+`configuracion.json` de una versión anterior, con la clave en texto plano, se
+reescribe protegido la primera vez que arranca la versión nueva. En lugar de
+guardarla, también se puede dar con la variable de entorno `BOLETAS_CLAVE`
+(tiene prioridad; es la única opción fuera de Windows).
+
 ---
 
 ## 🖥️ Servidor de boletas en la Jetson
@@ -395,13 +405,23 @@ no hay que instalar nada.
 - **Respaldo:** basta copiar `datos/control_impresiones.db` con el servidor
   detenido (o con `sqlite3 control_impresiones.db ".backup respaldo.db"`).
 
-Cómo se evita que dos boletas reciban el mismo número: la PC envía la boleta
-**sin número**; el servidor abre una transacción `BEGIN IMMEDIATE` (bloquea
-las demás escrituras), calcula `MAX(ID) + 1`, inserta y responde el número
-asignado. El número que muestra el formulario mientras se llena es
-provisional; si otra PC guarda antes, la boleta recibe el siguiente y el
-nombre de archivo generado (`<boleta>-<carné>-<n.º>`) se arma con el número
-definitivo. Un nombre escrito a mano se respeta.
+Cómo se evita que dos boletas reciban el mismo número: al pulsar **✚ Nueva
+boleta** (o copiar una), la PC le pide al servidor que **reserve** un número;
+el servidor abre una transacción `BEGIN IMMEDIATE` (bloquea las demás
+escrituras), sube un contador (tabla `numeracion`) y responde el número. Así
+la boleta tiene su número definitivo desde que se abre, aunque dos PCs creen
+boletas en el mismo segundo, y al guardar se usa ese mismo número. El nombre
+de archivo generado (`<boleta>-<carné>-<n.º>`) se vuelve a calcular al
+guardar; un nombre escrito a mano se respeta.
+
+Si se cierra una boleta nueva **sin guardar**, su número se libera: la
+siguiente boleta nueva lo recibe si nadie reservó otro número después. Si
+alguien ya reservó uno mayor (o la PC se apagó con la boleta abierta), ese
+número queda sin usar, como una boleta de papel anulada; nunca se repite.
+
+Todas las PCs deben tener la versión nueva de la app: la app y el servidor
+comparan la versión del protocolo al arrancar (ahora la 2) y avisan si no
+coinciden.
 
 ---
 

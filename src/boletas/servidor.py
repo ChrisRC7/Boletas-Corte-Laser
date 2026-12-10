@@ -2,9 +2,9 @@
 
 Las PCs del laboratorio no abren el archivo `.db`: le piden los datos a este
 servidor por HTTP (`repositorio_remoto.py`). Así solo un proceso escribe en
-SQLite y el número de cada boleta nueva se asigna aquí, dentro de una
-transacción: si dos PCs guardan una boleta al mismo tiempo, una recibe el 4 y
-la otra el 5, nunca las dos el 4.
+SQLite y el número de cada boleta nueva se reserva aquí, dentro de una
+transacción, en cuanto una PC abre el formulario: si dos PCs crean una boleta
+al mismo tiempo, una recibe el 4 y la otra el 5, nunca las dos el 4.
 
 Uso (en la Jetson, desde la carpeta `src`):
 
@@ -78,6 +78,9 @@ class _Manejador(BaseHTTPRequestHandler):
     def do_PUT(self):
         self._atender(self._put)
 
+    def do_DELETE(self):
+        self._atender(self._delete)
+
     # --- Rutas --------------------------------------------------------------
     def _get(self, ruta, consulta):
         repo = self.server.repo
@@ -102,6 +105,9 @@ class _Manejador(BaseHTTPRequestHandler):
         raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
 
     def _post(self, ruta, _consulta):
+        if ruta == protocolo.RUTA_RESERVAS:
+            with self.server.candado_escritura:
+                return {"id": self.server.repo.reservar_numero()}
         if ruta != protocolo.RUTA_BOLETAS:
             raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
         registro = self._cuerpo()
@@ -117,6 +123,14 @@ class _Manejador(BaseHTTPRequestHandler):
         with self.server.candado_escritura:
             encontrada = self.server.repo.update(boleta_id, campos)
         return {"encontrada": bool(encontrada)}
+
+    def _delete(self, ruta, _consulta):
+        if not ruta.startswith(protocolo.RUTA_RESERVAS + "/"):
+            raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
+        boleta_id = self._id_de(ruta)
+        with self.server.candado_escritura:
+            liberada = self.server.repo.liberar_numero(boleta_id)
+        return {"liberada": bool(liberada)}
 
     # --- Ayudantes ----------------------------------------------------------
     def _atender(self, accion):

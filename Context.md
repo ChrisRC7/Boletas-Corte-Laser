@@ -3,7 +3,7 @@
 Contexto del proyecto para retomar el trabajo entre sesiones. Las reglas de
 trabajo están en [CLAUDE.md](CLAUDE.md).
 
-_Última revisión: 2026-12-09._
+_Última revisión: 2026-12-10._
 
 ---
 
@@ -92,12 +92,22 @@ _Última revisión: 2026-12-09._
   `config.EXCEL_FILE`, `excel_antiguo.leer` lo lee (con openpyxl) y se importa
   en la misma transacción que crea la tabla. El Excel no se toca. Si el Excel
   o la base de datos están dañados, la app avisa y se cierra sin crear nada.
-- El ID nuevo lo asigna `add` **dentro de la transacción** (`MAX(ID) + 1`
-  bajo `BEGIN IMMEDIATE`) y lo devuelve; el ID que traiga el formulario se
-  ignora. El número que muestra una boleta nueva es provisional. Si
-  `Nombre_Pieza` llega vacío (la Recepción lo vacía cuando era el generado
-  con el número provisional), se genera con el definitivo
-  (`repositorio_base.nombre_pieza`); uno escrito a mano se respeta.
+- **Número al crear (2026-12-10):** al abrir una boleta nueva (o copia),
+  `BoletaForm` llama a `reservar_numero()`: bajo `BEGIN IMMEDIATE` se toma
+  `max(contador, MAX(ID)) + 1` y se guarda en la tabla `numeracion` (una
+  fila, `ultimo`). El formulario muestra ese número como definitivo y `add`
+  guarda con él (error si ya existe una boleta con ese número; si el registro
+  no trae número, se reserva en la misma transacción). Al cerrar sin guardar,
+  `liberar_numero()` baja el contador solo si ese número era el último
+  reservado; si no, queda un hueco (nunca se repite). Si `Nombre_Pieza` llega
+  vacío (la Recepción lo vacía cuando era el generado), se recalcula al
+  guardar (`repositorio_base.nombre_pieza`); uno escrito a mano se respeta.
+- **Clave del servidor protegida (2026-12-10):** `secretos.py` la cifra con
+  DPAPI de Windows (ctypes, sin dependencias); `ajustes.py` la guarda en el
+  JSON como `SERVIDOR_CLAVE_PROTEGIDA`, nunca en texto plano, y migra un JSON
+  antiguo al arrancar. `BOLETAS_CLAVE` (variable de entorno) tiene prioridad.
+  La clave sigue viajando sin cifrar por HTTP en la red local, y en la Jetson
+  sigue en texto plano en `datos/clave`.
 - **Limitación:** dos equipos editando *la misma* boleta a la vez: gana el
   último que guarda.
 
@@ -124,6 +134,9 @@ _Última revisión: 2026-12-09._
   Jetson → números 1..80 sin repetidos y nombres de archivo correctos; 15
   altas simultáneas desde Windows a la Jetson por Tailscale; dos formularios
   nuevos abiertos a la vez (mismo número provisional) → #1 y #2.
+- Protocolo 2 (2026-12-10): `POST /reservas` y `DELETE /reservas/<id>`. Probado
+  en Linux: 80 reservas simultáneas (4 procesos × 20 hilos) en SQLite local y
+  60 contra el servidor → sin repetidos. Falta probar en Windows y la Jetson.
 - Pendiente: instalar el servicio systemd (necesita sudo) y configurar el
   servidor en cada PC.
 
@@ -333,7 +346,8 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
 
 - **Repositorios:** la interfaz pública está en `repositorio_base.RepositorioBase`
   (`load`, `all`, `search`, `filter_by_phase`, `get_next_id`, `get_by_id`,
-  `numero_impresion`, `buscar_datos_usuario`, `add` → ID asignado, `update`).
+  `numero_impresion`, `buscar_datos_usuario`, `reservar_numero`,
+  `liberar_numero`, `add` → ID, `update`).
   Una operación nueva hay que añadirla al SQLite, al servidor y al remoto.
 - **Opciones editables:** `config.py` tiene los valores por defecto;
   `ajustes.cargar()` (al arrancar `App`) aplica `configuracion.json` encima.

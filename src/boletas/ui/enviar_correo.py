@@ -23,7 +23,7 @@ def boton_correo(section, tipo, texto, al_abrir=None, antes=None):
             antes()
         form = section.form
         datos = {clave: var.get() for clave, var in form.vars.items()}
-        datos['ID Boleta'] = form.boleta_id if form.boleta_id is not None else form.parent_app.get_next_id()
+        datos['ID Boleta'] = form.numero
         faltan = correos.faltantes(tipo, datos)
         if faltan:
             dialogos.aviso(form, "Faltan datos para el correo",
