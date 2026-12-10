@@ -59,19 +59,19 @@ class RepositorioBase:
     def reservar_numero(self):
         """Reserva y devuelve el número de una boleta nueva (se llama al abrir el formulario).
 
-        Se asigna de forma atómica: dos PCs que crean una boleta a la vez
-        reciben números distintos, aunque ninguna haya guardado todavía. Lanza
-        `ErrorDatos` si no se pudo reservar.
+        Es el menor número liberado o, si no hay, el siguiente. Se asigna de
+        forma atómica: dos PCs que crean una boleta a la vez reciben números
+        distintos, aunque ninguna haya guardado todavía. Lanza `ErrorDatos` si
+        no se pudo reservar.
         """
         raise NotImplementedError
 
     def liberar_numero(self, boleta_id):
         """Devuelve un número reservado cuya boleta se cerró sin guardar.
 
-        Solo se puede reutilizar si nadie reservó otro número después (era el
-        último): entonces la próxima boleta nueva lo recibe y devuelve True. Si
-        no, el número queda sin usar (como una boleta de papel anulada) y
-        devuelve False.
+        El número queda libre siempre: la próxima reserva (o la próxima boleta
+        que se guarde con un número mayor) lo usa. Devuelve False si no hay
+        nada que liberar (ya hay una boleta guardada con ese número).
         """
         raise NotImplementedError
 
@@ -83,8 +83,11 @@ class RepositorioBase:
         """Guarda una boleta nueva y devuelve su número.
 
         Si `record['ID Boleta']` trae el número reservado con `reservar_numero`,
-        se guarda con ese (error si ya existe una boleta con ese número). Si no
-        trae número, se reserva uno en la misma transacción. Si `Nombre_Pieza`
+        se guarda con ese (error si ya existe una boleta con ese número),
+        **salvo** que haya un número libre menor: entonces se guarda con el
+        menor y el reservado queda libre. Quien llama compara el número
+        devuelto con el reservado para avisar del cambio. Si no trae número, se
+        toma uno en la misma transacción. Si `Nombre_Pieza`
         viene vacío y hay carné, se genera con el número definitivo. Lanza
         `ErrorDatos` si no se pudo guardar.
         """

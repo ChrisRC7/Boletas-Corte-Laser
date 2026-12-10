@@ -414,10 +414,15 @@ boletas en el mismo segundo, y al guardar se usa ese mismo número. El nombre
 de archivo generado (`<boleta>-<carné>-<n.º>`) se vuelve a calcular al
 guardar; un nombre escrito a mano se respeta.
 
-Si se cierra una boleta nueva **sin guardar**, su número se libera: la
-siguiente boleta nueva lo recibe si nadie reservó otro número después. Si
-alguien ya reservó uno mayor (o la PC se apagó con la boleta abierta), ese
-número queda sin usar, como una boleta de papel anulada; nunca se repite.
+Si se cierra una boleta nueva **sin guardar**, su número se libera siempre
+(tabla `numeros_libres`): la siguiente boleta nueva que se abra recibe el
+menor número libre. Además, **al guardar** se revisa si hay un número anterior
+libre (p. ej. la PC A abrió la 12, la PC B abrió la 13 y luego A cerró la 12
+sin guardar): en ese caso la boleta se guarda con el número anterior, el que
+tenía queda libre, y la app **avisa al operador** con un mensaje que el número
+cambió (y el nombre de archivo nuevo), para que lo anote bien. Un número nunca
+se repite. Solo queda un hueco si una PC se apaga o pierde la conexión con una
+boleta nueva abierta (ese número no se llega a liberar).
 
 Todas las PCs deben tener la versión nueva de la app: la app y el servidor
 comparan la versión del protocolo al arrancar (ahora la 2) y avisan si no

@@ -397,7 +397,7 @@ class App(QMainWindow):
             return None
 
     def liberar_numero(self, numero):
-        """Devuelve el número de una boleta nueva que se cerró sin guardar.
+        """Libera el número de una boleta nueva que se cerró sin guardar.
 
         Si no se puede (p. ej. se perdió la conexión), el número solo queda sin
         usar: no hace falta avisar.
@@ -417,7 +417,8 @@ class App(QMainWindow):
         """Añade y guarda una boleta. Devuelve su número, o None si no se guardó.
 
         `record_dict['ID Boleta']` es el número reservado al abrir el formulario
-        (`reservar_numero`).
+        (`reservar_numero`). El número devuelto puede ser menor si había uno
+        anterior libre; `record_dict` queda con el número y el nombre definitivos.
         """
         try:
             numero = self.repo.add(record_dict)

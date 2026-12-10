@@ -22,8 +22,9 @@ Reglas de navegación:
 Número de una boleta nueva: se reserva en cuanto se abre la ventana
 (`reservar_numero`), así dos PCs que crean boletas a la vez ya tienen números
 distintos antes de guardar. Si la ventana se cierra sin guardar, el número se
-libera (`liberar_numero`): la próxima boleta nueva lo recibe si nadie reservó
-otro después; si no, queda sin usar.
+libera siempre (`liberar_numero`). Al guardar, si hay un número anterior libre
+(otra boleta se cerró sin guardar), la boleta se guarda con ese y se avisa al
+operador del cambio.
 
 La ventana se arma completa antes de mostrarse (`cargada` dice si la boleta
 existía, o si se pudo reservar el número de una nueva); quien la crea la
@@ -175,11 +176,12 @@ class BoletaForm(Ventana):
         if self.boleta_id:
             detalle = "Los cambios se guardan al pulsar «Guardar cambios» (Ctrl+S)."
         elif copiar_de:
-            detalle = (f"Nueva, con los datos de la boleta {copiar_de}. El número ya está reservado para "
-                       "esta boleta; se guarda al pulsar «Guardar cambios» (Ctrl+S).")
+            detalle = (f"Nueva, con los datos de la boleta {copiar_de}. El número ya está reservado; se guarda "
+                       "al pulsar «Guardar cambios» (si al guardar hay un número anterior libre, se usa ese "
+                       "y se le avisa).")
         else:
-            detalle = ("Nueva. El número ya está reservado para esta boleta; "
-                       "se guarda al pulsar «Guardar cambios» (Ctrl+S).")
+            detalle = ("Nueva. El número ya está reservado; se guarda al pulsar «Guardar cambios» (Ctrl+S). "
+                       "Si al guardar hay un número anterior libre, se usa ese y se le avisa.")
         titulo = QVBoxLayout()
         titulo.setSpacing(0)
         titulo.addWidget(texto(f"Boleta {numero}", "tituloBoleta"))
@@ -577,10 +579,21 @@ class BoletaForm(Ventana):
                 return
             dialogos.info(self, "Éxito", f"Boleta #{self.boleta_id} actualizada correctamente.")
         else:
+            reservado = self.numero_reservado
             numero = self.parent_app.add_new_record(form_data, parent=self)
             if numero is None:
                 return
-            self.numero_reservado = None  # Ya se usó: no hay que liberarlo al cerrar.
-            dialogos.info(self, "Éxito", f"Boleta #{numero} creada correctamente.")
+            self.numero_reservado = None  # Ya se guardó: no hay que liberarlo al cerrar.
+            if numero != reservado:
+                # Había un número anterior libre (otra boleta se cerró sin guardar).
+                nombre = str(form_data.get('Nombre_Pieza', '') or '').strip()
+                dialogos.aviso(
+                    self, "Cambió el número de la boleta",
+                    f"La boleta se guardó con el número {numero}, NO con el {reservado} que se mostraba, "
+                    f"porque el {numero} estaba libre (otra boleta se cerró sin guardar).\n\n"
+                    f"Use el número {numero} al anotar o rotular esta boleta."
+                    + (f"\nNombre del archivo: {nombre}" if nombre else ""))
+            else:
+                dialogos.info(self, "Éxito", f"Boleta #{numero} creada correctamente.")
         self._cerrar_sin_preguntar = True
         self.close()

@@ -97,9 +97,12 @@ _Última revisión: 2026-12-10._
   `max(contador, MAX(ID)) + 1` y se guarda en la tabla `numeracion` (una
   fila, `ultimo`). El formulario muestra ese número como definitivo y `add`
   guarda con él (error si ya existe una boleta con ese número; si el registro
-  no trae número, se reserva en la misma transacción). Al cerrar sin guardar,
-  `liberar_numero()` baja el contador solo si ese número era el último
-  reservado; si no, queda un hueco (nunca se repite). Si `Nombre_Pieza` llega
+  no trae número, se toma uno en la misma transacción). Al cerrar sin guardar,
+  `liberar_numero()` lo pasa **siempre** a la tabla `numeros_libres`;
+  `reservar_numero()` toma primero el menor libre. Al guardar, si hay un libre
+  menor que el reservado, `add` usa ese, deja libre el reservado y devuelve el
+  número nuevo; `BoletaForm` avisa al operador del cambio (pedido de Chris,
+  2026-12-10). Solo queda hueco si la PC se apaga con la boleta abierta. Si `Nombre_Pieza` llega
   vacío (la Recepción lo vacía cuando era el generado), se recalcula al
   guardar (`repositorio_base.nombre_pieza`); uno escrito a mano se respeta.
 - **Clave del servidor protegida (2026-12-10):** `secretos.py` la cifra con
@@ -136,7 +139,9 @@ _Última revisión: 2026-12-10._
   nuevos abiertos a la vez (mismo número provisional) → #1 y #2.
 - Protocolo 2 (2026-12-10): `POST /reservas` y `DELETE /reservas/<id>`. Probado
   en Linux: 80 reservas simultáneas (4 procesos × 20 hilos) en SQLite local y
-  60 contra el servidor → sin repetidos. Falta probar en Windows y la Jetson.
+  60 contra el servidor → sin repetidos; con números libres: 80 reservas
+  (40 liberadas, 40 guardadas) → 1..40 sin huecos ni repetidos. Falta probar
+  en Windows y la Jetson.
 - Pendiente: instalar el servicio systemd (necesita sudo) y configurar el
   servidor en cada PC.
 

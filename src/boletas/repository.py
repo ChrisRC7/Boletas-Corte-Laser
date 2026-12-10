@@ -14,8 +14,10 @@ métodos y recibe diccionarios `{columna: valor}` (los vacíos como '').
   (`reservar_numero`) con un contador en la tabla `numeracion`, dentro de una
   transacción: dos PCs que crean una boleta al mismo tiempo reciben números
   distintos desde el primer momento. Un número reservado que no se guarda se
-  libera (`liberar_numero`) solo si nadie reservó otro después; si no, queda
-  sin usar (como una boleta de papel anulada).
+  libera siempre (`liberar_numero`, tabla `numeros_libres`): la próxima
+  reserva toma el menor número libre y, al guardar, si hay un número libre
+  menor que el reservado, la boleta se guarda con ese (`add` lo indica para
+  que la interfaz avise al operador).
 - La primera vez, si no existe la base de datos pero sí el Excel anterior
   (`config.EXCEL_FILE`), se importa (ver `excel_antiguo.py`). El Excel no se
   modifica: queda como respaldo.
@@ -41,6 +43,8 @@ from .repositorio_base import ID, ErrorDatos, RepositorioBase, nombre_pieza, num
 TABLA = "boletas"
 # Tabla de una sola fila con el último número de boleta reservado.
 TABLA_NUMERACION = "numeracion"
+# Números que se reservaron y se liberaron sin guardar (se vuelven a usar, el menor primero).
+TABLA_LIBRES = "numeros_libres"
 # Segundos que se espera si otro equipo está escribiendo en ese instante.
 ESPERA_BLOQUEO = 10
 
@@ -145,6 +149,7 @@ class BoletaRepository(RepositorioBase):
         conexion.execute(f"CREATE TABLE IF NOT EXISTS {TABLA_NUMERACION} (ultimo INTEGER NOT NULL)")
         if conexion.execute(f"SELECT COUNT(*) FROM {TABLA_NUMERACION}").fetchone()[0] == 0:
             conexion.execute(f"INSERT INTO {TABLA_NUMERACION} (ultimo) VALUES (?)", (self._ultimo(conexion),))
+        conexion.execute(f"CREATE TABLE IF NOT EXISTS {TABLA_LIBRES} (numero INTEGER PRIMARY KEY)")
 
     @staticmethod
     def _ultimo(conexion):
@@ -164,6 +169,28 @@ class BoletaRepository(RepositorioBase):
     @staticmethod
     def _fijar_ultimo(conexion, numero):
         conexion.execute(f"UPDATE {TABLA_NUMERACION} SET ultimo = ?", (int(numero),))
+
+    @staticmethod
+    def _menor_libre(conexion):
+        """Menor número liberado que todavía no se volvió a usar (o None)."""
+        return conexion.execute(f"SELECT MIN(numero) FROM {TABLA_LIBRES}").fetchone()[0]
+
+    @staticmethod
+    def _marcar_libre(conexion, numero, libre):
+        if libre:
+            conexion.execute(f"INSERT OR IGNORE INTO {TABLA_LIBRES} (numero) VALUES (?)", (int(numero),))
+        else:
+            conexion.execute(f"DELETE FROM {TABLA_LIBRES} WHERE numero = ?", (int(numero),))
+
+    def _tomar_numero(self, conexion):
+        """Toma el menor número libre o, si no hay, el siguiente del contador."""
+        libre = self._menor_libre(conexion)
+        if libre is not None:
+            self._marcar_libre(conexion, libre, False)
+            return int(libre)
+        nuevo = self._ultimo(conexion) + 1
+        self._fijar_ultimo(conexion, nuevo)
+        return nuevo
 
     @staticmethod
     def _existe(conexion, boleta_id):
@@ -217,25 +244,21 @@ class BoletaRepository(RepositorioBase):
     def reservar_numero(self):
         """Reserva el número de una boleta nueva (ver `RepositorioBase.reservar_numero`).
 
-        `BEGIN IMMEDIATE` bloquea las demás escrituras mientras se lee y se sube
-        el contador, así que dos reservas simultáneas (de esta u otra PC, o del
-        servidor) nunca reciben el mismo número.
+        Toma el menor número liberado o, si no hay, sube el contador.
+        `BEGIN IMMEDIATE` bloquea las demás escrituras mientras tanto, así que
+        dos reservas simultáneas (de esta u otra PC, o del servidor) nunca
+        reciben el mismo número.
         """
-        def reservar(conexion):
-            nuevo = self._ultimo(conexion) + 1
-            self._fijar_ultimo(conexion, nuevo)
-            return nuevo
-
-        return self._escribir(reservar)
+        return self._escribir(self._tomar_numero)
 
     def liberar_numero(self, boleta_id):
         """Devuelve un número reservado que no se guardó (ver `RepositorioBase.liberar_numero`)."""
         boleta_id = int(boleta_id)
 
         def liberar(conexion):
-            if self._ultimo(conexion) != boleta_id or self._existe(conexion, boleta_id):
-                return False  # Ya se reservó otro después (o se guardó): queda sin usar.
-            self._fijar_ultimo(conexion, boleta_id - 1)
+            if boleta_id < 1 or boleta_id > self._ultimo(conexion) or self._existe(conexion, boleta_id):
+                return False  # Nunca se reservó, o ya se guardó una boleta con ese número.
+            self._marcar_libre(conexion, boleta_id, True)
             return True
 
         return self._escribir(liberar)
@@ -245,21 +268,31 @@ class BoletaRepository(RepositorioBase):
         """Guarda una boleta nueva y devuelve su número (ver `RepositorioBase.add`).
 
         Si `record` trae el número que se reservó al abrir el formulario, se
-        guarda con ese. Si no trae número, se reserva uno en la misma
-        transacción. `record` se actualiza con el ID y el nombre asignados.
+        guarda con ese, salvo que haya un número libre menor: entonces se usa
+        el menor y el reservado queda libre. Si no trae número, se toma uno en
+        la misma transacción. `record` se actualiza con el ID y el nombre
+        asignados.
         """
         reservado = numero_de(record.get(ID))
 
         def alta(conexion):
             if reservado is None:
-                nuevo = self._ultimo(conexion) + 1
+                nuevo = self._tomar_numero(conexion)
             else:
-                nuevo = reservado
-                if self._existe(conexion, nuevo):
-                    raise ErrorDatos(f"Ya existe una boleta con el número {nuevo}. "
+                if self._existe(conexion, reservado):
+                    raise ErrorDatos(f"Ya existe una boleta con el número {reservado}. "
                                      "Cierre esta boleta y vuelva a crearla para recibir un número nuevo.")
-            if nuevo > self._ultimo(conexion):
-                self._fijar_ultimo(conexion, nuevo)
+                libre = self._menor_libre(conexion)
+                if libre is not None and libre < reservado:
+                    # Hay un número anterior libre: se usa ese y el reservado queda libre.
+                    nuevo = int(libre)
+                    self._marcar_libre(conexion, nuevo, False)
+                    self._marcar_libre(conexion, reservado, True)
+                else:
+                    nuevo = reservado
+                    self._marcar_libre(conexion, nuevo, False)
+                if nuevo > self._ultimo(conexion):
+                    self._fijar_ultimo(conexion, nuevo)
             registro = dict(record)
             registro[ID] = nuevo
             carne = str(registro.get('Carné', '')).strip()

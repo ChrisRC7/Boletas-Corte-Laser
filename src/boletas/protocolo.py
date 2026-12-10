@@ -10,10 +10,12 @@ como JSON en UTF-8.
     GET  /boletas/<id>                 -> boleta  (404 si no existe)
     GET  /siguiente                    -> {"id": N}  (solo informativo)
     GET  /numero_impresion?carne=&id=  -> {"numero": N}
-    POST /reservas                     -> {"id": N}  (reserva el número de una boleta nueva)
+    POST /reservas                     -> {"id": N}  (reserva el número de una boleta nueva:
+                                          el menor libre o el siguiente)
     DELETE /reservas/<id>              -> {"liberada": bool}  (boleta cerrada sin guardar)
-    POST /boletas      {registro}      -> {"id": N, "registro": {...}}  (con el ID reservado, o
-                                          sin ID y el servidor asigna uno)
+    POST /boletas      {registro}      -> {"id": N, "registro": {...}}  (con el ID reservado; si
+                                          hay uno libre menor, N es ese. Sin ID, el
+                                          servidor asigna uno)
     PUT  /boletas/<id> {campos}        -> {"encontrada": bool}
 
 Los errores responden {"error": "<mensaje apto para mostrarse>"}.
