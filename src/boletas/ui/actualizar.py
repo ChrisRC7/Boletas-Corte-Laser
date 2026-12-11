@@ -8,7 +8,7 @@ ofrece reiniciar la aplicación. Toda la lógica de red y de archivos está en
 `boletas/actualizaciones.py`; aquí solo hay diálogos.
 """
 
-from PySide6.QtCore import QTimer, QUrl
+from PySide6.QtCore import Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QProgressDialog
 
@@ -84,6 +84,7 @@ def _descargar(ventana, ventana_principal, release):
     dialogo = QProgressDialog(f"Descargando la versión {release.etiqueta}…", "Cancelar",
                               0, max(release.tamano, 0), ventana)
     dialogo.setWindowTitle(TITULO)
+    dialogo.setWindowModality(Qt.WindowModal)  # Sin otra descarga ni cambios mientras tanto.
     dialogo.setMinimumDuration(0)
     dialogo.setAutoClose(False)
     dialogo.setAutoReset(False)
