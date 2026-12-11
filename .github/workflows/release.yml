@@ -1,0 +1,71 @@
+# Publica un release de GitHub cada vez que llegan cambios a main (p. ej. al
+# hacer merge de un pull request). La versión sale de `VERSION_APP` en
+# src/boletas/config.py: el release se llama "v" + esa versión, apunta al
+# commit de main que se acaba de subir y lleva adjunto el .exe compilado con
+# PyInstaller. Si ya existe un release con esa versión no se publica nada:
+# hay que subir VERSION_APP antes de hacer el merge.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Descargar el código de main
+        uses: actions/checkout@v4
+
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Leer la versión y ver si ya está publicada
+        id: version
+        shell: pwsh
+        run: |
+          $version = python -c "import sys; sys.path.insert(0, 'src'); from boletas import config; print(config.VERSION_APP)"
+          $etiqueta = "v$version"
+          "etiqueta=$etiqueta" >> $env:GITHUB_OUTPUT
+          gh release view $etiqueta --repo $env:GITHUB_REPOSITORY *> $null
+          if ($LASTEXITCODE -eq 0) {
+            Write-Output "::notice::Ya existe el release $etiqueta. Suba VERSION_APP en src/boletas/config.py para publicar uno nuevo."
+            "publicar=false" >> $env:GITHUB_OUTPUT
+          } else {
+            "publicar=true" >> $env:GITHUB_OUTPUT
+          }
+          exit 0
+
+      - name: Instalar dependencias
+        if: steps.version.outputs.publicar == 'true'
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Compilar el .exe
+        if: steps.version.outputs.publicar == 'true'
+        working-directory: src
+        run: python -m PyInstaller --onefile --windowed --noupx --noconfirm main.py
+
+      - name: Publicar el release
+        if: steps.version.outputs.publicar == 'true'
+        shell: pwsh
+        run: |
+          $etiqueta = "${{ steps.version.outputs.etiqueta }}"
+          gh release create $etiqueta src/dist/main.exe `
+            --repo $env:GITHUB_REPOSITORY `
+            --target $env:GITHUB_SHA `
+            --title $etiqueta `
+            --generate-notes

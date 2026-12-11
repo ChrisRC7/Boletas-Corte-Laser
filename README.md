@@ -460,15 +460,24 @@ actualizar. Si sí, descarga el `.exe` adjunto (comprobando tamaño y SHA-256),
 lo pone en lugar del actual y ofrece reiniciar la aplicación (antes se cierran
 las boletas abiertas, que avisan si tienen cambios sin guardar).
 
-Para publicar una versión nueva:
+Para publicar una versión nueva **no hay que compilar a mano**: el workflow
+[`.github/workflows/release.yml`](.github/workflows/release.yml) lo hace solo
+cada vez que llegan cambios a `main` (p. ej. al hacer merge de un pull request):
 
-1. Suba `VERSION_APP` en `src/boletas/config.py` (p. ej. `"1.1.0"`) y haga commit.
-2. Compile el `.exe` (comando de arriba).
-3. Cree el release con la etiqueta `v` + la versión y adjunte el `.exe`:
+1. Antes del merge, suba `VERSION_APP` en `src/boletas/config.py`
+   (p. ej. de `"1.0.1"` a `"1.1.0"`).
+2. Haga el merge a `main`. GitHub Actions compila el `.exe` en Windows y crea
+   el release `v` + la versión, apuntando al commit de `main`, con el `.exe`
+   adjunto y notas generadas a partir de los cambios.
 
-   ```bash
-   gh release create v1.1.0 src/dist/main.exe --title "v1.1.0" --notes "Qué cambió…"
-   ```
+Si ya existe un release con esa versión, el workflow no publica nada (solo
+deja un aviso en la pestaña Actions): se olvidó subir `VERSION_APP`. También
+se puede lanzar a mano desde Actions → Release → *Run workflow*. Si hiciera
+falta publicar sin el workflow:
+
+```bash
+gh release create v1.1.0 src/dist/main.exe --target main --title "v1.1.0" --notes "Qué cambió…"
+```
 
 Las notas del release se muestran al preguntar si se quiere actualizar. Los
 borradores y las pre-versiones no se ofrecen. Desde el código fuente

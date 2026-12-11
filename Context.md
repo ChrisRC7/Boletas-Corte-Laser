@@ -362,6 +362,11 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
   `PYINSTALLER_RESET_ENVIRONMENT=1`. `limpiar_restos()` borra `.old`/`.nuevo`
   al arrancar.
 - Desde el código fuente no se instala nada: se ofrece abrir el release.
+- Publicación automática: `.github/workflows/release.yml` corre en cada push a
+  `main` (merge), compila el `.exe` en `windows-latest` con Python 3.14 y crea
+  el release `v` + `VERSION_APP` apuntando a ese commit de `main`. Si la
+  etiqueta ya existe no publica nada: hay que subir `VERSION_APP` antes del
+  merge. v1.0.0 y v1.0.1 se publicaron a mano desde `Chris-Development`.
 
 ## Notas de diseño para lo que viene
 

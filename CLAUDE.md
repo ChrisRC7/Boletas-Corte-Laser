@@ -61,8 +61,8 @@ cd src && python main.py                 # ejecutar (la base de datos se crea en
 # compilar con un main.spec viejo de la versión con CustomTkinter.
 cd src && python -m PyInstaller --onefile --windowed --noupx main.py
 
-# Publicar una actualización: subir config.VERSION_APP, compilar y
-# gh release create vX.Y.Z src/dist/main.exe  (ver README, «Publicar una actualización»)
+# Publicar una actualización: subir config.VERSION_APP y hacer merge a main;
+# .github/workflows/release.yml compila y crea el release vX.Y.Z (ver README)
 
 # Servidor de boletas (en la Jetson, Python 3.6.9): ver README, «Servidor de boletas en la Jetson»
 ~/Desktop/Programas/Boletas-Corte-Laser/jetson/iniciar_servidor.sh
