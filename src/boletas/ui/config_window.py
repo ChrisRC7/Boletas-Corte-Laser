@@ -9,10 +9,12 @@ Los cambios se aplican a las boletas que se abran después de guardar. El
 cambio del archivo de la base de datos requiere reiniciar la aplicación.
 """
 
-from PySide6.QtWidgets import QCheckBox, QFrame, QGridLayout, QLineEdit, QScrollArea, QTabWidget, QWidget
+from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QScrollArea,
+                               QTabWidget, QWidget)
 
 from .. import ajustes, config
 from . import dialogos, theme
+from .actualizar import boton_actualizar
 from .componentes import Ventana, barra_botones, boton, encabezado, texto
 from .tabla_editable import TablaEditable
 
@@ -133,6 +135,23 @@ class ConfigWindow(Ventana):
                    v['PRUSASLICER_TIMEOUT_SEGUNDOS'])
         self._fila(p, 20, 'DENSIDAD_FILAMENTO', "Densidad del filamento (g/cm³)", v['DENSIDAD_FILAMENTO'],
                    "Solo si el perfil de PrusaSlicer no la trae y reporta 0 g.")
+        self._fila_version(p, 22)
+
+    def _fila_version(self, grid, fila):
+        """Versión instalada + botón para buscar actualizaciones (solo al pulsarlo)."""
+        grid.setRowMinimumHeight(fila, 12)
+        grid.addWidget(texto("Versión de la aplicación", "etiquetaCampo"), fila + 1, 0)
+        zona = QWidget()
+        caja = QHBoxLayout(zona)
+        caja.setContentsMargins(0, 0, 0, 0)
+        caja.addWidget(texto(config.VERSION_APP))
+        caja.addSpacing(12)
+        caja.addWidget(boton_actualizar(self, self.parent_app))
+        caja.addStretch(1)
+        grid.addWidget(zona, fila + 1, 1)
+        grid.addWidget(texto("Busca en GitHub si hay una versión nueva y pregunta antes de instalarla. "
+                             "La aplicación nunca busca actualizaciones por su cuenta.", "ayuda", ajustar=True),
+                       fila + 2, 1)
 
     def _pestana_opciones(self, p, v):
         self._nota(p, 0, "Escriba las opciones separadas por comas, en el orden en que se muestran.")

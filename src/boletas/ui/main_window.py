@@ -18,7 +18,7 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLineEdit, QMainWindow,
                                QVBoxLayout, QWidget)
 
-from .. import ajustes, config, reporte
+from .. import actualizaciones, ajustes, config, reporte
 from ..directorio_ad import DirectorioAD
 from ..planificador import PlanificadorService
 from .. import repository
@@ -39,6 +39,7 @@ def ejecutar():
     app = QApplication.instance() or QApplication(sys.argv)
     app.setApplicationName("LAIMI - Control de Impresiones")
     theme.setup(app)
+    actualizaciones.limpiar_restos()  # Restos de una actualización anterior (.old).
     ventana = App()
     ventana.show()
     return app.exec()

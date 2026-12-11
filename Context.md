@@ -347,6 +347,22 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
 - El `.exe` ya no necesita `--collect-data customtkinter`, pero pesa más
   porque incluye Qt.
 
+## Actualizaciones desde GitHub (2026-12-10)
+
+- Botón «Buscar actualizaciones…» en Configuración → General (junto a la
+  versión instalada, `config.VERSION_APP`). No hay búsqueda automática: solo
+  al pulsarlo, y siempre se pregunta antes de descargar e instalar.
+- Fuente: el último release publicado de `config.GITHUB_REPO` (API pública,
+  sin token; el repositorio es público). Etiqueta `vX.Y.Z` con el `.exe`
+  adjunto. Un 404 significa «no hay releases todavía».
+- Instalación (`actualizaciones.py`): descarga a `<exe>.nuevo` junto al
+  ejecutable, verifica tamaño y SHA-256 (`digest` del asset), renombra el
+  actual a `.old` (Windows permite renombrar un .exe en uso, no
+  sobrescribirlo), mueve el nuevo a su lugar y relanza con
+  `PYINSTALLER_RESET_ENVIRONMENT=1`. `limpiar_restos()` borra `.old`/`.nuevo`
+  al arrancar.
+- Desde el código fuente no se instala nada: se ofrece abrir el release.
+
 ## Notas de diseño para lo que viene
 
 - **Repositorios:** la interfaz pública está en `repositorio_base.RepositorioBase`

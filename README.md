@@ -232,6 +232,7 @@ Boletas Corte Laser/
     │   ├── prusaslicer.py     # Gramos y tiempo desde G-code/3MF de PrusaSlicer
     │   ├── correos.py         # Plantillas de los correos al usuario (autorización, inicio, finalización)
     │   ├── outlook.py         # Abre los correos como borrador en Outlook (COM vía PowerShell)
+    │   ├── actualizaciones.py # Busca, descarga e instala la última versión desde los releases de GitHub
     │   └── ui/                # Interfaz gráfica (PySide6 / Qt)
     │       ├── __init__.py
     │       ├── theme.py       # Colores de cada fase, fuentes y la hoja de estilos (QSS) de toda la app
@@ -252,6 +253,7 @@ Boletas Corte Laser/
     │       ├── enviar_correo.py # Botones «✉ …» que abren los correos en Outlook (Impresión, Despegado)
     │       ├── regresar_impresion.py # Botón «↩ Regresar a Impresión» (Despegado, Entrega)
     │       ├── historial_window.py # Ventana «Historial y demanda» (dos pestañas)
+    │       ├── actualizar.py  # Botón «Buscar actualizaciones…» de la Configuración
     │       └── phases/        # Una fase por archivo (cada sección es independiente)
     │           ├── __init__.py            # Registro de fases (PHASE_CLASSES)
     │           ├── base.py                # PhaseSection: clase base de una fase
@@ -305,6 +307,7 @@ repositorio, pero la lógica de datos no sabe nada de la interfaz.
 | `prusaslicer.py`     | Lee gramos y tiempo del G-code de PrusaSlicer (texto o binario) o slicea un 3MF/STL con su consola. | Adaptador |
 | `correos.py`         | Asunto y cuerpo HTML de los correos al usuario a partir de los datos de la boleta. | Plantillas |
 | `outlook.py`         | Abre un correo como borrador en Outlook clásico (nunca lo envía solo).           | Adaptador |
+| `actualizaciones.py` | Consulta el último release de GitHub, descarga el `.exe` y lo instala.           | Adaptador |
 | `ui/main_window.py`  | Ventana principal: actúa como **controlador** entre la vista y el repositorio.   | Separación vista/lógica |
 | `ui/theme.py`        | Colores de cada fase, fuentes y la hoja de estilos (QSS). Único lugar con la apariencia visual: los widgets solo llevan propiedades (`variante`, `color`...). | Configuración centralizada |
 | `ui/variables.py` · `ui/enlaces.py` | Cada campo guarda su valor en una `Variable` enlazada al widget; la lógica de las fases solo usa las variables. | Modelo–vista |
@@ -446,6 +449,33 @@ más que con CustomTkinter porque lleva Qt dentro.
 
 > El comando regenera `main.spec`. No compiles con un `main.spec` antiguo
 > (`pyinstaller main.spec`) de la versión con CustomTkinter.
+
+### Publicar una actualización (releases de GitHub)
+
+En **⚙ Configuración → General** hay un botón **«Buscar actualizaciones…»**.
+La aplicación **nunca** busca actualizaciones por su cuenta: solo al pulsarlo.
+Consulta el último *release* publicado del repositorio (`config.GITHUB_REPO`),
+y si su versión es más nueva que la instalada pregunta si se quiere
+actualizar. Si sí, descarga el `.exe` adjunto (comprobando tamaño y SHA-256),
+lo pone en lugar del actual y ofrece reiniciar la aplicación (antes se cierran
+las boletas abiertas, que avisan si tienen cambios sin guardar).
+
+Para publicar una versión nueva:
+
+1. Suba `VERSION_APP` en `src/boletas/config.py` (p. ej. `"1.1.0"`) y haga commit.
+2. Compile el `.exe` (comando de arriba).
+3. Cree el release con la etiqueta `v` + la versión y adjunte el `.exe`:
+
+   ```bash
+   gh release create v1.1.0 src/dist/main.exe --title "v1.1.0" --notes "Qué cambió…"
+   ```
+
+Las notas del release se muestran al preguntar si se quiere actualizar. Los
+borradores y las pre-versiones no se ofrecen. Desde el código fuente
+(`python main.py`) no se reemplaza nada: solo se ofrece abrir la página del
+release. La carpeta del `.exe` debe permitir escribir (allí se descarga la
+versión nueva; el ejecutable anterior queda como `.old` y se borra al
+siguiente arranque).
 
 ---
 
