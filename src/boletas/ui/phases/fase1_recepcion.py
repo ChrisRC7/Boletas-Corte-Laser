@@ -47,7 +47,7 @@ class Phase1Recepcion(PhaseSection):
 
         row = self.new_row()
         nombre_entry = self.field(row, 0, 'Nombre_Usuario', "NOMBRE DEL USUARIO",
-                                  "Nombre, correo o carné", colspan=3)
+                                  "Carné o correo", colspan=3)
         al_perder_foco(nombre_entry, self._on_nombre_changed)
         nombre_entry.returnPressed.connect(self._on_nombre_changed)
 

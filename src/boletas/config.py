@@ -66,7 +66,7 @@ DENSIDAD_FILAMENTO = 1.24
 # Versión de esta aplicación. Antes de compilar un .exe para publicarlo, súbala
 # y cree en GitHub un release con la etiqueta "v" + VERSION_APP (p. ej. v1.1.0)
 # con el .exe adjunto. No es editable desde la Configuración.
-VERSION_APP = "1.0.0"
+VERSION_APP = "1.0.1"
 # Repositorio de GitHub ("dueño/nombre") donde se publican los releases.
 GITHUB_REPO = "ChrisRC7/Boletas-Corte-Laser"
 # Segundos máximos de espera al consultar o descargar una actualización.
