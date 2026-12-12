@@ -17,9 +17,10 @@ todavía no existe la base de datos, sus boletas **se importan solas** la primer
 vez; el Excel no se modifica y queda como respaldo.
 
 **Herramientas ▾ → 📊 Exportar reporte a Excel…** genera un Excel con el resumen del servicio
-(indicadores y gráficos), las estadísticas por fase, uso, material, mes,
-impresora, carrera y operador, el detalle completo de las boletas, los usuarios
-y los fallos de impresión.
+(indicadores y gráficos), las estadísticas por fase, uso, material, color, mes,
+impresora, carrera y operador (**cada tabla en su propia hoja**: «Por fase»,
+«Por uso»...), el detalle completo de las boletas, los usuarios y los fallos
+de impresión.
 
 El formulario de cada boleta imita la **boleta impresa**: todas las fases están
 en una sola vista, una debajo de otra, cada una con su barra de color que se
@@ -65,7 +66,13 @@ desplazarse a las columnas de la derecha.
 - Registra boletas con todos los datos del usuario y de la pieza.
 - Acompaña cada boleta por sus fases, **validando los campos obligatorios** al
   avanzar de fase y al guardar.
-- Calcula automáticamente el **precio** según los gramos de material.
+- Calcula automáticamente el **precio**: gramos de una pieza × precio por gramo
+  × piezas (la original + la **cantidad de copias** de la Recepción; se
+  digita 0 si es solo la original). Se recalcula al cambiar los gramos o las
+  copias; abrir una boleta vieja no cambia el precio que ya tenía guardado.
+- En el **Despegado**, la casilla **«Verificar la cantidad de piezas»** dice
+  cuántas piezas contar (p. ej. 2 copias = 3 piezas: la original y las 2
+  copias) para asegurarse de que se imprimieron todas.
 - Permite **buscar** (por ID, carné, operador o cuenta) y **filtrar por fase**.
 - En las fases de Revisión e Impresión ordena por **prioridad de impresión**
   (Curso y Evento → Asistencia → Personal; a igual prioridad, por fecha de recepción).
@@ -99,14 +106,23 @@ desplazarse a las columnas de la derecha.
   boleta nueva con toda la Recepción de la boleta seleccionada (para usuarios que traen varias impresiones), con el siguiente
   número de boleta, el siguiente número de impresión y la fecha/hora actual.
 - **Color del filamento** en la Recepción: lista con los colores disponibles del
-  material elegido (se pueden marcar como agotados en la Configuración).
+  material elegido (se pueden marcar como agotados en la Configuración). Por
+  defecto trae la lista del proveedor: 19 colores normales de PLA y ABS, 7
+  transparentes y 6 fluorescentes de PLA, y 8 de PETG y de TPU.
 - **Tipo de impresora** (MK4S, Core One Plus o Cualquiera) en la Revisión; la
   Impresión muestra dónde imprimir y solo deja elegir impresoras de ese tipo.
   Se puede desactivar desde la Configuración.
 - **Herramientas ▾ → ⚙ Configuración**: edita precio, materiales, colores, resoluciones,
-  rellenos, usos/prioridades, impresoras y tipos **sin recompilar**. Se guarda
-  en `configuracion.json` (junto a la base de datos); "Restaurar valores por defecto"
-  vuelve a lo de `config.py`.
+  rellenos, usos/prioridades, impresoras y tipos **sin recompilar**. Sin
+  servidor se guarda en `configuracion.json` (junto a la base de datos). **Con
+  el servidor de la Jetson, esos ajustes (marcados con 🔒) se comparten entre
+  todas las PCs**: se guardan en la Jetson y para cambiarlos se pide la
+  **contraseña de la configuración** (ver «Configuración compartida» más
+  abajo). Lo propio de cada PC (servidor y clave, base de datos, rutas de
+  PrusaSlicer, tiempos de espera) sigue en su `configuracion.json`.
+  "Restaurar valores por defecto" pone en la ventana los valores de
+  `config.py` (conserva el servidor y la base de datos); se aplican al pulsar
+  Guardar.
 - **Correos por Outlook**: en la Impresión, «✉ Solicitar autorización» (costo
   de la pieza; marca la confirmación por «Correo Institucional») y «✉ Correo de
   inicio» (marca la casilla de notificación de inicio; si no hay fecha/hora de
@@ -182,7 +198,7 @@ gramos/tiempo aparecen en "Sin programar".
   cambios** (`Ctrl+S`).
 - **Ahora** (junto a la fecha y hora de cada fase) pone la fecha y hora actuales.
 - Los botones de correo están junto a la casilla que marcan: en la Impresión,
-  fila **AVISO DE INICIO**; en el Despegado, junto a «Se imprimió correctamente».
+  fila **AVISO DE INICIO**; en el Despegado, debajo de «Se imprimió correctamente».
 - Al abrir una boleta existente se despliega directamente su fase actual.
 
 ### Las 6 fases
@@ -213,6 +229,7 @@ Boletas Corte Laser/
     │   ├── config.py          # Constantes: fases, columnas, opciones, precio (valores por defecto)
     │   ├── ajustes.py         # Lee/guarda configuracion.json (opciones editables sin recompilar)
     │   ├── secretos.py        # Protege la clave del servidor (DPAPI de Windows) para no guardarla en texto plano
+    │   ├── configuracion_compartida.py # Ajustes compartidos entre PCs (en la Jetson) y su contraseña (hash)
     │   ├── catalogo.py        # Consultas sobre las opciones (usos, colores, impresoras)
     │   ├── fechas.py          # Normaliza y lee fechas/horas escritas a mano
     │   ├── planificador.py    # Orden óptimo de impresión del día
@@ -391,6 +408,10 @@ no hay que instalar nada.
   Si ahí se deja un `control_impresiones.xlsx` antiguo antes del primer
   arranque, se importa solo (necesita `pip3 install openpyxl`).
 - **Clave (opcional):** una línea en `datos/clave`. Las PCs deben poner la misma.
+- **Configuración compartida:** `datos/configuracion_compartida.json` (precio,
+  materiales, colores, impresoras... de todas las PCs) y
+  `datos/contrasena_configuracion` (solo el hash PBKDF2 de la contraseña,
+  nunca la contraseña). Ver abajo.
 - **Arrancar a mano:** `~/Desktop/Programas/Boletas-Corte-Laser/jetson/iniciar_servidor.sh`
 - **Arrancar con la Jetson** (una vez, con sudo):
 
@@ -430,6 +451,36 @@ boleta nueva abierta (ese número no se llega a liberar).
 Todas las PCs deben tener la versión nueva de la app: la app y el servidor
 comparan la versión del protocolo al arrancar (ahora la 2) y avisan si no
 coinciden.
+
+### Configuración compartida y su contraseña
+
+Con servidor, los ajustes marcados con 🔒 en ⚙ Configuración (precio por
+gramo, gramos por rollo, dominio de correos, densidad, materiales, colores,
+resoluciones, rellenos, confirmación, usos y prioridades, impresoras y tipos)
+son los de la Jetson para **todas las PCs**. Cada PC los lee al arrancar, al
+abrir una boleta y al abrir la Configuración. Mientras la Jetson no tenga
+ninguno guardado, cada PC usa los suyos; la primera vez que alguien guarda un
+cambio compartido, se suben todos los de esa PC.
+
+- Para guardar un cambio compartido la app pide la **contraseña de la
+  configuración** (distinta de la clave del servidor). Si se escribe mal, no
+  se guarda nada (y el servidor espera 1 s antes de responder). Cambiar solo
+  algo de esta PC no la pide.
+- **La primera vez** (la Jetson todavía no tiene contraseña), la app pide
+  definir una al guardar el primer cambio compartido.
+- Se cambia con **🔒 Cambiar contraseña…** en la Configuración (pide la actual).
+- **Si se olvida**, se define otra en la Jetson (por SSH):
+
+  ```bash
+  ~/Desktop/Programas/Boletas-Corte-Laser/jetson/iniciar_servidor.sh --definir-contrasena-config
+  ```
+
+  (pide la contraseña nueva dos veces y termina; no hace falta detener el servidor).
+
+Un servidor de una versión anterior no tiene configuración compartida: la app
+lo detecta y sigue usando la de cada PC. **Actualice el servidor antes de
+instalar la app nueva en las PCs**: el servidor anterior tampoco guarda la
+casilla nueva «Verificar la cantidad de piezas» al editar una boleta.
 
 ---
 

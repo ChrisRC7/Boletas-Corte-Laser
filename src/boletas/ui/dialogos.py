@@ -4,7 +4,7 @@ Envuelven `QMessageBox` y `QFileDialog` para que todas las ventanas pregunten
 y avisen igual (botones «Aceptar», «Sí», «No»).
 """
 
-from PySide6.QtWidgets import QFileDialog, QMessageBox
+from PySide6.QtWidgets import QFileDialog, QInputDialog, QLineEdit, QMessageBox
 
 
 def _mensaje(padre, icono, titulo, texto):
@@ -35,6 +35,19 @@ def confirmar(padre, titulo, texto, advertencia=False):
     caja.setEscapeButton(no)
     caja.exec()
     return caja.clickedButton() is si
+
+
+def contrasena(padre, titulo, texto):
+    """Pide una contraseña (se escribe oculta). Devuelve el texto, o None si se canceló."""
+    dialogo = QInputDialog(padre)
+    dialogo.setWindowTitle(titulo)
+    dialogo.setLabelText(texto)
+    dialogo.setTextEchoMode(QLineEdit.EchoMode.Password)
+    dialogo.setOkButtonText("Aceptar")
+    dialogo.setCancelButtonText("Cancelar")
+    if not dialogo.exec():
+        return None
+    return dialogo.textValue()
 
 
 def _filtros(tipos):

@@ -81,6 +81,7 @@ src/main.py                 → boletas.ui.main_window.ejecutar(): QApplication 
 src/boletas/config.py       → FASES, COLUMNAS, REQUIRED_FIELDS, opciones, precio (valores por defecto)
 src/boletas/ajustes.py      → configuracion.json: opciones editables desde la UI, sin recompilar (la clave del servidor va protegida)
 src/boletas/secretos.py     → protege la clave del servidor con DPAPI de Windows (ctypes, sin UI)
+src/boletas/configuracion_compartida.py → ajustes compartidos entre PCs (en la Jetson, `/configuracion`) y hash de su contraseña
 src/boletas/catalogo.py     → consultas sobre opciones (usos/prioridad, colores, impresoras, obligatorios)
 src/boletas/fechas.py       → normaliza y lee fechas/horas escritas a mano (sin UI)
 src/boletas/planificador.py → orden óptimo de impresión del día (sin UI)
@@ -151,7 +152,8 @@ de datos no importa nada de la UI.
   `Fase Actual` de la base de datos: renombrar una fase implica migrar los datos
   existentes.
 - Los módulos que importa el servidor (`servidor`, `protocolo`, `repository`,
-  `repositorio_base`, `config`, `catalogo`, `fechas`, `excel_antiguo`) deben
+  `repositorio_base`, `config`, `catalogo`, `fechas`, `excel_antiguo`,
+  `configuracion_compartida`) deben
   seguir funcionando en **Python 3.6** (la Jetson): nada de `:=`,
   `dataclasses`, `ThreadingHTTPServer`, `removeprefix`, `dict | dict`...
 - Errores de datos: el repositorio lanza `ErrorDatos` (mensaje legible), la UI

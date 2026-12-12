@@ -49,6 +49,8 @@ class App(QMainWindow):
     """Ventana principal de la aplicación de Control de Impresiones."""
 
     FILTRO_TODOS = "Todos"
+    # Si el servidor ya tiene contraseña de la configuración compartida.
+    config_con_contrasena = False
 
     def __init__(self):
         super().__init__()
@@ -67,6 +69,10 @@ class App(QMainWindow):
             # encima): se avisa y se cierra, en vez de fallar sin mensaje.
             dialogos.error(None, "No se pudieron abrir los datos", f"{error}\n\nLa aplicación se cerrará.")
             raise SystemExit(1) from None
+        # Con servidor, la configuración compartida (precio, colores...) es la de la Jetson.
+        aviso_compartida = self.sincronizar_configuracion()
+        if aviso_compartida:
+            error_ajustes = "\n\n".join(filter(None, [error_ajustes, aviso_compartida]))
         self.usuarios = UsuarioService(self.repo, DirectorioAD())
 
         self.create_widgets()
@@ -305,6 +311,7 @@ class App(QMainWindow):
     # --- Acciones sobre una boleta ----------------------------------------
     def _abrir_formulario(self, boleta_id=None, copiar_de=None):
         """Abre una boleta (nueva, existente o copia). No se muestra si la boleta no existe."""
+        self.sincronizar_configuracion()  # Por si otra PC cambió el precio o las opciones.
         formulario = BoletaForm(self, boleta_id=boleta_id, copiar_de=copiar_de)
         if formulario.cargada:
             formulario.mostrar()
@@ -386,6 +393,19 @@ class App(QMainWindow):
                 dialogos.error(self, "Reporte", f"No se pudo abrir el reporte: {error}")
         elif sys.platform != "win32":
             dialogos.info(self, "Reporte", f"Reporte guardado en:\n{ruta}")
+
+    # --- Configuración compartida -----------------------------------------
+    def sincronizar_configuracion(self):
+        """Aplica la configuración compartida del servidor. Devuelve un aviso (o None).
+
+        Si el servidor no responde se sigue con la configuración que ya se
+        tenía (la acción que se iba a hacer avisará del problema de conexión).
+        """
+        try:
+            self.config_con_contrasena, aviso = ajustes.sincronizar(self.repo)
+        except ErrorDatos as error:
+            return f"No se pudo leer la configuración compartida del servidor: {error}"
+        return aviso
 
     # --- API usada por BoletaForm -----------------------------------------
     def reservar_numero(self, parent=None):
