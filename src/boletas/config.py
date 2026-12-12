@@ -229,32 +229,30 @@ RESOLUCION_DEFAULT = '0.2'
 RELLENO_OPTIONS = [0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100]
 RELLENO_DEFAULT = '10'
 
-# Colores de filamento por material. `disponible` = False lo oculta de la
-# lista (p. ej. cuando se acaba ese color). Un material sin colores (como
-# "Otro") permite escribir el color a mano.
+# Colores de filamento por material: los de la lista del proveedor, con su
+# nombre en inglés. `disponible` = False lo oculta de la lista (p. ej. cuando
+# se acaba ese color). Un material sin colores (como "ASA" u "Otro") permite
+# escribir el color a mano.
 def _colores(*nombres):
     return [{"color": nombre, "disponible": True} for nombre in nombres]
 
 
-# Los 19 colores normales del proveedor (PLA y ABS).
+# Los 19 colores normales del proveedor (PLA y ABS), en el orden de su lista.
 _COLORES_NORMALES = (
-    "Negro", "Blanco", "Gris", "Plateado", "Rojo", "Azul", "Verde", "Amarillo",
-    "Piel", "Verde césped", "Fucsia", "Morado", "Dorado claro", "Cian", "Azul grisáceo",
-    "Naranja", "Rosado", "Café", "Dorado",
+    "White", "Skin", "Yellow", "Green", "Grass Green", "Fuchsia", "Purple",
+    "Silver", "Grey", "Light Gold", "Cyan", "Blue", "Blue Grey", "Orange",
+    "Pink", "Coffee", "Gold", "Black", "Red",
 )
 
 COLORES_POR_MATERIAL = {
     "PLA": _colores(*_COLORES_NORMALES,
-                    "Amarillo transparente", "Azul transparente", "Verde transparente",
-                    "Morado transparente", "Rojo transparente", "Naranja transparente",
-                    "Blanco transparente",
-                    "Amarillo fluorescente", "Azul fluorescente", "Verde fluorescente",
-                    "Morado fluorescente", "Rojo fluorescente", "Naranja fluorescente"),
-    "PETG": _colores("Negro", "Blanco", "Transparente", "Azul", "Verde", "Rojo", "Naranja",
-                     "Plateado", "Gris"),
+                    "Transparent Yellow", "Transparent Blue", "Transparent Green", "Transparent Purple",
+                    "Transparent Red", "Transparent Orange", "Transparent White",
+                    "Fluorescent Yellow", "Fluorescent Blue", "Fluorescent Green", "Fluorescent Purple",
+                    "Fluorescent Red", "Fluorescent Orange"),
+    "PETG": _colores("Black", "White", "Blue", "Green", "Red", "Orange", "Silver", "Gray"),
     "ABS": _colores(*_COLORES_NORMALES),
-    "Flex (TPU)": _colores("Negro", "Blanco", "Rojo", "Azul", "Verde", "Naranja", "Gris", "Amarillo"),
-    "ASA": _colores("Negro"),
+    "Flex (TPU)": _colores("White", "Red", "Blue", "Green", "Black", "Orange", "Gray", "Yellow"),
 }
 
 # --- Impresoras -------------------------------------------------------------

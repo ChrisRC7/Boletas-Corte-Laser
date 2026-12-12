@@ -1,282 +1,282 @@
-"""Servidor de boletas para la Jetson: dueño único de la base de datos SQLite.
-
-Las PCs del laboratorio no abren el archivo `.db`: le piden los datos a este
-servidor por HTTP (`repositorio_remoto.py`). Así solo un proceso escribe en
-SQLite y el número de cada boleta nueva se reserva aquí, dentro de una
-transacción, en cuanto una PC abre el formulario: si dos PCs crean una boleta
-al mismo tiempo, una recibe el 4 y la otra el 5, nunca las dos el 4.
-
-Uso (en la Jetson, desde la carpeta `src`):
-
-    python3 -m boletas.servidor --db /ruta/control_impresiones.db [--puerto 8765] [--clave CLAVE]
-
-o con `jetson/iniciar_servidor.sh`, que usa la carpeta `datos/` junto al
-programa (ver `jetson/boletas-servidor.service` para arrancarlo con la Jetson).
-
-También guarda la configuración compartida de las PCs (precio, colores,
-impresoras...) junto a la base de datos; ver `configuracion_compartida.py`.
-`--definir-contrasena-config` pide la contraseña nueva de esa configuración
-por la consola, la guarda y termina.
-
-Escucha en todas las interfaces (red local y Tailscale). Solo usa la
-biblioteca estándar (no necesita PySide6 ni openpyxl, salvo para importar un
-Excel antiguo) y es compatible con Python 3.6, la versión de las Jetson Nano
-con JetPack 4.
-"""
-
-import argparse
-import getpass
-import hmac
-import json
-import os
-import socketserver
-import sys
-import threading
-import time
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from urllib.parse import parse_qs, unquote, urlsplit
-
-from . import config, protocolo
-from .configuracion_compartida import AlmacenConfiguracion, ContrasenaIncorrecta, ErrorConfiguracion
-from .repository import BoletaRepository
-from .repositorio_base import ErrorDatos
-
-# Tamaño máximo aceptado para el cuerpo de una petición (una boleta ocupa unos pocos KB).
-MAX_CUERPO = 5 * 1024 * 1024
-
-
-class _ErrorPeticion(Exception):
-    """Petición inválida: se responde con `estado` y el mensaje."""
-
-    def __init__(self, estado, mensaje):
-        super().__init__(mensaje)
-        self.estado = estado
-
-
-class ServidorBoletas(socketserver.ThreadingMixIn, HTTPServer):
-    """HTTPServer que atiende cada petición en su hilo (ThreadingHTTPServer es de Python 3.7)."""
-
-    daemon_threads = True
-    allow_reuse_address = True
-    # Conexiones en espera (el valor por defecto, 5, rechaza conexiones si
-    # varias PCs refrescan a la vez).
-    request_queue_size = 128
-
-    def __init__(self, direccion, repositorio, clave="", almacen=None):
-        HTTPServer.__init__(self, direccion, _Manejador)
-        self.repo = repositorio
-        self.clave = clave or ""
-        # Configuración compartida entre las PCs (junto a la base de datos).
-        self.almacen = almacen or AlmacenConfiguracion(_carpeta_de(repositorio.db_file))
-        # SQLite ya serializa las escrituras (BEGIN IMMEDIATE); este candado evita
-        # además que los hilos de este proceso esperen el bloqueo del archivo.
-        self.candado_escritura = threading.Lock()
-
-
-class _Manejador(BaseHTTPRequestHandler):
-    """Traduce cada petición HTTP a una llamada del repositorio."""
-
-    server_version = "BoletasLAIMI/%d" % protocolo.VERSION
-
-    # --- Métodos HTTP -------------------------------------------------------
-    def do_GET(self):
-        self._atender(self._get)
-
-    def do_POST(self):
-        self._atender(self._post)
-
-    def do_PUT(self):
-        self._atender(self._put)
-
-    def do_DELETE(self):
-        self._atender(self._delete)
-
-    # --- Rutas --------------------------------------------------------------
-    def _get(self, ruta, consulta):
-        repo = self.server.repo
-        if ruta == protocolo.RUTA_SALUD:
-            return {"version": protocolo.VERSION, "configuracion": True}
-        if ruta == protocolo.RUTA_CONFIGURACION:
-            almacen = self.server.almacen
-            return {"valores": almacen.leer(), "con_contrasena": almacen.tiene_contrasena()}
-        if ruta == protocolo.RUTA_BOLETAS:
-            fase = consulta.get("fase")
-            return repo._de_fase(fase) if fase is not None else repo.all()
-        if ruta.startswith(protocolo.RUTA_BOLETAS + "/"):
-            boleta = repo.get_by_id(self._id_de(ruta))
-            if boleta is None:
-                raise _ErrorPeticion(404, "La boleta no existe.")
-            return boleta
-        if ruta == protocolo.RUTA_SIGUIENTE:
-            return {"id": repo.get_next_id()}
-        if ruta == protocolo.RUTA_NUMERO_IMPRESION:
-            try:
-                boleta_id = int(consulta.get("id", ""))
-            except ValueError:
-                raise _ErrorPeticion(400, "Falta el número de boleta.")
-            return {"numero": repo.numero_impresion(consulta.get("carne", ""), boleta_id)}
-        raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
-
-    def _post(self, ruta, _consulta):
-        if ruta == protocolo.RUTA_RESERVAS:
-            with self.server.candado_escritura:
-                return {"id": self.server.repo.reservar_numero()}
-        if ruta != protocolo.RUTA_BOLETAS:
-            raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
-        registro = self._cuerpo()
-        with self.server.candado_escritura:
-            nuevo = self.server.repo.add(registro)
-        return {"id": nuevo, "registro": registro}
-
-    def _put(self, ruta, _consulta):
-        if ruta == protocolo.RUTA_CONFIGURACION:
-            return self._guardar_configuracion(self._cuerpo())
-        if not ruta.startswith(protocolo.RUTA_BOLETAS + "/"):
-            raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
-        boleta_id = self._id_de(ruta)
-        campos = self._cuerpo()
-        with self.server.candado_escritura:
-            encontrada = self.server.repo.update(boleta_id, campos)
-        return {"encontrada": bool(encontrada)}
-
-    def _delete(self, ruta, _consulta):
-        if not ruta.startswith(protocolo.RUTA_RESERVAS + "/"):
-            raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
-        boleta_id = self._id_de(ruta)
-        with self.server.candado_escritura:
-            liberada = self.server.repo.liberar_numero(boleta_id)
-        return {"liberada": bool(liberada)}
-
-    def _guardar_configuracion(self, datos):
-        try:
-            with self.server.candado_escritura:
-                valores = self.server.almacen.guardar(datos.get("valores"), str(datos.get("contrasena") or ""),
-                                                      str(datos.get("contrasena_nueva") or "") or None)
-        except ContrasenaIncorrecta as error:
-            # Frena a quien pruebe contraseñas al azar (fuera del candado: no detiene a las demás PCs).
-            time.sleep(1)
-            raise _ErrorPeticion(403, str(error))
-        except ErrorConfiguracion as error:
-            raise _ErrorPeticion(400, str(error))
-        self.log_message("Configuración compartida guardada desde %s", self.client_address[0])
-        return {"valores": valores}
-
-    # --- Ayudantes ----------------------------------------------------------
-    def _atender(self, accion):
-        try:
-            self._revisar_clave()
-            partes = urlsplit(self.path)
-            consulta = {clave: valores[-1] for clave, valores in parse_qs(partes.query).items()}
-            self._responder(200, accion(unquote(partes.path).rstrip("/") or "/", consulta))
-        except _ErrorPeticion as error:
-            self._responder(error.estado, {"error": str(error)})
-        except ErrorDatos as error:
-            self._responder(500, {"error": str(error)})
-        except Exception as error:  # Nunca tumbar el servidor por una petición.
-            self.log_error("Error inesperado: %r", error)
-            self._responder(500, {"error": "Error inesperado en el servidor: %s" % error})
-
-    def _revisar_clave(self):
-        clave = self.server.clave
-        recibida = self.headers.get(protocolo.CABECERA_CLAVE, "")
-        if clave and not hmac.compare_digest(recibida.encode("utf-8"), clave.encode("utf-8")):
-            raise _ErrorPeticion(401, "La clave del servidor no coincide. Revise «Clave del servidor» "
-                                      "en ⚙ Configuración.")
-
-    @staticmethod
-    def _id_de(ruta):
-        try:
-            return int(ruta.rsplit("/", 1)[1])
-        except ValueError:
-            raise _ErrorPeticion(400, "Número de boleta inválido.")
-
-    def _cuerpo(self):
-        try:
-            largo = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            largo = -1
-        if largo < 0 or largo > MAX_CUERPO:
-            raise _ErrorPeticion(400, "Petición demasiado grande o sin largo.")
-        try:
-            datos = json.loads(self.rfile.read(largo).decode("utf-8"))
-        except (ValueError, UnicodeDecodeError):
-            raise _ErrorPeticion(400, "Los datos enviados no son JSON válido.")
-        if not isinstance(datos, dict):
-            raise _ErrorPeticion(400, "Se esperaba un objeto JSON.")
-        return datos
-
-    def _responder(self, estado, contenido):
-        cuerpo = json.dumps(contenido, ensure_ascii=False).encode("utf-8")
-        self.send_response(estado)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(cuerpo)))
-        self.end_headers()
-        self.wfile.write(cuerpo)
-
-
-def _carpeta_de(db_file):
-    return os.path.dirname(os.path.abspath(db_file))
-
-
-def definir_contrasena_config(db_file):
-    """Pide por la consola la contraseña nueva de la configuración compartida y la guarda (hash)."""
-    almacen = AlmacenConfiguracion(_carpeta_de(db_file))
-    nueva = getpass.getpass("Contraseña nueva de la configuración: ")
-    if nueva != getpass.getpass("Repítala: "):
-        print("Las contraseñas no coinciden; no se cambió nada.", file=sys.stderr)
-        return 1
-    try:
-        almacen.definir_contrasena(nueva)
-    except ErrorConfiguracion as error:
-        print(str(error), file=sys.stderr)
-        return 1
-    print("Contraseña de la configuración guardada en %s." % almacen.ruta_contrasena)
-    return 0
-
-
-def crear_servidor(db_file, puerto=None, clave="", host="0.0.0.0"):
-    """Prepara la base de datos (crea / migra / importa el Excel) y devuelve el servidor listo."""
-    repo = BoletaRepository(db_file=db_file)
-    repo.load()
-    servidor = ServidorBoletas((host, config.SERVIDOR_PUERTO if puerto is None else puerto), repo, clave)
-    return servidor
-
-
-def main(argumentos=None):
-    parser = argparse.ArgumentParser(description="Servidor de boletas del LAIMI (para la Jetson).")
-    parser.add_argument("--db", default=config.DB_FILE, help="archivo SQLite de las boletas")
-    parser.add_argument("--excel", default=None,
-                        help="Excel antiguo a importar si la base de datos todavía no existe")
-    parser.add_argument("--puerto", type=int, default=config.SERVIDOR_PUERTO)
-    parser.add_argument("--host", default="0.0.0.0", help="interfaz donde escuchar (todas por defecto)")
-    parser.add_argument("--clave", default=os.environ.get("BOLETAS_CLAVE", ""),
-                        help="clave que deben enviar las PCs (por defecto, la variable BOLETAS_CLAVE; "
-                             "vacío = sin clave)")
-    parser.add_argument("--definir-contrasena-config", action="store_true",
-                        help="pide la contraseña nueva de la configuración compartida, la guarda y termina")
-    args = parser.parse_args(argumentos)
-
-    if args.definir_contrasena_config:
-        return definir_contrasena_config(args.db)
-
-    if args.excel:
-        config.EXCEL_FILE = args.excel
-    try:
-        servidor = crear_servidor(args.db, args.puerto, args.clave, args.host)
-    except ErrorDatos as error:
-        print("No se pudo abrir la base de datos: %s" % error, file=sys.stderr)
-        return 1
-    if servidor.repo.importadas is not None:
-        print("Se importaron %d boletas del Excel." % servidor.repo.importadas)
-    print("Servidor de boletas en http://%s:%d  (base de datos: %s)" % (args.host, args.puerto, args.db))
-    try:
-        servidor.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        servidor.server_close()
-    return 0
-
-
-if __name__ == "__main__":
-    sys.exit(main())
+"""Servidor de boletas para la Jetson: dueño único de la base de datos SQLite.
+
+Las PCs del laboratorio no abren el archivo `.db`: le piden los datos a este
+servidor por HTTP (`repositorio_remoto.py`). Así solo un proceso escribe en
+SQLite y el número de cada boleta nueva se reserva aquí, dentro de una
+transacción, en cuanto una PC abre el formulario: si dos PCs crean una boleta
+al mismo tiempo, una recibe el 4 y la otra el 5, nunca las dos el 4.
+
+Uso (en la Jetson, desde la carpeta `src`):
+
+    python3 -m boletas.servidor --db /ruta/control_impresiones.db [--puerto 8765] [--clave CLAVE]
+
+o con `jetson/iniciar_servidor.sh`, que usa la carpeta `datos/` junto al
+programa (ver `jetson/boletas-servidor.service` para arrancarlo con la Jetson).
+
+También guarda la configuración compartida de las PCs (precio, colores,
+impresoras...) junto a la base de datos; ver `configuracion_compartida.py`.
+`--definir-contrasena-config` pide la contraseña nueva de esa configuración
+por la consola, la guarda y termina.
+
+Escucha en todas las interfaces (red local y Tailscale). Solo usa la
+biblioteca estándar (no necesita PySide6 ni openpyxl, salvo para importar un
+Excel antiguo) y es compatible con Python 3.6, la versión de las Jetson Nano
+con JetPack 4.
+"""
+
+import argparse
+import getpass
+import hmac
+import json
+import os
+import socketserver
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from urllib.parse import parse_qs, unquote, urlsplit
+
+from . import config, protocolo
+from .configuracion_compartida import AlmacenConfiguracion, ContrasenaIncorrecta, ErrorConfiguracion
+from .repository import BoletaRepository
+from .repositorio_base import ErrorDatos
+
+# Tamaño máximo aceptado para el cuerpo de una petición (una boleta ocupa unos pocos KB).
+MAX_CUERPO = 5 * 1024 * 1024
+
+
+class _ErrorPeticion(Exception):
+    """Petición inválida: se responde con `estado` y el mensaje."""
+
+    def __init__(self, estado, mensaje):
+        super().__init__(mensaje)
+        self.estado = estado
+
+
+class ServidorBoletas(socketserver.ThreadingMixIn, HTTPServer):
+    """HTTPServer que atiende cada petición en su hilo (ThreadingHTTPServer es de Python 3.7)."""
+
+    daemon_threads = True
+    allow_reuse_address = True
+    # Conexiones en espera (el valor por defecto, 5, rechaza conexiones si
+    # varias PCs refrescan a la vez).
+    request_queue_size = 128
+
+    def __init__(self, direccion, repositorio, clave="", almacen=None):
+        HTTPServer.__init__(self, direccion, _Manejador)
+        self.repo = repositorio
+        self.clave = clave or ""
+        # Configuración compartida entre las PCs (junto a la base de datos).
+        self.almacen = almacen or AlmacenConfiguracion(_carpeta_de(repositorio.db_file))
+        # SQLite ya serializa las escrituras (BEGIN IMMEDIATE); este candado evita
+        # además que los hilos de este proceso esperen el bloqueo del archivo.
+        self.candado_escritura = threading.Lock()
+
+
+class _Manejador(BaseHTTPRequestHandler):
+    """Traduce cada petición HTTP a una llamada del repositorio."""
+
+    server_version = "BoletasLAIMI/%d" % protocolo.VERSION
+
+    # --- Métodos HTTP -------------------------------------------------------
+    def do_GET(self):
+        self._atender(self._get)
+
+    def do_POST(self):
+        self._atender(self._post)
+
+    def do_PUT(self):
+        self._atender(self._put)
+
+    def do_DELETE(self):
+        self._atender(self._delete)
+
+    # --- Rutas --------------------------------------------------------------
+    def _get(self, ruta, consulta):
+        repo = self.server.repo
+        if ruta == protocolo.RUTA_SALUD:
+            return {"version": protocolo.VERSION, "configuracion": True}
+        if ruta == protocolo.RUTA_CONFIGURACION:
+            almacen = self.server.almacen
+            return {"valores": almacen.leer(), "con_contrasena": almacen.tiene_contrasena()}
+        if ruta == protocolo.RUTA_BOLETAS:
+            fase = consulta.get("fase")
+            return repo._de_fase(fase) if fase is not None else repo.all()
+        if ruta.startswith(protocolo.RUTA_BOLETAS + "/"):
+            boleta = repo.get_by_id(self._id_de(ruta))
+            if boleta is None:
+                raise _ErrorPeticion(404, "La boleta no existe.")
+            return boleta
+        if ruta == protocolo.RUTA_SIGUIENTE:
+            return {"id": repo.get_next_id()}
+        if ruta == protocolo.RUTA_NUMERO_IMPRESION:
+            try:
+                boleta_id = int(consulta.get("id", ""))
+            except ValueError:
+                raise _ErrorPeticion(400, "Falta el número de boleta.")
+            return {"numero": repo.numero_impresion(consulta.get("carne", ""), boleta_id)}
+        raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
+
+    def _post(self, ruta, _consulta):
+        if ruta == protocolo.RUTA_RESERVAS:
+            with self.server.candado_escritura:
+                return {"id": self.server.repo.reservar_numero()}
+        if ruta != protocolo.RUTA_BOLETAS:
+            raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
+        registro = self._cuerpo()
+        with self.server.candado_escritura:
+            nuevo = self.server.repo.add(registro)
+        return {"id": nuevo, "registro": registro}
+
+    def _put(self, ruta, _consulta):
+        if ruta == protocolo.RUTA_CONFIGURACION:
+            return self._guardar_configuracion(self._cuerpo())
+        if not ruta.startswith(protocolo.RUTA_BOLETAS + "/"):
+            raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
+        boleta_id = self._id_de(ruta)
+        campos = self._cuerpo()
+        with self.server.candado_escritura:
+            encontrada = self.server.repo.update(boleta_id, campos)
+        return {"encontrada": bool(encontrada)}
+
+    def _delete(self, ruta, _consulta):
+        if not ruta.startswith(protocolo.RUTA_RESERVAS + "/"):
+            raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
+        boleta_id = self._id_de(ruta)
+        with self.server.candado_escritura:
+            liberada = self.server.repo.liberar_numero(boleta_id)
+        return {"liberada": bool(liberada)}
+
+    def _guardar_configuracion(self, datos):
+        try:
+            with self.server.candado_escritura:
+                valores = self.server.almacen.guardar(datos.get("valores"), str(datos.get("contrasena") or ""),
+                                                      str(datos.get("contrasena_nueva") or "") or None)
+        except ContrasenaIncorrecta as error:
+            # Frena a quien pruebe contraseñas al azar (fuera del candado: no detiene a las demás PCs).
+            time.sleep(1)
+            raise _ErrorPeticion(403, str(error))
+        except ErrorConfiguracion as error:
+            raise _ErrorPeticion(400, str(error))
+        self.log_message("Configuración compartida guardada desde %s", self.client_address[0])
+        return {"valores": valores}
+
+    # --- Ayudantes ----------------------------------------------------------
+    def _atender(self, accion):
+        try:
+            self._revisar_clave()
+            partes = urlsplit(self.path)
+            consulta = {clave: valores[-1] for clave, valores in parse_qs(partes.query).items()}
+            self._responder(200, accion(unquote(partes.path).rstrip("/") or "/", consulta))
+        except _ErrorPeticion as error:
+            self._responder(error.estado, {"error": str(error)})
+        except ErrorDatos as error:
+            self._responder(500, {"error": str(error)})
+        except Exception as error:  # Nunca tumbar el servidor por una petición.
+            self.log_error("Error inesperado: %r", error)
+            self._responder(500, {"error": "Error inesperado en el servidor: %s" % error})
+
+    def _revisar_clave(self):
+        clave = self.server.clave
+        recibida = self.headers.get(protocolo.CABECERA_CLAVE, "")
+        if clave and not hmac.compare_digest(recibida.encode("utf-8"), clave.encode("utf-8")):
+            raise _ErrorPeticion(401, "La clave del servidor no coincide. Revise «Clave del servidor» "
+                                      "en ⚙ Configuración.")
+
+    @staticmethod
+    def _id_de(ruta):
+        try:
+            return int(ruta.rsplit("/", 1)[1])
+        except ValueError:
+            raise _ErrorPeticion(400, "Número de boleta inválido.")
+
+    def _cuerpo(self):
+        try:
+            largo = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            largo = -1
+        if largo < 0 or largo > MAX_CUERPO:
+            raise _ErrorPeticion(400, "Petición demasiado grande o sin largo.")
+        try:
+            datos = json.loads(self.rfile.read(largo).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            raise _ErrorPeticion(400, "Los datos enviados no son JSON válido.")
+        if not isinstance(datos, dict):
+            raise _ErrorPeticion(400, "Se esperaba un objeto JSON.")
+        return datos
+
+    def _responder(self, estado, contenido):
+        cuerpo = json.dumps(contenido, ensure_ascii=False).encode("utf-8")
+        self.send_response(estado)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(cuerpo)))
+        self.end_headers()
+        self.wfile.write(cuerpo)
+
+
+def _carpeta_de(db_file):
+    return os.path.dirname(os.path.abspath(db_file))
+
+
+def definir_contrasena_config(db_file):
+    """Pide por la consola la contraseña nueva de la configuración compartida y la guarda (hash)."""
+    almacen = AlmacenConfiguracion(_carpeta_de(db_file))
+    nueva = getpass.getpass("Contraseña nueva de la configuración: ")
+    if nueva != getpass.getpass("Repítala: "):
+        print("Las contraseñas no coinciden; no se cambió nada.", file=sys.stderr)
+        return 1
+    try:
+        almacen.definir_contrasena(nueva)
+    except ErrorConfiguracion as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    print("Contraseña de la configuración guardada en %s." % almacen.ruta_contrasena)
+    return 0
+
+
+def crear_servidor(db_file, puerto=None, clave="", host="0.0.0.0"):
+    """Prepara la base de datos (crea / migra / importa el Excel) y devuelve el servidor listo."""
+    repo = BoletaRepository(db_file=db_file)
+    repo.load()
+    servidor = ServidorBoletas((host, config.SERVIDOR_PUERTO if puerto is None else puerto), repo, clave)
+    return servidor
+
+
+def main(argumentos=None):
+    parser = argparse.ArgumentParser(description="Servidor de boletas del LAIMI (para la Jetson).")
+    parser.add_argument("--db", default=config.DB_FILE, help="archivo SQLite de las boletas")
+    parser.add_argument("--excel", default=None,
+                        help="Excel antiguo a importar si la base de datos todavía no existe")
+    parser.add_argument("--puerto", type=int, default=config.SERVIDOR_PUERTO)
+    parser.add_argument("--host", default="0.0.0.0", help="interfaz donde escuchar (todas por defecto)")
+    parser.add_argument("--clave", default=os.environ.get("BOLETAS_CLAVE", ""),
+                        help="clave que deben enviar las PCs (por defecto, la variable BOLETAS_CLAVE; "
+                             "vacío = sin clave)")
+    parser.add_argument("--definir-contrasena-config", action="store_true",
+                        help="pide la contraseña nueva de la configuración compartida, la guarda y termina")
+    args = parser.parse_args(argumentos)
+
+    if args.definir_contrasena_config:
+        return definir_contrasena_config(args.db)
+
+    if args.excel:
+        config.EXCEL_FILE = args.excel
+    try:
+        servidor = crear_servidor(args.db, args.puerto, args.clave, args.host)
+    except ErrorDatos as error:
+        print("No se pudo abrir la base de datos: %s" % error, file=sys.stderr)
+        return 1
+    if servidor.repo.importadas is not None:
+        print("Se importaron %d boletas del Excel." % servidor.repo.importadas)
+    print("Servidor de boletas en http://%s:%d  (base de datos: %s)" % (args.host, args.puerto, args.db))
+    try:
+        servidor.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        servidor.server_close()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

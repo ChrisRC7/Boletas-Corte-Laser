@@ -107,8 +107,10 @@ desplazarse a las columnas de la derecha.
   número de boleta, el siguiente número de impresión y la fecha/hora actual.
 - **Color del filamento** en la Recepción: lista con los colores disponibles del
   material elegido (se pueden marcar como agotados en la Configuración). Por
-  defecto trae la lista del proveedor: 19 colores normales de PLA y ABS, 7
-  transparentes y 6 fluorescentes de PLA, y 8 de PETG y de TPU.
+  defecto trae solo la lista del proveedor, con los nombres en inglés: 19
+  colores normales de PLA y ABS, 7 transparentes y 6 fluorescentes de PLA, y 8
+  de PETG y de TPU (ASA no tiene: el color se escribe a mano). Al instalar la
+  v1.1.0, una configuración guardada antes pasa una vez a esta lista.
 - **Tipo de impresora** (MK4S, Core One Plus o Cualquiera) en la Revisión; la
   Impresión muestra dónde imprimir y solo deja elegir impresoras de ese tipo.
   Se puede desactivar desde la Configuración.
