@@ -4,8 +4,10 @@
 
 - **Resumen**: indicadores principales (boletas, entregas, material, horas,
   monto...) y los gráficos.
-- **Estadísticas**: las tablas de los gráficos (por fase, uso, material, color,
-  mes, impresora, carrera y operador).
+- **Por fase**, **Por uso**, **Por material**, **Por color**, **Por mes**,
+  **Por impresora**, **Por carrera** y **Por operador**: las tablas de los
+  gráficos, cada una en su propia hoja (así una tabla larga no obliga a
+  bajar para encontrar la siguiente).
 - **Boletas**: el detalle completo, una fila por boleta con todas sus columnas
   (números y fechas como tales, para poder filtrar y sumar en Excel).
 - **Usuarios**: una fila por usuario con sus totales.
@@ -21,7 +23,7 @@ from openpyxl import Workbook
 from openpyxl.chart import BarChart, Reference
 from openpyxl.chart.label import DataLabelList
 from openpyxl.chart.shapes import GraphicalProperties
-from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
@@ -82,7 +84,7 @@ def generar(registros, ruta, generado=None):
     libro = Workbook()
     hoja_resumen = libro.active
     hoja_resumen.title = "Resumen"
-    tablas = _hoja_estadisticas(libro.create_sheet("Estadísticas"), resumen)
+    tablas = _hojas_estadisticas(libro, resumen)
     _hoja_resumen(hoja_resumen, resumen, tablas, generado)
     _hoja_boletas(libro.create_sheet("Boletas"), resumen, registros)
     _hoja_usuarios(libro.create_sheet("Usuarios"), resumen)
@@ -168,55 +170,43 @@ def _periodo(resumen):
             f"al {resumen.hasta.strftime(config.FORMATO_FECHA)}")
 
 
-# --- Hoja «Estadísticas» -----------------------------------------------------------
-def _hoja_estadisticas(hoja, resumen):
-    """Escribe las tablas de los desgloses. Devuelve {nombre: (fila de encabezado, última fila)}."""
-    _titulo_hoja(hoja, "Estadísticas", "Tablas de los gráficos del Resumen. Material, horas y monto no "
-                                       "incluyen las boletas canceladas.", 5)
-    for columna, ancho in zip("ABCDE", (38, 14, 16, 16, 14)):
-        hoja.column_dimensions[columna].width = ancho
+# --- Hojas de estadísticas (una por tabla) ----------------------------------------------
+# (clave, nombre de la hoja, título, encabezados, atributo de `resumen`, formatos por columna)
+ESTADISTICAS = [
+    ("fase", "Por fase", "Boletas por fase actual", ["Fase", "Boletas"], "por_fase", {1: FORMATO_ENTERO}),
+    ("uso", "Por uso", "Boletas por tipo de uso", ["Uso", "Boletas", "Material (g)", "Monto (₡)"], "por_uso",
+     {1: FORMATO_ENTERO, 2: FORMATO_GRAMOS, 3: FORMATO_MONTO}),
+    ("material", "Por material", "Material", ["Material", "Boletas", "Material (g)"], "por_material",
+     {1: FORMATO_ENTERO, 2: FORMATO_GRAMOS}),
+    ("color", "Por color", "Material y color del filamento", ["Filamento", "Boletas", "Material (g)"],
+     "por_color", {1: FORMATO_ENTERO, 2: FORMATO_GRAMOS}),
+    ("mes", "Por mes", "Por mes de recepción", ["Mes", "Boletas", "Material (g)", "Monto (₡)", "Horas"],
+     "por_mes", {1: FORMATO_ENTERO, 2: FORMATO_GRAMOS, 3: FORMATO_MONTO, 4: FORMATO_HORAS}),
+    ("impresora", "Por impresora", "Por impresora (incluye trabajos cancelados)",
+     ["Impresora", "Trabajos", "Horas", "Material (g)"], "por_impresora",
+     {1: FORMATO_ENTERO, 2: FORMATO_HORAS, 3: FORMATO_GRAMOS}),
+    ("carrera", "Por carrera", "Por carrera", ["Carrera", "Boletas", "Material (g)"], "por_carrera",
+     {1: FORMATO_ENTERO, 2: FORMATO_GRAMOS}),
+    ("operador", "Por operador", "Fases atendidas por operador", ["Operador", "Fases atendidas"], "por_operador",
+     {1: FORMATO_ENTERO}),
+]
 
-    secciones = [
-        ("fase", "Boletas por fase actual", ["Fase", "Boletas"], resumen.por_fase, {1: FORMATO_ENTERO}),
-        ("uso", "Boletas por tipo de uso", ["Uso", "Boletas", "Material (g)", "Monto (₡)"], resumen.por_uso,
-         {1: FORMATO_ENTERO, 2: FORMATO_GRAMOS, 3: FORMATO_MONTO}),
-        ("material", "Material", ["Material", "Boletas", "Material (g)"], resumen.por_material,
-         {1: FORMATO_ENTERO, 2: FORMATO_GRAMOS}),
-        ("color", "Material y color del filamento", ["Filamento", "Boletas", "Material (g)"], resumen.por_color,
-         {1: FORMATO_ENTERO, 2: FORMATO_GRAMOS}),
-        ("mes", "Por mes de recepción", ["Mes", "Boletas", "Material (g)", "Monto (₡)", "Horas"], resumen.por_mes,
-         {1: FORMATO_ENTERO, 2: FORMATO_GRAMOS, 3: FORMATO_MONTO, 4: FORMATO_HORAS}),
-        ("impresora", "Por impresora (incluye trabajos cancelados)",
-         ["Impresora", "Trabajos", "Horas", "Material (g)"], resumen.por_impresora,
-         {1: FORMATO_ENTERO, 2: FORMATO_HORAS, 3: FORMATO_GRAMOS}),
-        ("carrera", "Por carrera", ["Carrera", "Boletas", "Material (g)"], resumen.por_carrera,
-         {1: FORMATO_ENTERO, 2: FORMATO_GRAMOS}),
-        ("operador", "Fases atendidas por operador", ["Operador", "Fases atendidas"], resumen.por_operador,
-         {1: FORMATO_ENTERO}),
-    ]
-    posiciones, fila = {}, 4
-    for nombre, titulo, encabezados, filas, formatos in secciones:
-        hoja.cell(row=fila, column=1, value=titulo).font = _fuente(12, True, AZUL)
-        fila += 1
-        for c, texto in enumerate(encabezados, 1):
-            celda = hoja.cell(row=fila, column=c, value=texto)
-            celda.font = _fuente(10, True, "FFFFFF")
-            celda.fill = _relleno(AZUL)
-            celda.alignment = Alignment(horizontal="left" if c == 1 else "right")
-        inicio = fila
-        for valores in filas:
-            fila += 1
-            for c, valor in enumerate(valores, 1):
-                celda = hoja.cell(row=fila, column=c, value=valor)
-                celda.font = _fuente(10)
-                celda.border = Border(bottom=Side(style="thin", color=LINEA))
-                if (c - 1) in formatos:
-                    celda.number_format = formatos[c - 1]
-        if not filas:
-            fila += 1
-            hoja.cell(row=fila, column=1, value="(sin datos)").font = _fuente(10, False, GRIS)
-        posiciones[nombre] = (inicio, fila if filas else inicio)
-        fila += 3
+
+def _hojas_estadisticas(libro, resumen):
+    """Una hoja por desglose, cada una con su tabla de Excel (filtros y orden).
+
+    Devuelve {clave: (hoja, fila de encabezado, última fila)} para los gráficos del Resumen.
+    """
+    posiciones = {}
+    for clave, nombre_hoja, titulo, encabezados, atributo, formatos in ESTADISTICAS:
+        hoja = libro.create_sheet(nombre_hoja)
+        _titulo_hoja(hoja, titulo, "Material, horas y monto no incluyen las boletas canceladas.",
+                     max(len(encabezados), 4))
+        filas = [list(valores) for valores in getattr(resumen, atributo)]
+        ultima = _tabla(hoja, "Tabla" + clave.capitalize(), 4, encabezados, filas, formatos,
+                        {0: 38, **{c: 16 for c in range(1, len(encabezados))}})
+        hoja.freeze_panes = "A5"
+        posiciones[clave] = (hoja, 4, ultima if filas else 4)
     return posiciones
 
 
@@ -273,10 +263,9 @@ def _hoja_resumen(hoja, resumen, tablas, generado):
         ("impresora", 3, "Horas de impresión por impresora", False, '0.0'),
         ("carrera", 2, "Boletas por carrera (10 principales)", True, FORMATO_ENTERO),
     ]
-    origen = hoja.parent["Estadísticas"]
     fila, colocados = 17, 0
     for nombre, columna, titulo, horizontal, formato in graficos:
-        inicio, fin = tablas[nombre]
+        origen, inicio, fin = tablas[nombre]
         if fin <= inicio or not resumen.total:
             continue  # Sin datos: no se dibuja un gráfico vacío.
         if nombre == "carrera":
