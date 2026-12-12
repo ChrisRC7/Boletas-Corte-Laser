@@ -76,7 +76,7 @@ class Phase1Recepcion(PhaseSection):
         self.field(row, 2, 'Observaciones_Usuario', "OBSERVACIONES\nDEL USUARIO")
 
         row = self.new_row()
-        self.label(row, 0, "CANTIDAD DE COPIAS", "Marcar 0 si es solo la original")
+        self.label(row, 0, "CANTIDAD DE COPIAS", "Digita 0 si es solo la original")
         copias = self.restringir(self.entry('Cantidad_Copias', ancho=80), PATRON_ENTERO)
         self.poner(copias, row, 1, estirar=False)
 

@@ -144,7 +144,8 @@ COLUMNAS = [
     'F3_Operador', 'F3_Fecha', 'F3_Hora', 'Confirmacion_Usuario', 'Impresora_Num', 'F3_Envio_Correo',
     'Fallo_Lista', 'F3_Notas', 'Reimpresiones',
     # Fase 4 (Despegado)
-    'F4_Operador', 'F4_Fecha', 'F4_Hora', 'Observaciones_Despegado', 'F4_Imprimio_Correctamente', 'F4_Envio_Correo',
+    'F4_Operador', 'F4_Fecha', 'F4_Hora', 'Observaciones_Despegado', 'F4_Imprimio_Correctamente',
+    'F4_Piezas_Verificadas', 'F4_Envio_Correo',
     # Fase 5 (Entrega)
     'F5_Operador', 'F5_Fecha', 'F5_Hora', 'Verificacion_Cobro', 'Recibido_Conforme',
     # Fase 6 (Cancelación)
@@ -208,7 +209,7 @@ FASES_PUEDEN_REIMPRIMIR = ["4. Despegado de Piezas", "5. Entrega de Piezas"]
 CAMPOS_REINICIO_REIMPRESION = [
     'F3_Operador', 'F3_Fecha', 'F3_Hora', 'Impresora_Num', 'F3_Envio_Correo',
     'F4_Operador', 'F4_Fecha', 'F4_Hora', 'Observaciones_Despegado', 'F4_Imprimio_Correctamente',
-    'F4_Envio_Correo',
+    'F4_Piezas_Verificadas', 'F4_Envio_Correo',
     'F5_Operador', 'F5_Fecha', 'F5_Hora', 'Verificacion_Cobro', 'Recibido_Conforme',
 ]
 
@@ -231,32 +232,29 @@ RELLENO_DEFAULT = '10'
 # Colores de filamento por material. `disponible` = False lo oculta de la
 # lista (p. ej. cuando se acaba ese color). Un material sin colores (como
 # "Otro") permite escribir el color a mano.
+def _colores(*nombres):
+    return [{"color": nombre, "disponible": True} for nombre in nombres]
+
+
+# Los 19 colores normales del proveedor (PLA y ABS).
+_COLORES_NORMALES = (
+    "Negro", "Blanco", "Gris", "Plateado", "Rojo", "Azul", "Verde", "Amarillo",
+    "Piel", "Verde césped", "Fucsia", "Morado", "Dorado claro", "Cian", "Azul grisáceo",
+    "Naranja", "Rosado", "Café", "Dorado",
+)
+
 COLORES_POR_MATERIAL = {
-    "PLA": [
-        {"color": "Negro", "disponible": True},
-        {"color": "Blanco", "disponible": True},
-        {"color": "Gris", "disponible": True},
-        {"color": "Rojo", "disponible": True},
-        {"color": "Azul", "disponible": True},
-        {"color": "Verde", "disponible": True},
-        {"color": "Amarillo", "disponible": True},
-    ],
-    "PETG": [
-        {"color": "Negro", "disponible": True},
-        {"color": "Blanco", "disponible": True},
-        {"color": "Transparente", "disponible": True},
-    ],
-    "ABS": [
-        {"color": "Negro", "disponible": True},
-        {"color": "Blanco", "disponible": True},
-    ],
-    "Flex (TPU)": [
-        {"color": "Negro", "disponible": True},
-        {"color": "Blanco", "disponible": True},
-    ],
-    "ASA": [
-        {"color": "Negro", "disponible": True},
-    ],
+    "PLA": _colores(*_COLORES_NORMALES,
+                    "Amarillo transparente", "Azul transparente", "Verde transparente",
+                    "Morado transparente", "Rojo transparente", "Naranja transparente",
+                    "Blanco transparente",
+                    "Amarillo fluorescente", "Azul fluorescente", "Verde fluorescente",
+                    "Morado fluorescente", "Rojo fluorescente", "Naranja fluorescente"),
+    "PETG": _colores("Negro", "Blanco", "Transparente", "Azul", "Verde", "Rojo", "Naranja",
+                     "Plateado", "Gris"),
+    "ABS": _colores(*_COLORES_NORMALES),
+    "Flex (TPU)": _colores("Negro", "Blanco", "Rojo", "Azul", "Verde", "Naranja", "Gris", "Amarillo"),
+    "ASA": _colores("Negro"),
 }
 
 # --- Impresoras -------------------------------------------------------------

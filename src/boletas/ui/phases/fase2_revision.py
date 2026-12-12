@@ -2,13 +2,15 @@
 
 Registra el material usado y el tiempo (a mano, o llenados desde el botón
 «Desde PrusaSlicer…» de la Recepción con el G-code); calcula el precio
-automáticamente a partir de los gramos. También indica en qué tipo de impresora se debe imprimir
+automáticamente a partir de los gramos de una pieza por la cantidad de piezas
+(la original más las copias de la Recepción). También indica en qué tipo de impresora se debe imprimir
 (si `config.USAR_TIPO_IMPRESORA` está activo; si no, el campo se oculta pero se
 conserva el valor que ya tuviera la boleta).
 """
 
 from ... import catalogo, config
 from ...services import PricingService
+from ..componentes import texto
 from ..variables import Variable
 from .base import PhaseSection, PATRON_DECIMAL
 
@@ -20,12 +22,17 @@ class Phase2Revision(PhaseSection):
         self.operator_row()
 
         row = self.new_row()
-        self.restringir(self.field(row, 0, 'Uso_Material_g', "USO DE MATERIAL (g)"), PATRON_DECIMAL)
-        self.vars['Uso_Material_g'].observar(self._calculate_price)
+        self.restringir(self.field(row, 0, 'Uso_Material_g', "USO DE MATERIAL (g)", "De una pieza"),
+                        PATRON_DECIMAL)
         self.duration_field(row, 2, 'Tiempo_Impresion_HHMM', "TIEMPO DE IMPRESIÓN")
 
         row = self.new_row()
         self.field(row, 0, 'Precio', "PRECIO (₡)", "Calculado automáticamente", estado='readonly')
+        self.piezas_label = self.poner(texto("", "ayuda"), row, 2, colspan=2)
+        # El precio cuenta todas las piezas: cambia con los gramos y con las copias (Recepción).
+        self.vars['Uso_Material_g'].observar(self._calculate_price)
+        self.vars['Cantidad_Copias'].observar(self._calculate_price)
+        self._calculate_price()
 
         if config.USAR_TIPO_IMPRESORA:
             row = self.new_row()
@@ -43,4 +50,6 @@ class Phase2Revision(PhaseSection):
         return []
 
     def _calculate_price(self):
-        self.vars['Precio'].set(PricingService.calcular(self.vars['Uso_Material_g'].get()))
+        copias = self.vars['Cantidad_Copias'].get()
+        self.vars['Precio'].set(PricingService.calcular(self.vars['Uso_Material_g'].get(), copias))
+        self.piezas_label.setText(f"× {PricingService.describir_piezas(copias)}")

@@ -52,12 +52,13 @@ ETIQUETAS = {
     'F3_Envio_Correo': 'Correo de inicio enviado', 'Fallo_Lista': 'N.º de fallos',
     'Reimpresiones': 'N.º de reimpresiones',
     'F3_Notas': 'Notas de impresión', 'Observaciones_Despegado': 'Observaciones del despegado',
-    'F4_Imprimio_Correctamente': 'Se imprimió correctamente', 'F4_Envio_Correo': 'Correo de finalización enviado',
+    'F4_Imprimio_Correctamente': 'Se imprimió correctamente',
+    'F4_Piezas_Verificadas': 'Cantidad de piezas verificada', 'F4_Envio_Correo': 'Correo de finalización enviado',
     'Verificacion_Cobro': 'Cobro verificado', 'Recibido_Conforme': 'Recibido conforme',
 }
 COLUMNAS_ENTERAS = {'Cantidad_Copias', 'Relleno', 'Impresora_Num'}
 COLUMNAS_DECIMALES = {'Uso_Material_g': FORMATO_GRAMOS, 'Precio': FORMATO_MONTO, 'Resolucion': '0.00'}
-COLUMNAS_SI_NO = {'F3_Envio_Correo', 'F4_Imprimio_Correctamente', 'F4_Envio_Correo',
+COLUMNAS_SI_NO = {'F3_Envio_Correo', 'F4_Imprimio_Correctamente', 'F4_Piezas_Verificadas', 'F4_Envio_Correo',
                   'Verificacion_Cobro', 'Recibido_Conforme'}
 COLUMNAS_ANCHAS = {'Nombre_Usuario': 30, 'Carrera': 30, 'Observaciones_Usuario': 40, 'F3_Notas': 40,
                    'Observaciones_Despegado': 40, 'F6_Motivo_Cancelacion': 40, 'Autoriza_Recoger': 30,
