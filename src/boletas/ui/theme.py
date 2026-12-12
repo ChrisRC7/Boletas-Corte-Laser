@@ -13,10 +13,11 @@ cambiar una propiedad después de mostrar el widget se usa `repintar()`.
 import atexit
 import os
 import shutil
+import sys
 import tempfile
 
 from PySide6.QtCore import QLibraryInfo, QLocale, Qt, QTranslator
-from PySide6.QtGui import QColor, QFont, QPalette
+from PySide6.QtGui import QColor, QFont, QIcon, QPalette
 from PySide6.QtWidgets import QApplication, QStyleFactory
 
 # Color de la barra de cada fase, en el mismo orden que config.FASES.
@@ -131,6 +132,28 @@ def setup(app):
 
     _traducir(app)
     app.setStyleSheet(hoja_estilos(_crear_iconos()))
+    _poner_icono(app)
+
+
+# --- Icono de la aplicación ------------------------------------------------------
+# Icono de las ventanas y de la barra de tareas. El mismo archivo se le da a
+# PyInstaller (`--icon`) para el icono del .exe y de los accesos directos, y se
+# empaqueta dentro del .exe (`--add-data`) para poder cargarlo aquí.
+ARCHIVO_ICONO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "recursos", "icono.ico")
+# Identificador para que Windows agrupe la app en la barra de tareas con su
+# propio icono (si no, al ejecutarla con python.exe muestra el de Python).
+ID_APP_WINDOWS = "LAIMI.ControlImpresiones"
+
+
+def _poner_icono(app):
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(ID_APP_WINDOWS)
+        except (AttributeError, OSError):
+            pass
+    if os.path.exists(ARCHIVO_ICONO):
+        app.setWindowIcon(QIcon(ARCHIVO_ICONO))
 
 
 def _traducir(app):

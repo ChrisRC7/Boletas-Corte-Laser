@@ -59,7 +59,7 @@ cd src && python main.py                 # ejecutar (la base de datos se crea en
 
 # Empaquetar (.exe en src/dist/). PyInstaller incluye Qt por su cuenta; no
 # compilar con un main.spec viejo de la versión con CustomTkinter.
-cd src && python -m PyInstaller --onefile --windowed --noupx main.py
+cd src && python -m PyInstaller --onefile --windowed --noupx --icon boletas/ui/recursos/icono.ico --add-data "boletas/ui/recursos/icono.ico;boletas/ui/recursos" main.py
 
 # Publicar una actualización: subir config.VERSION_APP y hacer merge a main;
 # .github/workflows/release.yml compila y crea el release vX.Y.Z (ver README)

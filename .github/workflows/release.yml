@@ -57,7 +57,7 @@ jobs:
       - name: Compilar el .exe
         if: steps.version.outputs.publicar == 'true'
         working-directory: src
-        run: python -m PyInstaller --onefile --windowed --noupx --noconfirm main.py
+        run: python -m PyInstaller --onefile --windowed --noupx --noconfirm --icon boletas/ui/recursos/icono.ico --add-data "boletas/ui/recursos/icono.ico;boletas/ui/recursos" main.py
 
       - name: Publicar el release
         if: steps.version.outputs.publicar == 'true'

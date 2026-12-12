@@ -254,7 +254,8 @@ Boletas Corte Laser/
     │   ├── actualizaciones.py # Busca, descarga e instala la última versión desde los releases de GitHub
     │   └── ui/                # Interfaz gráfica (PySide6 / Qt)
     │       ├── __init__.py
-    │       ├── theme.py       # Colores de cada fase, fuentes y la hoja de estilos (QSS) de toda la app
+    │       ├── theme.py       # Colores de cada fase, fuentes, hoja de estilos (QSS) e icono de la app
+    │       ├── recursos/icono.ico # Icono de la app (ventanas, barra de tareas y .exe)
     │       ├── variables.py   # Variable/VariableBool: el valor de cada campo (observable, sin widgets)
     │       ├── enlaces.py     # Une widgets y variables; restricción de lo que se escribe; foco
     │       ├── segundo_plano.py # Tareas lentas (AD, Outlook, PrusaSlicer) en un hilo
@@ -492,12 +493,16 @@ Con [PyInstaller](https://pyinstaller.org/):
 
 ```bash
 cd "Boletas Corte Laser/src"
-python -m PyInstaller --onefile --windowed --noupx main.py
+python -m PyInstaller --onefile --windowed --noupx --icon boletas/ui/recursos/icono.ico --add-data "boletas/ui/recursos/icono.ico;boletas/ui/recursos" main.py
 ```
 
 El ejecutable queda en `src/dist/`. PyInstaller detecta automáticamente los
 módulos del paquete `boletas/` al seguir los imports desde `main.py`, e incluye
-Qt (PySide6) por su cuenta: no hace falta ninguna opción extra. El `.exe` pesa
+Qt (PySide6) por su cuenta. Las únicas opciones extra son las del icono:
+`--icon` le pone `boletas/ui/recursos/icono.ico` al `.exe` (y a sus accesos
+directos) y `--add-data` lo mete dentro para que la app lo use en sus ventanas
+y en la barra de tareas (`theme._poner_icono`). Para cambiar el icono basta con
+reemplazar ese `.ico` (con varios tamaños dentro: 16 a 256 px). El `.exe` pesa
 más que con CustomTkinter porque lleva Qt dentro.
 
 > El comando regenera `main.spec`. No compiles con un `main.spec` antiguo
