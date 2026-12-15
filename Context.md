@@ -485,7 +485,7 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
   `QPdfWriter` (sin dependencias nuevas). No lee boletas: solo sugiere la
   página de la próxima. Máximo 2000 boletas por PDF.
 
-## Velocidad con el servidor de la Jetson (2026-12-15, v1.2.0)
+## Velocidad con el servidor de la Jetson (2026-12-15, v1.2.1)
 
 - **Problema (Chris):** lento al crear y editar. Medido: la app tarda ~60 ms y
   el disco de la Jetson ~10 ms; el resto era red. Por Tailscale sin conexión
