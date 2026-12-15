@@ -6,74 +6,89 @@ a `servidor.py`. El servidor es el único que toca la base de datos y asigna
 el número de las boletas nuevas (al reservarlo, cuando se abre el formulario),
 así que varias PCs pueden crear boletas a la vez sin repetir números.
 
+Para que sea rápido aunque la red sea lenta (p. ej. por Tailscale): las
+conexiones se reutilizan (`conexion_http.py`), una boleta se abre con una sola
+petición (`abrir_boleta`) y lo que no necesita estar al segundo (autocompletar
+los datos del usuario, el número de impresión provisional) sale de la última
+lista leída, que la ventana principal mantiene al día.
+
 Los fallos de red y los errores del servidor se relanzan como `ErrorDatos`
 con un mensaje apto para mostrarse.
 """
 
+import http.client
 import json
-import socket
-from urllib import error as urlerror
-from urllib import request
 from urllib.parse import quote, urlencode
 
 from . import config, protocolo
-from .repositorio_base import ContrasenaRechazada, ErrorDatos, RepositorioBase
+from .conexion_http import ClienteHTTP
+from .conexion_segura import CertificadoDistinto, normalizar_url
+from .repositorio_base import (BoletaCambiada, ContrasenaRechazada, ErrorDatos, RepositorioBase,
+                               contar_impresion)
 
 
 class RepositorioRemoto(RepositorioBase):
     """Boletas guardadas en el servidor de boletas (`config.SERVIDOR_URL`)."""
 
-    def __init__(self, url, clave=""):
-        url = str(url).strip().rstrip('/')
-        if '://' not in url:
-            url = 'http://' + url
+    def __init__(self, url, clave="", huella=""):
+        """`huella`: la del certificado del servidor, si se conecta por HTTPS (ver `conexion_segura.py`)."""
+        url = normalizar_url(url)
         self.url = url
+        self._http = ClienteHTTP(url, huella)
+        self._ultima_lista = None  # Todas las boletas, de la última vez que se leyeron.
         self.clave = str(clave or '')
         self.ubicacion = url
         self.importadas = None
         self.comparte_configuracion = False  # Lo dice el servidor en /salud (load).
         self.tiene_semestres = False         # Ídem.
+        self._tiene_apertura = False         # Ídem.
 
     # --- Comunicación -------------------------------------------------------
     def _pedir(self, metodo, ruta, datos=None, parametros=None):
         """Hace una petición y devuelve la respuesta JSON. Lanza `ErrorDatos` si falla."""
-        direccion = self.url + ruta + ('?' + urlencode(parametros) if parametros else '')
-        cuerpo = None if datos is None else json.dumps(datos, ensure_ascii=False).encode('utf-8')
-        peticion = request.Request(direccion, data=cuerpo, method=metodo)
-        peticion.add_header('Accept', 'application/json')
-        if cuerpo is not None:
-            peticion.add_header('Content-Type', 'application/json; charset=utf-8')
+        cabeceras = {'Accept': 'application/json'}
+        cuerpo = None
+        if datos is not None:
+            cuerpo = json.dumps(datos, ensure_ascii=False).encode('utf-8')
+            cabeceras['Content-Type'] = 'application/json; charset=utf-8'
         if self.clave:
-            peticion.add_header(protocolo.CABECERA_CLAVE, self.clave)
+            cabeceras[protocolo.CABECERA_CLAVE] = self.clave
         try:
-            with request.urlopen(peticion, timeout=config.SERVIDOR_TIMEOUT_SEGUNDOS) as respuesta:
-                return json.loads(respuesta.read().decode('utf-8'))
-        except urlerror.HTTPError as error:
-            if error.code == 404 and metodo == 'GET' and ruta.startswith(protocolo.RUTA_BOLETAS + '/'):
-                return None
-            if error.code == 403 and ruta.startswith((protocolo.RUTA_CONFIGURACION, protocolo.RUTA_SEMESTRES)):
-                raise ContrasenaRechazada(self._texto_del_servidor(error) or "Contraseña incorrecta.") from None
-            raise ErrorDatos(self._mensaje_del_servidor(error)) from None
-        except (urlerror.URLError, socket.timeout, ConnectionError) as error:
-            motivo = getattr(error, 'reason', error)
+            codigo, contenido = self._http.pedir(
+                metodo, ruta + ('?' + urlencode(parametros) if parametros else ''), cuerpo, cabeceras,
+                espera=config.SERVIDOR_TIMEOUT_SEGUNDOS,
+                # Leer o volver a guardar los mismos campos dos veces da lo mismo; un alta, no.
+                repetible=metodo == 'GET' or (metodo == 'PUT' and ruta.startswith(protocolo.RUTA_BOLETAS)))
+        except CertificadoDistinto as error:
+            raise ErrorDatos(f"No se envió nada a {self.url}: {error}. Cierre la aplicación y vuelva a abrirla "
+                             "para revisarlo; si nadie cambió el servidor, avise al encargado.") from None
+        except (OSError, http.client.HTTPException) as error:
             raise ErrorDatos(
-                f"No se pudo conectar con el servidor de boletas ({self.url}): {motivo}.\n"
+                f"No se pudo conectar con el servidor de boletas ({self.url}): {error}.\n"
                 "Revise que la Jetson esté encendida, en la misma red, y que el servidor esté "
                 "corriendo; la dirección se cambia en ⚙ Configuración.") from None
+        if codigo >= 400:
+            if codigo == 404 and metodo == 'GET' and ruta.startswith(protocolo.RUTA_BOLETAS + '/'):
+                return None
+            mensaje = self._texto_del_servidor(contenido)
+            if codigo == 403 and ruta.startswith((protocolo.RUTA_CONFIGURACION, protocolo.RUTA_SEMESTRES)):
+                raise ContrasenaRechazada(mensaje or "Contraseña incorrecta.")
+            if codigo == 409:
+                raise BoletaCambiada(mensaje or "Otra PC cambió esta boleta mientras estaba abierta aquí.")
+            motivo = mensaje or http.client.responses.get(codigo, "")
+            raise ErrorDatos(f"El servidor de boletas respondió un error ({codigo}): {motivo}")
+        try:
+            return json.loads(contenido.decode('utf-8'))
         except ValueError:
             raise ErrorDatos(f"El servidor ({self.url}) respondió algo que no es JSON: "
                              "¿es la dirección del servidor de boletas?") from None
 
     @staticmethod
-    def _texto_del_servidor(error):
+    def _texto_del_servidor(contenido):
         try:
-            return json.loads(error.read().decode('utf-8')).get('error')
-        except (ValueError, AttributeError, OSError):
+            return json.loads(contenido.decode('utf-8')).get('error')
+        except (ValueError, AttributeError):
             return None
-
-    def _mensaje_del_servidor(self, error):
-        mensaje = self._texto_del_servidor(error)
-        return f"El servidor de boletas respondió un error ({error.code}): {mensaje or error.reason}"
 
     # --- Operaciones básicas ------------------------------------------------
     def load(self):
@@ -87,9 +102,14 @@ class RepositorioRemoto(RepositorioBase):
         # Un servidor anterior no tiene configuración compartida: se usa la de cada PC.
         self.comparte_configuracion = bool(salud.get('configuracion'))
         self.tiene_semestres = bool(salud.get('semestres'))
+        self._tiene_apertura = bool(salud.get('apertura'))
 
     def all(self):
-        return self._pedir('GET', protocolo.RUTA_BOLETAS)
+        self._ultima_lista = self._pedir('GET', protocolo.RUTA_BOLETAS)
+        return self._ultima_lista
+
+    def _recientes(self):
+        return self.all() if self._ultima_lista is None else self._ultima_lista
 
     def _de_fase(self, fase):
         return self._pedir('GET', protocolo.RUTA_BOLETAS, parametros={'fase': fase})
@@ -101,12 +121,13 @@ class RepositorioRemoto(RepositorioBase):
         return int(self._pedir('GET', protocolo.RUTA_SIGUIENTE)['id'])
 
     def numero_impresion(self, carne, boleta_id):
-        carne = str(carne).strip()
-        if not carne:
-            return 1
-        respuesta = self._pedir('GET', protocolo.RUTA_NUMERO_IMPRESION,
-                                parametros={'carne': carne, 'id': int(boleta_id)})
-        return int(respuesta['numero'])
+        # El de una boleta nueva es provisional: el servidor lo vuelve a calcular al guardar.
+        return contar_impresion(self._recientes(), carne, boleta_id)
+
+    def abrir_boleta(self, boleta_id=None, copiar_de=None):
+        if not self._tiene_apertura:
+            return super().abrir_boleta(boleta_id, copiar_de)  # Servidor anterior: varias peticiones.
+        return self._pedir('POST', protocolo.RUTA_APERTURA, datos={'id': boleta_id, 'copiar_de': copiar_de})
 
     def reservar_numero(self):
         return int(self._pedir('POST', protocolo.RUTA_RESERVAS)['id'])
@@ -126,21 +147,21 @@ class RepositorioRemoto(RepositorioBase):
         record.update(respuesta.get('registro') or {})
         return int(respuesta['id'])
 
-    def update(self, boleta_id, form_data, semestre=None):
+    def update(self, boleta_id, form_data, semestre=None, huella=None):
+        parametros = self._del_semestre(semestre) or {}
+        if huella:
+            parametros['huella'] = huella
         respuesta = self._pedir('PUT', f"{protocolo.RUTA_BOLETAS}/{int(boleta_id)}", datos=dict(form_data),
-                                parametros=self._del_semestre(semestre))
+                                parametros=parametros)
         return bool(respuesta.get('encontrada'))
 
     # --- Cambios y semestres ------------------------------------------------
-    def huella(self):
-        # Un servidor anterior no tiene /estado: None = releer siempre.
-        return self._pedir('GET', protocolo.RUTA_ESTADO).get('huella') if self.tiene_semestres else None
-
-    def semestre_actual(self):
-        return self._pedir('GET', protocolo.RUTA_ESTADO).get('semestre') if self.tiene_semestres else None
-
-    def nombre_semestre(self):
-        return str(self._pedir('GET', protocolo.RUTA_ESTADO).get('nombre') or '') if self.tiene_semestres else ''
+    def estado(self):
+        # Un servidor anterior no tiene /estado: sin huella se relee siempre.
+        estado = super().estado()
+        if self.tiene_semestres:
+            estado.update(self._pedir('GET', protocolo.RUTA_ESTADO))
+        return estado
 
     def _exigir_semestres(self):
         if not self.tiene_semestres:

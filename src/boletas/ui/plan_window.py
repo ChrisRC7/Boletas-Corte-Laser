@@ -14,6 +14,7 @@ import tempfile
 from PySide6.QtWidgets import QCheckBox, QGridLayout, QPlainTextEdit, QVBoxLayout, QWidget
 
 from .. import planificador
+from ..repositorio_base import ErrorDatos
 from . import dialogos, theme
 from .componentes import Ventana, barra_botones, boton, encabezado, tarjeta, texto
 from .tabla import Tabla
@@ -88,7 +89,16 @@ class PlanWindow(Ventana):
     def recalcular(self, releer=False):
         """Recalcula el plan. Con `releer` vuelve a leer las boletas y las impresoras."""
         if releer or self.plan is None:
-            self.trabajos, self.impresoras, self.sin_programar = self.servicio.estado_actual()
+            try:
+                estado = self.servicio.estado_actual()
+            except ErrorDatos as error:
+                if self.plan is None:
+                    self.imprimir_button.setEnabled(False)
+                    self.tabla.mostrar([], vacio="No se pudieron leer las boletas.\nPulse «Recalcular» para "
+                                                 "volver a intentarlo.")
+                dialogos.error(self, "Orden de impresión", str(error))
+                return
+            self.trabajos, self.impresoras, self.sin_programar = estado
             self._mostrar_impresoras()
         for impresora in self.impresoras:
             impresora.disponible = self.disponibles[impresora.numero].isChecked()

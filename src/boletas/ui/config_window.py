@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLin
                                QTabWidget, QWidget)
 
 from .. import ajustes, config
+from ..conexion_segura import mismo_servidor
 from ..configuracion_compartida import COMPARTIDOS
 from ..repositorio_base import ContrasenaRechazada, ErrorDatos
 from . import dialogos, theme
@@ -134,7 +135,7 @@ class ConfigWindow(Ventana):
 
     def _pestana_general(self, p, v):
         self._fila(p, 0, 'SERVIDOR_URL', "Servidor de boletas", v['SERVIDOR_URL'],
-                   "Dirección del servidor de la Jetson, p. ej. http://<IP de la Jetson>:8765. Todas las PCs "
+                   "Dirección del servidor de la Jetson, p. ej. https://<IP de la Jetson>:8765. Todas las PCs "
                    "deben usar el mismo. Vacío = usar el archivo de abajo. Si la cambia, reinicie la aplicación.")
         self._fila(p, 2, 'SERVIDOR_CLAVE', "Clave del servidor", v['SERVIDOR_CLAVE'],
                    "La misma que tiene el servidor (vacío si no tiene). Se guarda cifrada: solo esta "
@@ -307,6 +308,8 @@ class ConfigWindow(Ventana):
         if self.compartida and compartidos != ajustes.valores_compartidos():
             if not self._guardar_compartidos(compartidos):
                 return
+        if not mismo_servidor(valores['SERVIDOR_URL'], config.SERVIDOR_URL):
+            valores['SERVIDOR_HUELLA'] = ""  # Es otro servidor: al reiniciar se confirma su certificado.
         try:
             ajustes.guardar(valores)
         except OSError as error:

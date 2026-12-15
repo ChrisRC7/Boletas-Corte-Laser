@@ -4,7 +4,8 @@ Define en un solo lugar las rutas, la cabecera de la clave y la versión que
 comparten `servidor.py` (Jetson) y `repositorio_remoto.py` (PCs). Todo viaja
 como JSON en UTF-8.
 
-    GET  /salud                        -> {"version": N, "configuracion": true, "semestres": true}
+    GET  /salud                        -> {"version": N, "configuracion": true, "semestres": true,
+                                           "apertura": true}
     GET  /boletas                      -> [boleta, ...]
     GET  /boletas?fase=<fase>          -> [boleta, ...]
     GET  /boletas/<id>                 -> boleta  (404 si no existe)
@@ -25,6 +26,11 @@ como JSON en UTF-8.
     GET  /estado                       -> {"huella": "...", "semestre": "...", "nombre": "..."}
                                           (la huella cambia con los datos: permite actualizar
                                           solo si hace falta; nombre = '' si no es uno reabierto)
+    POST /apertura {"id" o null, "copiar_de" o null}
+                                       -> {"id", "boleta", "origen", "semestre",
+                                           "configuracion": [valores, con_contrasena]}
+                                          (todo para abrir una boleta en una sola petición; sin
+                                          id, reserva el número de una nueva)
     GET  /semestres                    -> {"semestres": [{"id", "nombre", "cerrado", "boletas"}],
                                           "con_contrasena": bool}
     GET  /semestres/<id>/boletas       -> [boleta, ...]  (semestre cerrado, solo lectura)
@@ -37,12 +43,22 @@ como JSON en UTF-8.
 
 Los POST, PUT y DELETE de boletas y reservas aceptan `?semestre=<clave>`
 (la de /estado al abrir el formulario): si ese semestre ya se cerró, no se
-aplican. `/estado` y `/semestres` también se añadieron sin subir `VERSION`.
+aplican. `/estado`, `/apertura` y `/semestres` también se añadieron sin subir `VERSION`.
 
 `/configuracion` es la configuración compartida entre las PCs
 (`configuracion_compartida.py`). Se añadió sin subir `VERSION`: un servidor
 anterior no la tiene (su `/salud` no trae "configuracion") y la app sigue
 usando la configuración de cada PC; una app anterior simplemente no la usa.
+
+Las conexiones se reutilizan (HTTP/1.1) y, si el cliente lo acepta, las
+respuestas grandes van comprimidas con gzip.
+
+El PUT de una boleta acepta además `?huella=<huella_boleta de los datos al
+abrirla>`: si otra PC la cambió desde entonces responde 409 y no la guarda.
+Con demasiadas claves o contraseñas equivocadas, 429 hasta que pase un minuto.
+
+El servidor acepta HTTPS y HTTP por el mismo puerto (`certificado.py`); con
+`--solo-https`, sin cifrar responde 426.
 
 Los errores responden {"error": "<mensaje apto para mostrarse>"}.
 
@@ -62,5 +78,6 @@ RUTA_RESERVAS = "/reservas"
 RUTA_NUMERO_IMPRESION = "/numero_impresion"
 RUTA_CONFIGURACION = "/configuracion"
 RUTA_ESTADO = "/estado"
+RUTA_APERTURA = "/apertura"
 RUTA_SEMESTRES = "/semestres"
 SUFIJO_REABRIR = "/reabrir"

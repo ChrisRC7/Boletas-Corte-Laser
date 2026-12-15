@@ -8,7 +8,7 @@ cualquier intento de escribir lanza `ErrorDatos`.
 """
 
 from . import config
-from .repositorio_base import ID, ErrorDatos, RepositorioBase
+from .repositorio_base import ID, ErrorDatos, RepositorioBase, contar_impresion
 
 
 class RepositorioArchivado(RepositorioBase):
@@ -38,11 +38,10 @@ class RepositorioArchivado(RepositorioBase):
         return next((b for b in self._boletas if int(b[ID]) == int(boleta_id)), None)
 
     def numero_impresion(self, carne, boleta_id):
-        carne = str(carne).strip()
-        if not carne:
-            return 1
-        return 1 + sum(1 for b in self._boletas
-                       if str(b.get('Carné', '')).strip() == carne and int(b[ID]) < int(boleta_id))
+        return contar_impresion(self._boletas, carne, boleta_id)
+
+    def estado(self):
+        return {'huella': 'cerrado', 'semestre': None, 'nombre': ''}  # Nunca cambia.
 
     # --- Modificaciones: ninguna ---------------------------------------------
     def _rechazar(self, *_args, **_kwargs):

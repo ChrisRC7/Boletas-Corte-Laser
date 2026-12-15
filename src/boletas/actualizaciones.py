@@ -7,7 +7,8 @@ cuando el operador pulsa «Buscar actualizaciones…» en la Configuración.
   (los borradores y las pre-versiones no cuentan) y devuelve un `Release`.
 - `es_mas_nueva(release)` lo compara con `config.VERSION_APP`.
 - `descargar(release, ...)` baja el `.exe` adjunto junto al ejecutable actual
-  (mismo disco, para poder moverlo) y comprueba su tamaño y su SHA-256.
+  (mismo disco, para poder moverlo) y comprueba su tamaño y su SHA-256 (si
+  GitHub no lo indica, no se instala).
 - `instalar(ruta_nueva)` cambia el ejecutable: Windows no deja sobrescribir un
   `.exe` en uso, pero sí renombrarlo, así que el actual pasa a `.old` y el
   nuevo ocupa su lugar. `relanzar()` abre la versión nueva y
@@ -124,6 +125,9 @@ def descargar(release, progreso=None, cancelado=None):
     """
     if not release.url_exe:
         raise ErrorActualizacion("El release no trae un archivo .exe para descargar.")
+    if not release.sha256:
+        raise ErrorActualizacion("GitHub no indica el SHA-256 del archivo, así que no se puede comprobar que "
+                                 "sea el original; no se instaló. Intente más tarde.")
     destino = _ejecutable() + ".nuevo"
     suma = hashlib.sha256()
     leidos = 0
@@ -155,7 +159,7 @@ def descargar(release, progreso=None, cancelado=None):
     if release.tamano and leidos != release.tamano:
         _borrar(destino)
         raise ErrorActualizacion("La descarga quedó incompleta; intente de nuevo.")
-    if release.sha256 and suma.hexdigest() != release.sha256:
+    if suma.hexdigest() != release.sha256:
         _borrar(destino)
         raise ErrorActualizacion("El archivo descargado no coincide con el publicado (SHA-256); "
                                  "no se instaló.")

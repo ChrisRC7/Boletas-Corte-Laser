@@ -15,6 +15,8 @@ Se mantiene compatible con Python 3.6: el servidor de la Jetson importa este
 módulo.
 """
 
+import hashlib
+import json
 from datetime import datetime
 
 from . import catalogo, config
@@ -29,6 +31,10 @@ class ErrorDatos(Exception):
 
 class ContrasenaRechazada(ErrorDatos):
     """El servidor rechazó la contraseña de la configuración compartida."""
+
+
+class BoletaCambiada(ErrorDatos):
+    """Otra PC guardó la boleta después de que se abrió aquí (ver `RepositorioBase.update`)."""
 
 
 class RepositorioBase:
@@ -101,11 +107,16 @@ class RepositorioBase:
         """
         raise NotImplementedError
 
-    def update(self, boleta_id, form_data, semestre=None):
+    def update(self, boleta_id, form_data, semestre=None, huella=None):
         """Actualiza una boleta. True si existía; lanza `ErrorDatos` si no se pudo guardar.
 
         Con `semestre` (ver `add`) se evita que una boleta abierta antes de
         cerrar el semestre pise la del semestre nuevo con el mismo número.
+
+        Con `huella` (`huella_boleta` de los datos al abrirla), si otra PC la
+        cambió mientras tanto no se guarda y se lanza `BoletaCambiada`. Si lo
+        guardado ya es igual a `form_data` no hay conflicto (p. ej. se repitió
+        la petición porque se perdió la respuesta).
         """
         raise NotImplementedError
 
@@ -113,17 +124,40 @@ class RepositorioBase:
     # False si el servidor es de una versión anterior, que no tiene semestres.
     tiene_semestres = True
 
+    def estado(self):
+        """{'huella', 'semestre', 'nombre'} de los datos, en una sola consulta barata.
+
+        - `huella`: cambia cuando cambian los datos (para no releer todo), o None si no se sabe.
+        - `semestre`: clave del semestre en curso (cambia al cerrarlo), o None si no se sabe.
+        - `nombre`: nombre del semestre en curso si es uno reabierto ('' si no).
+        """
+        return {'huella': None, 'semestre': None, 'nombre': ''}
+
     def huella(self):
-        """Valor que cambia cuando cambian los datos (para no releer todo), o None si no se sabe."""
-        return None
+        return self.estado()['huella']
 
     def semestre_actual(self):
-        """Clave del semestre en curso (cambia al cerrarlo), o None si no se sabe."""
-        return None
+        return self.estado()['semestre']
 
     def nombre_semestre(self):
-        """Nombre del semestre en curso si es uno reabierto ('' si es uno nuevo, todavía sin nombre)."""
-        return ''
+        return self.estado()['nombre']
+
+    def abrir_boleta(self, boleta_id=None, copiar_de=None):
+        """Todo lo que hace falta para abrir el formulario de una boleta, de una vez.
+
+        Sin `boleta_id` reserva el número de una nueva. Devuelve un diccionario:
+        - `id`: número de la boleta (el reservado, si es nueva);
+        - `boleta`: sus datos (None si es nueva o no existe);
+        - `origen`: datos de la boleta `copiar_de` (o None);
+        - `semestre`: clave que hay que enviar al guardar (ver `add`);
+        - `configuracion`: (valores compartidos, hay contraseña), o None si no se comparte.
+        """
+        configuracion = self.leer_configuracion() if self.comparte_configuracion else None
+        semestre = self.semestre_actual()  # Antes que los datos: si se cierra en medio, no se guardará.
+        origen = self.get_by_id(copiar_de) if copiar_de else None
+        boleta = self.get_by_id(boleta_id) if boleta_id else None
+        return {'id': boleta_id or self.reservar_numero(), 'boleta': boleta, 'origen': origen,
+                'semestre': semestre, 'configuracion': configuracion}
 
     def semestres(self):
         """Semestres cerrados: (lista de {'id', 'nombre', 'cerrado', 'boletas'}, hay contraseña)."""
@@ -173,12 +207,14 @@ class RepositorioBase:
         """Todas las boletas como lista de diccionarios (valores vacíos -> '')."""
         return self.all()
 
-    def search(self, field, term):
+    def search(self, field, term, boletas=None):
         """Filtra boletas por un campo y un término.
 
         - "ID Boleta": el número exacto (buscar 1 no devuelve la 10 ni la 11).
         - "Operador": busca en las columnas de operador de todas las fases.
         - El resto: el texto tal cual, en cualquier parte, sin distinguir mayúsculas.
+
+        Con `boletas` (todas, ya leídas) no se consulta la base de datos.
         """
         term = str(term).strip()
         if field == ID:
@@ -186,26 +222,35 @@ class RepositorioBase:
                 numero = int(term.lstrip('#'))
             except ValueError:
                 return []
+            if boletas is not None:
+                return [b for b in boletas if int(b[ID]) == numero]
             boleta = self.get_by_id(numero)
             return [boleta] if boleta else []
         columnas = config.COLUMNAS_OPERADOR if field == "Operador" else [field]
         buscado = term.lower()
-        return [boleta for boleta in self.all()
+        return [boleta for boleta in (self.all() if boletas is None else boletas)
                 if any(buscado in str(boleta.get(columna, '')).lower() for columna in columnas)]
 
-    def filter_by_phase(self, fase):
-        """Devuelve las boletas de una fase.
+    def filter_by_phase(self, fase, boletas=None):
+        """Devuelve las boletas de una fase (`boletas`: ver `search`).
 
         En las fases con prioridad de impresión (Revisión e Impresión), el
         resultado se ordena por prioridad de uso y luego por fecha de recepción.
         """
-        boletas = self._de_fase(fase)
+        if boletas is None:
+            boletas = self._de_fase(fase)
+        else:
+            boletas = [b for b in boletas if b.get('Fase Actual') == fase]
         if fase in config.FASES_CON_PRIORIDAD:
             boletas.sort(key=lambda b: (
                 catalogo.prioridad_uso(str(b.get('Uso', '')).strip()),
                 leer_fecha_hora(b.get('F1_Fecha', ''), b.get('F1_Hora', '')) or datetime.max,
                 int(b[ID])))
         return boletas
+
+    def _recientes(self):
+        """Boletas para autocompletar: no hace falta que estén al segundo (el remoto evita la red)."""
+        return self.all()
 
     def buscar_datos_usuario(self, campo, valor):
         """Datos del usuario (nombre, cuenta, carrera, carné, teléfono) de su boleta más reciente.
@@ -217,12 +262,27 @@ class RepositorioBase:
         valor = str(valor).strip().lower()
         if not valor or campo not in ('Carné', 'Cuenta'):
             return None
-        coincidencias = [b for b in self.all() if str(b.get(campo, '')).strip().lower() == valor]
+        coincidencias = [b for b in self._recientes() if str(b.get(campo, '')).strip().lower() == valor]
         if not coincidencias:
             return None
         ultima = coincidencias[-1]
         datos = {columna: str(ultima.get(columna, '')).strip() for columna in config.CAMPOS_DATOS_USUARIO}
         return {columna: dato for columna, dato in datos.items() if dato} or None
+
+
+def huella_boleta(boleta):
+    """Resumen de los datos de una boleta: cambia si cambia cualquier campo (los vacíos no cuentan)."""
+    datos = {clave: str(valor) for clave, valor in boleta.items() if valor not in (None, '')}
+    return hashlib.sha256(json.dumps(datos, sort_keys=True).encode('utf-8')).hexdigest()
+
+
+def contar_impresion(boletas, carne, boleta_id):
+    """Número de impresión del usuario para una boleta (1 si es su primera), según la lista `boletas`."""
+    carne = str(carne).strip()
+    if not carne:
+        return 1
+    return 1 + sum(1 for b in boletas
+                   if str(b.get('Carné', '')).strip() == carne and int(b[ID]) < int(boleta_id))
 
 
 def numero_de(valor):

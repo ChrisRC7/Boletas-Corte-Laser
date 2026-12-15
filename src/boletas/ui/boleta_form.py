@@ -20,15 +20,14 @@ Reglas de navegación:
   es la fase más avanzada a la que se llegó (o la detectada por operadores).
 
 Número de una boleta nueva: se reserva en cuanto se abre la ventana
-(`reservar_numero`), así dos PCs que crean boletas a la vez ya tienen números
+(`repo.abrir_boleta`), así dos PCs que crean boletas a la vez ya tienen números
 distintos antes de guardar. Si la ventana se cierra sin guardar, el número se
 libera siempre (`liberar_numero`). Al guardar, si hay un número anterior libre
 (otra boleta se cerró sin guardar), la boleta se guarda con ese y se avisa al
 operador del cambio.
 
 La ventana se arma completa antes de mostrarse (`cargada` dice si la boleta
-existía, o si se pudo reservar el número de una nueva); quien la crea la
-muestra con `mostrar()`.
+existía); quien la crea la muestra con `mostrar()`.
 
 Con `solo_lectura` (boletas de un semestre cerrado) se ven todas las fases pero
 no se puede escribir, avanzar ni guardar.
@@ -56,11 +55,12 @@ DURACION_DESPLAZAMIENTO_MS = 260
 class BoletaForm(Ventana):
     """Ventana para crear o editar una boleta."""
 
-    def __init__(self, parent_app, boleta_id=None, copiar_de=None, semestre=None, solo_lectura=False):
+    def __init__(self, parent_app, boleta_id=None, copiar_de=None, apertura=None, solo_lectura=False):
         """`copiar_de`: ID de una boleta cuya Recepción se copia en esta (nueva).
 
-        `semestre`: clave del semestre en curso al abrirla (`repo.semestre_actual`);
-        se envía al guardar, para no pisar una boleta de otro semestre.
+        `apertura`: lo que devolvió `repo.abrir_boleta`: los datos de la boleta, el
+        número reservado si es nueva y la clave del semestre, que se envía al
+        guardar para no pisar una boleta de otro semestre.
         """
         if solo_lectura:
             titulo = f"Boleta #{boleta_id} (solo consulta)"
@@ -73,7 +73,8 @@ class BoletaForm(Ventana):
         super().__init__(parent_app, titulo, 1080, 900, min_ancho=900, min_alto=520)
         self.parent_app = parent_app
         self.boleta_id = boleta_id
-        self.semestre = semestre
+        self.semestre = apertura.get('semestre')
+        self._apertura = apertura
         self.solo_lectura = solo_lectura
         self.vars = {'Fase Actual': Variable(config.FASES[0])}
         # Última fase actual aceptada (para revertir el selector si no se puede avanzar).
@@ -86,12 +87,7 @@ class BoletaForm(Ventana):
         self._cerrar_sin_preguntar = False
         self._animacion = None
         # Número reservado para una boleta nueva (None al editar una existente).
-        self.numero_reservado = None
-        if not boleta_id:
-            self.numero_reservado = parent_app.reservar_numero(parent=parent_app)
-            if self.numero_reservado is None:
-                self.cargada = False
-                return
+        self.numero_reservado = None if boleta_id else apertura['id']
 
         self.cargada = self._construir(copiar_de)
         if not self.cargada:
@@ -137,7 +133,7 @@ class BoletaForm(Ventana):
         self.set_datetime('F1_Fecha', 'F1_Hora')
         self.set_current_phase(0)
         if copiar_de:
-            self.copiar_recepcion(copiar_de)
+            self.copiar_recepcion()
         return True
 
     def _bloquear_edicion(self):
@@ -540,7 +536,7 @@ class BoletaForm(Ventana):
     # --- Carga / guardado --------------------------------------------------
     def populate_form(self):
         """Carga la boleta guardada. Devuelve False si no existe (la ventana no se muestra)."""
-        boleta_data = self.parent_app.get_boleta_by_id(self.boleta_id)
+        boleta_data = self._apertura['boleta']
         if boleta_data is None:
             dialogos.error(self.parent_app, "Error", "No se encontró la boleta.")
             return False
@@ -568,13 +564,13 @@ class BoletaForm(Ventana):
             else:
                 var.set(str(value))
 
-    def copiar_recepcion(self, boleta_id):
+    def copiar_recepcion(self):
         """Copia toda la Recepción de otra boleta (para usuarios con varias impresiones).
 
         La fecha y hora quedan las de ahora y el nombre del archivo se
         recalcula con el número de boleta y de impresión siguientes.
         """
-        boleta_data = self.parent_app.get_boleta_by_id(boleta_id)
+        boleta_data = self._apertura['origen']
         if boleta_data is None:
             return
         recepcion = self.phases[0]
@@ -611,7 +607,7 @@ class BoletaForm(Ventana):
         # abierta con los datos para volver a intentarlo.
         if self.boleta_id:
             if not self.parent_app.update_record(self.boleta_id, form_data, parent=self,
-                                                 semestre=self.semestre):
+                                                 semestre=self.semestre, original=self._apertura['boleta']):
                 return
             dialogos.info(self, "Éxito", f"Boleta #{self.boleta_id} actualizada correctamente.")
         else:

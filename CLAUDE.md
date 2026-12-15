@@ -97,7 +97,11 @@ src/boletas/repositorio_base.py → RepositorioBase (interfaz común) + consulta
 src/boletas/repositorio_remoto.py → RepositorioRemoto: misma interfaz vía HTTP al servidor de la Jetson (urllib)
 src/boletas/repositorio_archivado.py → RepositorioArchivado: boletas de un semestre cerrado, solo lectura (en memoria)
 src/boletas/semestres.py    → semestres cerrados: copia verificada de las boletas en `semestres/` junto a la base (sin UI, Python 3.6)
-src/boletas/servidor.py     → servidor HTTP de boletas para la Jetson (solo stdlib, Python 3.6), dueño único de la base SQLite
+src/boletas/conexion_http.py → ClienteHTTP: peticiones que reutilizan las conexiones (gzip, reintento solo si es seguro)
+src/boletas/conexion_segura.py → HTTPS con la Jetson: certificado reconocido por su huella (ConexionFijada)
+src/boletas/certificado.py  → crea el certificado HTTPS del servidor con openssl (en la Jetson, Python 3.6)
+src/boletas/intentos.py     → FrenoIntentos: bloquea por IP tras varias claves o contraseñas equivocadas
+src/boletas/servidor.py     → servidor HTTP(S) de boletas para la Jetson (solo stdlib, Python 3.6), dueño único de la base SQLite
 src/boletas/protocolo.py    → rutas, cabecera de clave y versión compartidas por servidor y cliente
 jetson/                     → iniciar_servidor.sh / boletas-servidor.service (boletas, 8765) e iniciar_portal.sh / laimi-portal.service (portal, 8766)
 src/boletas/excel_antiguo.py → lee el Excel de versiones anteriores para importarlo una vez (sin UI)
@@ -133,6 +137,7 @@ src/boletas/ui/dialogos.py  → info/aviso/error/confirmar y selectores de archi
 src/boletas/ui/tabla.py     → Tabla (QTableView + modelo): listados ordenables, fondo/color por fila, aviso de tabla vacía
 src/boletas/ui/dialogo_registro.py → diálogo «operador + texto» (fallos de impresión y reimpresiones)
 src/boletas/ui/boleta_form.py → BoletaForm: orquesta las secciones, navega (bloqueo de fases), valida, guarda
+src/boletas/ui/conexion_servidor.py → al arrancar: pasa a HTTPS y confirma la huella del servidor
 src/boletas/ui/config_window.py · plan_window.py · tabla_editable.py → Configuración y Orden de impresión
 src/boletas/ui/importar_slicer.py → botón «Desde PrusaSlicer…» (Recepción; llena también gramos y tiempo de la Revisión)
 src/boletas/ui/enviar_correo.py → botones «✉ …» de correo (Impresión y Despegado)
@@ -175,7 +180,7 @@ presentación: usa `seguimiento.py` y el repositorio, y **nunca** importa `ui/`
   existentes.
 - Los módulos que importa el servidor (`servidor`, `protocolo`, `repository`,
   `repositorio_base`, `config`, `catalogo`, `fechas`, `excel_antiguo`,
-  `configuracion_compartida`, `semestres`) deben
+  `configuracion_compartida`, `semestres`, `certificado`, `intentos`) deben
   seguir funcionando en **Python 3.6** (la Jetson): nada de `:=`,
   `dataclasses`, `ThreadingHTTPServer`, `removeprefix`, `dict | dict`...
 - Errores de datos: el repositorio lanza `ErrorDatos` (mensaje legible), la UI

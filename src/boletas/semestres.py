@@ -50,10 +50,16 @@ def revisar_nombre(nombre):
     return nombre
 
 
-def sugerir_nombre(hoy=None):
-    """'I Semestre 2026' (enero a junio) o 'II Semestre 2026' (julio a diciembre)."""
+def sugerir_nombre(usados=(), hoy=None):
+    """'I Semestre 2026' (enero a junio) o 'II Semestre 2026'; con ' (2)', ' (3)'... si ya está en `usados`."""
     hoy = hoy or datetime.now()
-    return "{} Semestre {}".format("I" if hoy.month <= 6 else "II", hoy.year)
+    base = nombre = "{} Semestre {}".format("I" if hoy.month <= 6 else "II", hoy.year)
+    usados = {u.lower() for u in usados}
+    numero = 2
+    while nombre.lower() in usados:
+        nombre = "{} ({})".format(base, numero)
+        numero += 1
+    return nombre
 
 
 class ArchivoSemestres:
