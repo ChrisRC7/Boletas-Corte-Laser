@@ -292,8 +292,15 @@ COLORES_POR_MATERIAL = {
 # --- Impresoras -------------------------------------------------------------
 # Tipos (modelos) de impresora. Si USAR_TIPO_IMPRESORA es False, en la Revisión
 # no se pide el tipo y en la Impresión se puede usar cualquier impresora.
-TIPOS_IMPRESORA = ["MK4S", "Core One Plus"]
+TIPOS_IMPRESORA = ["MK4S", "Core One Plus", "XL"]
 USAR_TIPO_IMPRESORA = True
+# Dimensiones de impresión de cada tipo: [ancho X, fondo Y, alto Z] en mm. Se muestran en
+# la Revisión. Un tipo sin dimensiones no está en el diccionario.
+DIMENSIONES_IMPRESORA = {
+    "MK4S": [250, 210, 220],
+    "Core One Plus": [250, 220, 270],
+    "XL": [360, 360, 360],
+}
 # Valor de "Tipo de impresora" que significa que sirve cualquiera (ambas).
 TIPO_IMPRESORA_CUALQUIERA = "Cualquiera"
 

@@ -27,6 +27,10 @@ from .repositorio_base import (BoletaCambiada, ContrasenaRechazada, ErrorDatos, 
                                contar_impresion)
 
 
+# Ajustes compartidos que un servidor sin "autorizado" en /salud no conoce (ver `protocolo.py`).
+AJUSTES_NUEVOS = ('MOTIVOS_REIMPRESION', 'DIMENSIONES_IMPRESORA')
+
+
 class RepositorioRemoto(RepositorioBase):
     """Boletas guardadas en el servidor de boletas (`config.SERVIDOR_URL`)."""
 
@@ -213,8 +217,8 @@ class RepositorioRemoto(RepositorioBase):
 
     def guardar_configuracion(self, valores, contrasena, contrasena_nueva=None):
         if valores is not None and not self._tiene_autorizado:
-            # Un servidor anterior rechazaría todo el guardado: los motivos quedan solo en esta PC.
-            valores = {nombre: valor for nombre, valor in valores.items() if nombre != 'MOTIVOS_REIMPRESION'}
+            # Un servidor anterior rechazaría todo el guardado: estos quedan solo en esta PC.
+            valores = {nombre: valor for nombre, valor in valores.items() if nombre not in AJUSTES_NUEVOS}
         datos = {'valores': valores, 'contrasena': contrasena}
         if contrasena_nueva:
             datos['contrasena_nueva'] = contrasena_nueva

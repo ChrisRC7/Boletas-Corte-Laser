@@ -8,7 +8,8 @@ un diccionario:
 
 Tipos: "texto", "entero", "decimal", "bool" (casilla) y "opcion" (lista
 desplegable editable; `opciones` es una función que devuelve los valores, así
-se pueden refrescar con `actualizar_opciones()`).
+se pueden refrescar con `actualizar_opciones()`). Con `"opcional": True` la celda
+se puede dejar vacía (valor None).
 """
 
 from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
@@ -107,6 +108,11 @@ class TablaEditable(QWidget):
     def _texto(widget):
         return widget.currentText() if isinstance(widget, QComboBox) else widget.text()
 
+    def escritos(self, clave):
+        """Textos no vacíos de una columna, tal como están ahora (sin validar)."""
+        textos = [self._texto(widgets[clave]).strip() for _marco, widgets in self.filas]
+        return [t for t in textos if t]
+
     def valores(self):
         """Lista de diccionarios con los valores convertidos. Lanza ValueError si hay errores."""
         resultado = []
@@ -118,6 +124,9 @@ class TablaEditable(QWidget):
                     fila[clave] = widgets[clave].isChecked()
                     continue
                 valor = self._texto(widgets[clave]).strip()
+                if not valor and columna.get("opcional"):
+                    fila[clave] = None
+                    continue
                 if not valor:
                     raise ValueError(f"Fila {n}: falta «{titulo}».")
                 try:

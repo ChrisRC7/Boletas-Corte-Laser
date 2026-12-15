@@ -3,7 +3,7 @@
 El botón está en la Recepción y llena, con un solo archivo (normalmente el
 G-code):
 - **parámetros** (`parametros=True`): material, resolución (altura de capa) y
-  relleno de la Recepción.
+  relleno de la Recepción, y el tipo de impresora de la Revisión.
 - **gramos y tiempo** (`gramos_key`, `tiempo_key`): los de la Revisión (las
   variables del formulario son compartidas, así que se llenan aunque esa fase
   todavía esté bloqueada; el precio se recalcula solo). La capa y el relleno se ajustan a la opción más
@@ -40,7 +40,7 @@ def fila_prusaslicer(section, gramos_key=None, tiempo_key=None, parametros=False
     if parametros:
         que.append("material, resolución y relleno")
     if gramos_key:
-        que.append("gramos y tiempo (Revisión)")
+        que.append("gramos, tiempo e impresora\n(Revisión)" if parametros else "gramos y tiempo (Revisión)")
     row = section.new_row()
     section.label(row, 0, "PRUSASLICER", "Llena " + "\n+ ".join(que))
     celda = section.cell(row, 1, colspan=3)
@@ -100,7 +100,7 @@ def boton_prusaslicer(section, gramos_key=None, tiempo_key=None, parametros=Fals
 
 
 def _parametros(resultado):
-    """Material, resolución y relleno del trabajo como opciones de la boleta, más avisos."""
+    """Material, resolución, relleno y tipo de impresora del trabajo como opciones de la boleta, más avisos."""
     nuevos, avisos = {}, []
 
     material, detalle = catalogo.material_desde_slicer(resultado.filamento)
@@ -109,6 +109,14 @@ def _parametros(resultado):
         nuevos['Material_Otro_Detalle'] = detalle
     elif resultado.filamento:
         avisos.append(f"El filamento «{resultado.filamento}» no corresponde a ningún material.")
+
+    if config.USAR_TIPO_IMPRESORA and resultado.impresora:
+        tipo = catalogo.tipo_desde_slicer(resultado.impresora)
+        if tipo:
+            nuevos['Tipo_Impresora'] = tipo
+        else:
+            avisos.append(f"La impresora «{resultado.impresora}» no corresponde a ningún tipo de la "
+                          "Configuración: elíjalo en la Revisión.")
 
     for clave, valor, opciones, unidad in (
             ('Resolucion', resultado.capa, config.RESOLUCION_OPTIONS, " mm"),

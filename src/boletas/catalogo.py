@@ -90,6 +90,31 @@ def opcion_cercana(opciones, valor):
     return str(min(opciones, key=lambda opcion: abs(float(opcion) - float(valor))))
 
 
+def tipo_desde_slicer(modelo):
+    """Tipo de impresora para el `printer_model` de PrusaSlicer ('' si no corresponde a ninguno).
+
+    PrusaSlicer usa 'COREONE' para la Core One y la Core One+, y añade 'MMU3' si la
+    impresora lo tiene: 'COREONEMMU3' -> 'Core One Plus'. 'COREONEL' es otra impresora.
+    La XL tiene un modelo por cantidad de cabezales: 'XL5IS', 'XLP2T' (XL+)... -> 'XL'.
+    Del nombre del tipo no cuentan «Prusa» ni lo que va entre paréntesis.
+    """
+    def simple(nombre):
+        nombre = re.sub(r'\(.*?\)|ORIGINAL|PRUSA', '', str(nombre or '').upper())
+        return re.sub(r'[^A-Z0-9]', '', nombre.replace('+', 'PLUS'))
+
+    buscado = re.sub(r'MMU[0-9]*S?$', '', simple(modelo))
+    buscado = re.sub(r'^XL(P?[0-9]T|[0-9]?(IS)?)$', 'XL', buscado)
+    if not buscado:
+        return ''
+    for tipo in config.TIPOS_IMPRESORA:
+        if simple(tipo) == buscado:
+            return tipo
+    for tipo in config.TIPOS_IMPRESORA:
+        if re.sub(r'PLUS$', '', simple(tipo)) == buscado:
+            return tipo
+    return ''
+
+
 # --- Impresoras -------------------------------------------------------------
 def impresoras_activas():
     """Impresoras activas, ordenadas por número."""
@@ -102,6 +127,12 @@ def tipo_de_impresora(numero):
         if str(impresora["numero"]) == str(numero).strip():
             return impresora.get("tipo", "")
     return ""
+
+
+def dimensiones_texto(tipo):
+    """'250 × 210 × 220 mm' (ancho × fondo × alto) de un tipo de impresora, o '' si no se indicaron."""
+    medidas = config.DIMENSIONES_IMPRESORA.get(tipo)
+    return " × ".join(str(m) for m in medidas) + " mm" if medidas else ''
 
 
 def existe_impresora(numero):

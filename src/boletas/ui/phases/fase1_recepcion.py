@@ -13,7 +13,7 @@ Registra los datos del usuario y de la pieza. Tiene lógica propia:
 - Ofrece los colores disponibles del material elegido (`config.COLORES_POR_MATERIAL`).
 - Material, resolución y relleno se pueden tomar de PrusaSlicer (botón
   «Desde PrusaSlicer…», ver `ui/importar_slicer.py`). El mismo botón llena
-  también los gramos y el tiempo de la Revisión a partir del G-code.
+  también los gramos, el tiempo y el tipo de impresora de la Revisión a partir del G-code.
 """
 
 from PySide6.QtWidgets import QComboBox

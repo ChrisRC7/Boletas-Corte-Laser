@@ -134,7 +134,9 @@ desplazarse a las columnas de la derecha.
   colores normales de PLA y ABS, 7 transparentes y 6 fluorescentes de PLA, y 8
   de PETG y de TPU (ASA no tiene: el color se escribe a mano). Al instalar la
   v1.1.0, una configuración guardada antes pasa una vez a esta lista.
-- **Tipo de impresora** (MK4S, Core One Plus o Cualquiera) en la Revisión; la
+- **Tipo de impresora** (MK4S, Core One Plus, XL o Cualquiera) en la Revisión, con las
+  **dimensiones de impresión** de cada tipo (ancho × fondo × alto), que se escriben en
+  ⚙ Configuración → Impresoras; la
   Impresión muestra el **material y color** elegidos, dónde imprimir y solo deja elegir impresoras de ese tipo.
   Se puede desactivar desde la Configuración.
 - **Herramientas ▾ → ⚙ Configuración**: edita precio, materiales, colores, resoluciones,
@@ -156,8 +158,8 @@ desplazarse a las columnas de la derecha.
   `<cuenta>@estudiantec.cr`, con el asunto y texto de siempre); el operador lo
   revisa y pulsa Enviar. Los textos están en `src/boletas/correos.py`.
 - **Desde PrusaSlicer…** (solo en la Recepción): con el G-code llena
-  material, resolución y relleno de la Recepción y, además, los gramos y el
-  tiempo de la Revisión (el precio se calcula solo). La Revisión ya no tiene
+  material, resolución y relleno de la Recepción y, además, los gramos, el
+  tiempo y el tipo de impresora de la Revisión (el precio se calcula solo). La Revisión ya no tiene
   botón propio: sus campos se pueden corregir a mano. La capa y el relleno se marcan en la opción más cercana y un
   filamento que no está en la lista va a «Otro»; si cambia algo ya lleno, lo
   avisa. Lee el G-code exportado (`.gcode` o `.bgcode`), o sliceando
@@ -726,7 +728,8 @@ lo detecta y sigue usando la de cada PC. **Actualice el servidor antes de
 instalar la app nueva en las PCs**: el servidor anterior tampoco guarda la
 casilla nueva «Verificar la cantidad de piezas» al editar una boleta. Con un
 servidor sin la identificación del autorizado, la app no guarda una boleta que
-la tenga (lo explica) y los motivos de reimpresión quedan solo en cada PC.
+la tenga (lo explica) y los motivos de reimpresión y las dimensiones
+de las impresoras quedan solo en cada PC.
 
 ---
 

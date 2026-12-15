@@ -383,7 +383,6 @@ class PhaseSection:
         Los días (como los muestra PrusaSlicer) solo son de la pantalla: 1 d 2 h 5 min se
         guarda "26:05", igual que siempre, y un "26:05" guardado se muestra con su día.
 
-
         Al teclear solo se aceptan números. Si alguno no es un número
         (p. ej. un valor viejo ya guardado), `vars[key]` queda vacío (y la
         validación de obligatorios lo marca). Los minutos de más se pasan a

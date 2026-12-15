@@ -51,8 +51,8 @@ anterior no la tiene (su `/salud` no trae "configuracion") y la app sigue
 usando la configuración de cada PC; una app anterior simplemente no la usa.
 
 `"autorizado"` en `/salud` indica que el servidor guarda la columna
-`Autoriza_Identificacion` y el ajuste compartido `MOTIVOS_REIMPRESION`. Uno
-anterior descarta la columna sin avisar y rechaza el ajuste, así que la app lo
+`Autoriza_Identificacion` y los ajustes compartidos `MOTIVOS_REIMPRESION` y
+`DIMENSIONES_IMPRESORA`. Uno anterior descarta la columna sin avisar y rechaza los ajustes, así que la app lo
 comprueba antes de enviarlos (`repositorio_remoto.py`).
 
 Las conexiones se reutilizan (HTTP/1.1) y, si el cliente lo acepta, las

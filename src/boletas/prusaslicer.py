@@ -2,7 +2,7 @@
 
 No tiene interfaz. Ofrece una sola entrada, `leer_trabajo(ruta)`, que devuelve
 los gramos, el tiempo y los parámetros del trabajo (tipo de filamento, altura
-de capa y relleno) tal como los escribe PrusaSlicer. Convertirlos a las
+de capa, relleno y modelo de impresora) tal como los escribe PrusaSlicer. Convertirlos a las
 opciones de la boleta es cosa de `catalogo.py`. Acepta:
 
 - **G-code exportado por PrusaSlicer** (`.gcode` de texto o `.bgcode` binario,
@@ -56,8 +56,9 @@ CLAVE_DENSIDAD = 'filament_density'
 CLAVE_FILAMENTO = 'filament_type'
 CLAVE_CAPA = 'layer_height'
 CLAVE_RELLENO = 'fill_density'
+CLAVE_IMPRESORA = 'printer_model'
 _CLAVES = (CLAVE_TIEMPO, CLAVE_VOLUMEN, CLAVE_DENSIDAD,
-           CLAVE_FILAMENTO, CLAVE_CAPA, CLAVE_RELLENO) + CLAVES_GRAMOS
+           CLAVE_FILAMENTO, CLAVE_CAPA, CLAVE_RELLENO, CLAVE_IMPRESORA) + CLAVES_GRAMOS
 
 # Bytes del final de un G-code de texto donde suelen estar los datos.
 _BYTES_FINALES = 512 * 1024
@@ -81,6 +82,7 @@ class ResultadoSlicer:
     filamento: str = ''              # 'PLA', 'PETG', 'FLEX'... ('' si no viene)
     capa: float = None               # altura de capa en mm
     relleno: float = None            # relleno en %
+    impresora: str = ''              # 'MK4S', 'COREONE'... ('' si no viene)
 
     @property
     def tiempo_hhmm(self):
@@ -281,7 +283,8 @@ def _resultado(metadatos, ruta):
                            gramos_estimados=estimados, archivo=ruta,
                            filamento=_primero(metadatos.get(CLAVE_FILAMENTO, '')),
                            capa=_primer_numero(metadatos.get(CLAVE_CAPA, '')),
-                           relleno=_primer_numero(metadatos.get(CLAVE_RELLENO, '')))
+                           relleno=_primer_numero(metadatos.get(CLAVE_RELLENO, '')),
+                           impresora=_primero(metadatos.get(CLAVE_IMPRESORA, '')))
 
 
 def minutos_desde_duracion(texto):
