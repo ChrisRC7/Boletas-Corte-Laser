@@ -51,8 +51,8 @@ from pathlib import Path
 
 from . import config, excel_antiguo
 from .configuracion_compartida import AlmacenConfiguracion, ContrasenaIncorrecta, ErrorConfiguracion
-from .repositorio_base import (ID, ContrasenaRechazada, ErrorDatos, RepositorioBase, nombre_pieza,
-                               numero_de)
+from .repositorio_base import (ID, BoletaCambiada, ContrasenaRechazada, ErrorDatos, RepositorioBase,
+                               huella_boleta, nombre_pieza, numero_de)
 from .semestres import ArchivoSemestres, ErrorSemestre
 
 TABLA = "boletas"
@@ -317,7 +317,8 @@ class BoletaRepository(RepositorioBase):
         guarda con ese, salvo que haya un número libre menor: entonces se usa
         el menor y el reservado queda libre. Si no trae número, se toma uno en
         la misma transacción. `record` se actualiza con el ID y el nombre
-        asignados.
+        asignados. Los campos que no son columnas de la tabla se ignoran, igual
+        que en `update`: un cliente no puede añadir columnas.
         """
         reservado = numero_de(record.get(ID))
 
@@ -341,7 +342,8 @@ class BoletaRepository(RepositorioBase):
                 else:
                     nuevo = reservado
                     self._marcar_libre(conexion, nuevo, False)
-            registro = dict(record)
+            columnas = self._columnas(conexion)
+            registro = {c: valor for c, valor in record.items() if c in columnas}
             registro[ID] = nuevo
             carne = str(registro.get('Carné', '')).strip()
             if not str(registro.get('Nombre_Pieza', '')).strip() and carne:
@@ -356,19 +358,24 @@ class BoletaRepository(RepositorioBase):
         record.update(guardado)
         return guardado[ID]
 
-    def update(self, boleta_id, form_data, semestre=None):
+    def update(self, boleta_id, form_data, semestre=None, huella=None):
         """Actualiza los campos de una boleta existente.
 
         Devuelve True si se encontró y actualizó, False si no existe. Si no se
-        puede guardar, la boleta queda como estaba y se lanza `ErrorDatos`.
+        puede guardar, la boleta queda como estaba y se lanza `ErrorDatos`
+        (`BoletaCambiada` si otra PC la cambió; ver `RepositorioBase.update`).
         """
         def cambio(conexion):
             self._exigir_semestre(conexion, semestre)
             existentes = self._columnas(conexion)
             claves = [c for c in form_data if c in existentes and c != ID]
-            if not claves:
-                return conexion.execute(f"SELECT 1 FROM {TABLA} WHERE {_q(ID)} = ?",
-                                        (int(boleta_id),)).fetchone() is not None
+            fila = conexion.execute(f"SELECT * FROM {TABLA} WHERE {_q(ID)} = ?", (int(boleta_id),)).fetchone()
+            if fila is None or not claves:
+                return fila is not None
+            if huella and huella != huella_boleta(dict(fila)):
+                if all(self._como_texto(fila[c]) == self._como_texto(form_data[c]) for c in claves):
+                    return True
+                raise BoletaCambiada("Otra PC cambió esta boleta mientras estaba abierta aquí.")
             cursor = conexion.execute(
                 f"UPDATE {TABLA} SET {', '.join(f'{_q(c)} = ?' for c in claves)} WHERE {_q(ID)} = ?",
                 [self._como_texto(form_data[c]) for c in claves] + [int(boleta_id)])
@@ -484,5 +491,5 @@ def crear():
     """Repositorio según la configuración: el servidor (`config.SERVIDOR_URL`) o SQLite local."""
     if str(config.SERVIDOR_URL).strip():
         from .repositorio_remoto import RepositorioRemoto
-        return RepositorioRemoto(config.SERVIDOR_URL, config.SERVIDOR_CLAVE)
+        return RepositorioRemoto(config.SERVIDOR_URL, config.SERVIDOR_CLAVE, config.SERVIDOR_HUELLA)
     return BoletaRepository()

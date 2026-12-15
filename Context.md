@@ -109,10 +109,11 @@ _Última revisión: 2026-12-15._
   DPAPI de Windows (ctypes, sin dependencias); `ajustes.py` la guarda en el
   JSON como `SERVIDOR_CLAVE_PROTEGIDA`, nunca en texto plano, y migra un JSON
   antiguo al arrancar. `BOLETAS_CLAVE` (variable de entorno) tiene prioridad.
-  La clave sigue viajando sin cifrar por HTTP en la red local, y en la Jetson
-  sigue en texto plano en `datos/clave`.
-- **Limitación:** dos equipos editando *la misma* boleta a la vez: gana el
-  último que guarda.
+  En la Jetson sigue en texto plano en `datos/clave`.
+- **Dos equipos editando la misma boleta (2026-12-15):** al guardar se envía
+  `huella_boleta` de los datos al abrirla; si en la base ya no coincide,
+  `BoletaCambiada` (409) y `App._confirmar_reemplazo` pregunta, con los campos
+  que se perderían. Una app anterior no envía la huella: gana el último.
 
 ## Servidor en la Jetson (2026-12-09)
 
@@ -503,6 +504,32 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
   mejora completa necesita el servidor y la app nuevos. Si se repite una
   petición por una conexión cortada es solo en lecturas y ediciones, nunca en
   altas (podrían duplicarse).
+
+## Revisión de seguridad (2026-12-15)
+
+Chris eligió qué corregir de la lista de hallazgos. **Hecho:**
+
+- **HTTPS app ↔ Jetson:** certificado propio (`certificado.py`, `openssl`) y
+  huella confirmada en cada PC como en SSH (`conexion_segura.py`,
+  `ui/conexion_servidor.py`, `SERVIDOR_HUELLA` local). El servidor distingue
+  TLS de HTTP por el primer byte, en el mismo puerto, para no dejar fuera a
+  las PCs sin actualizar; `datos/solo_https` cierra el HTTP. Confirmada la
+  huella, la app nunca vuelve a HTTP. Límite: en la primera conexión la
+  seguridad depende de que se compare la huella.
+- **Freno de intentos** (`intentos.py`): 10 fallos por IP y minuto, aparte para
+  la clave y para la contraseña de la configuración; responde 429.
+- **Portal:** espera máxima de 10 s por petición, `Content-Length` negativo
+  rechazado y cola de 128 conexiones.
+- **`add` ignora campos que no son columnas.** Antes los creaba. Si una versión
+  nueva añade columnas, hay que actualizar primero el servidor.
+- **.3mf con scripts de posproceso:** se rechazan antes de llamar a PrusaSlicer.
+- Textos con `=` en el reporte ya no son fórmulas; el actualizador exige
+  SHA-256; «Orden de impresión» avisa si no puede leer los datos.
+
+**Pendiente (Chris decidió no tocarlo por ahora):** el portal de la Jetson
+arranca con `--detras-de-proxy` sin tener proxy, así que el límite de consultas
+se evita falseando `X-Forwarded-For`; permisos de `datos/`; SSH con contraseña;
+registro de cada `/estado`; aislamiento en systemd; respaldos fuera de la Jetson.
 
 ## Notas de diseño para lo que viene
 

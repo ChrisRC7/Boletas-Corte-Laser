@@ -22,18 +22,19 @@ from urllib.parse import quote, urlencode
 
 from . import config, protocolo
 from .conexion_http import ClienteHTTP
-from .repositorio_base import ContrasenaRechazada, ErrorDatos, RepositorioBase, contar_impresion
+from .conexion_segura import CertificadoDistinto, normalizar_url
+from .repositorio_base import (BoletaCambiada, ContrasenaRechazada, ErrorDatos, RepositorioBase,
+                               contar_impresion)
 
 
 class RepositorioRemoto(RepositorioBase):
     """Boletas guardadas en el servidor de boletas (`config.SERVIDOR_URL`)."""
 
-    def __init__(self, url, clave=""):
-        url = str(url).strip().rstrip('/')
-        if '://' not in url:
-            url = 'http://' + url
+    def __init__(self, url, clave="", huella=""):
+        """`huella`: la del certificado del servidor, si se conecta por HTTPS (ver `conexion_segura.py`)."""
+        url = normalizar_url(url)
         self.url = url
-        self._http = ClienteHTTP(url)
+        self._http = ClienteHTTP(url, huella)
         self._ultima_lista = None  # Todas las boletas, de la última vez que se leyeron.
         self.clave = str(clave or '')
         self.ubicacion = url
@@ -58,6 +59,9 @@ class RepositorioRemoto(RepositorioBase):
                 espera=config.SERVIDOR_TIMEOUT_SEGUNDOS,
                 # Leer o volver a guardar los mismos campos dos veces da lo mismo; un alta, no.
                 repetible=metodo == 'GET' or (metodo == 'PUT' and ruta.startswith(protocolo.RUTA_BOLETAS)))
+        except CertificadoDistinto as error:
+            raise ErrorDatos(f"No se envió nada a {self.url}: {error}. Cierre la aplicación y vuelva a abrirla "
+                             "para revisarlo; si nadie cambió el servidor, avise al encargado.") from None
         except (OSError, http.client.HTTPException) as error:
             raise ErrorDatos(
                 f"No se pudo conectar con el servidor de boletas ({self.url}): {error}.\n"
@@ -69,6 +73,8 @@ class RepositorioRemoto(RepositorioBase):
             mensaje = self._texto_del_servidor(contenido)
             if codigo == 403 and ruta.startswith((protocolo.RUTA_CONFIGURACION, protocolo.RUTA_SEMESTRES)):
                 raise ContrasenaRechazada(mensaje or "Contraseña incorrecta.")
+            if codigo == 409:
+                raise BoletaCambiada(mensaje or "Otra PC cambió esta boleta mientras estaba abierta aquí.")
             motivo = mensaje or http.client.responses.get(codigo, "")
             raise ErrorDatos(f"El servidor de boletas respondió un error ({codigo}): {motivo}")
         try:
@@ -141,9 +147,12 @@ class RepositorioRemoto(RepositorioBase):
         record.update(respuesta.get('registro') or {})
         return int(respuesta['id'])
 
-    def update(self, boleta_id, form_data, semestre=None):
+    def update(self, boleta_id, form_data, semestre=None, huella=None):
+        parametros = self._del_semestre(semestre) or {}
+        if huella:
+            parametros['huella'] = huella
         respuesta = self._pedir('PUT', f"{protocolo.RUTA_BOLETAS}/{int(boleta_id)}", datos=dict(form_data),
-                                parametros=self._del_semestre(semestre))
+                                parametros=parametros)
         return bool(respuesta.get('encontrada'))
 
     # --- Cambios y semestres ------------------------------------------------

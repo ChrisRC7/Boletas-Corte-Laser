@@ -15,6 +15,13 @@ programa (ver `jetson/boletas-servidor.service` para arrancarlo con la Jetson).
 
 También guarda la configuración compartida de las PCs (precio, colores,
 impresoras...) junto a la base de datos; ver `configuracion_compartida.py`.
+Con `--https` la conexión va cifrada (ver `certificado.py`). Por el mismo puerto
+se siguen aceptando conexiones HTTP, para que una PC con la app anterior no se
+quede fuera mientras se actualiza; con `--solo-https` se rechazan.
+
+Diez claves (o contraseñas) equivocadas en un minuto desde una misma dirección
+la bloquean hasta que pase ese minuto (`intentos.py`).
+
 `--definir-contrasena-config` pide la contraseña nueva de esa configuración
 por la consola, la guarda y termina.
 
@@ -30,6 +37,7 @@ import gzip
 import hmac
 import json
 import os
+import socket
 import socketserver
 import sys
 import threading
@@ -37,15 +45,20 @@ import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from . import config, protocolo
+from . import certificado, config, protocolo
 from .configuracion_compartida import AlmacenConfiguracion, ContrasenaIncorrecta, ErrorConfiguracion
+from .intentos import FrenoIntentos
 from .repository import BoletaRepository
-from .repositorio_base import ContrasenaRechazada, ErrorDatos
+from .repositorio_base import BoletaCambiada, ContrasenaRechazada, ErrorDatos
 
 # Tamaño máximo aceptado para el cuerpo de una petición (una boleta ocupa unos pocos KB).
 MAX_CUERPO = 5 * 1024 * 1024
 # Las respuestas más grandes que esto (la lista de boletas) se comprimen si el cliente lo acepta.
 MIN_COMPRIMIR = 2048
+# Segundos para completar el saludo TLS de una conexión nueva.
+ESPERA_SALUDO = 10
+# Primer byte de una conexión TLS (ninguna petición HTTP empieza así).
+_INICIO_TLS = b"\x16"
 
 
 class _ErrorPeticion(Exception):
@@ -65,7 +78,7 @@ class ServidorBoletas(socketserver.ThreadingMixIn, HTTPServer):
     # varias PCs refrescan a la vez).
     request_queue_size = 128
 
-    def __init__(self, direccion, repositorio, clave="", almacen=None):
+    def __init__(self, direccion, repositorio, clave="", almacen=None, contexto_tls=None, solo_https=False):
         HTTPServer.__init__(self, direccion, _Manejador)
         self.repo = repositorio
         self.clave = clave or ""
@@ -74,6 +87,18 @@ class ServidorBoletas(socketserver.ThreadingMixIn, HTTPServer):
         # SQLite ya serializa las escrituras (BEGIN IMMEDIATE); este candado evita
         # además que los hilos de este proceso esperen el bloqueo del archivo.
         self.candado_escritura = threading.Lock()
+        self.contexto_tls = contexto_tls  # None = solo HTTP.
+        self.solo_https = solo_https
+        self.fallos_clave = FrenoIntentos()
+        self.fallos_contrasena = FrenoIntentos()
+
+    def handle_error(self, request, client_address):
+        """Una conexión cortada o un saludo TLS fallido no merece un volcado completo en la bitácora."""
+        error = sys.exc_info()[1]
+        if isinstance(error, OSError):
+            sys.stderr.write("%s - conexión interrumpida: %s\n" % (client_address[0], error))
+        else:
+            super().handle_error(request, client_address)
 
 
 class _Manejador(BaseHTTPRequestHandler):
@@ -88,6 +113,29 @@ class _Manejador(BaseHTTPRequestHandler):
     wbufsize = -1
     disable_nagle_algorithm = True
     _cuerpo_leido = False
+    cifrada = False
+
+    # --- Conexión -----------------------------------------------------------
+    def setup(self):
+        # Aquí ya se está en el hilo de esta conexión: un cliente lento no detiene a los demás.
+        contexto = self.server.contexto_tls
+        if contexto is not None:
+            self.request.settimeout(ESPERA_SALUDO)
+            if self.request.recv(1, socket.MSG_PEEK) == _INICIO_TLS:
+                self.request = contexto.wrap_socket(self.request, server_side=True)
+                self.cifrada = True
+        super().setup()
+
+    def finish(self):
+        try:
+            super().finish()
+        finally:
+            if self.cifrada:
+                self.request.close()  # El servidor solo cierra la conexión original.
+
+    def address_string(self):
+        """En la bitácora se distingue qué PCs siguen conectándose sin cifrar."""
+        return self.client_address[0] + ("" if self.cifrada or not self.server.contexto_tls else " (sin cifrar)")
 
     # --- Métodos HTTP -------------------------------------------------------
     def do_GET(self):
@@ -161,7 +209,8 @@ class _Manejador(BaseHTTPRequestHandler):
         boleta_id = self._id_de(ruta)
         campos = self._cuerpo()
         with self.server.candado_escritura:
-            encontrada = self.server.repo.update(boleta_id, campos, semestre=consulta.get("semestre"))
+            encontrada = self.server.repo.update(boleta_id, campos, semestre=consulta.get("semestre"),
+                                                 huella=consulta.get("huella"))
         return {"encontrada": bool(encontrada)}
 
     def _delete(self, ruta, consulta):
@@ -175,9 +224,11 @@ class _Manejador(BaseHTTPRequestHandler):
     def _guardar_configuracion(self, datos):
         try:
             with self.server.candado_escritura:
+                self._frenar(self.server.fallos_contrasena)
                 valores = self.server.almacen.guardar(datos.get("valores"), str(datos.get("contrasena") or ""),
                                                       str(datos.get("contrasena_nueva") or "") or None)
         except ContrasenaIncorrecta as error:
+            self.server.fallos_contrasena.registrar_fallo(self.client_address[0])
             # Frena a quien pruebe contraseñas al azar (fuera del candado: no detiene a las demás PCs).
             time.sleep(1)
             raise _ErrorPeticion(403, str(error))
@@ -201,8 +252,10 @@ class _Manejador(BaseHTTPRequestHandler):
         """`operacion(contraseña, contraseña nueva o None)` bajo el candado; 403 si no coincide."""
         try:
             with self.server.candado_escritura:
+                self._frenar(self.server.fallos_contrasena)
                 return operacion(str(datos.get("contrasena") or ""), str(datos.get("contrasena_nueva") or "") or None)
         except ContrasenaRechazada as error:
+            self.server.fallos_contrasena.registrar_fallo(self.client_address[0])
             time.sleep(1)  # Igual que en la configuración: frena a quien pruebe contraseñas.
             raise _ErrorPeticion(403, str(error))
 
@@ -224,22 +277,38 @@ class _Manejador(BaseHTTPRequestHandler):
     def _atender(self, accion):
         self._cuerpo_leido = False
         try:
+            if self.server.solo_https and not self.cifrada:
+                raise _ErrorPeticion(426, "El servidor solo acepta conexiones cifradas (HTTPS). "
+                                          "Actualice la aplicación en esta PC.")
             self._revisar_clave()
             partes = urlsplit(self.path)
             consulta = {clave: valores[-1] for clave, valores in parse_qs(partes.query).items()}
             self._responder(200, accion(unquote(partes.path).rstrip("/") or "/", consulta))
         except _ErrorPeticion as error:
             self._responder(error.estado, {"error": str(error)})
+        except BoletaCambiada as error:
+            self._responder(409, {"error": str(error)})
         except ErrorDatos as error:
             self._responder(500, {"error": str(error)})
         except Exception as error:  # Nunca tumbar el servidor por una petición.
             self.log_error("Error inesperado: %r", error)
             self._responder(500, {"error": "Error inesperado en el servidor: %s" % error})
 
+    def _frenar(self, freno):
+        """429 si esta dirección ya falló demasiadas veces (aunque ahora acierte: si no, lo sabría)."""
+        espera = freno.espera(self.client_address[0])
+        if espera:
+            raise _ErrorPeticion(429, "Demasiados intentos fallidos desde esta PC. Espere %d s y vuelva a "
+                                      "intentarlo." % espera)
+
     def _revisar_clave(self):
         clave = self.server.clave
+        if not clave:
+            return
+        self._frenar(self.server.fallos_clave)
         recibida = self.headers.get(protocolo.CABECERA_CLAVE, "")
-        if clave and not hmac.compare_digest(recibida.encode("utf-8"), clave.encode("utf-8")):
+        if not hmac.compare_digest(recibida.encode("utf-8"), clave.encode("utf-8")):
+            self.server.fallos_clave.registrar_fallo(self.client_address[0])
             raise _ErrorPeticion(401, "La clave del servidor no coincide. Revise «Clave del servidor» "
                                       "en ⚙ Configuración.")
 
@@ -304,11 +373,12 @@ def definir_contrasena_config(db_file):
     return 0
 
 
-def crear_servidor(db_file, puerto=None, clave="", host="0.0.0.0"):
+def crear_servidor(db_file, puerto=None, clave="", host="0.0.0.0", contexto_tls=None, solo_https=False):
     """Prepara la base de datos (crea / migra / importa el Excel) y devuelve el servidor listo."""
     repo = BoletaRepository(db_file=db_file)
     repo.load()
-    servidor = ServidorBoletas((host, config.SERVIDOR_PUERTO if puerto is None else puerto), repo, clave)
+    servidor = ServidorBoletas((host, config.SERVIDOR_PUERTO if puerto is None else puerto), repo, clave,
+                               contexto_tls=contexto_tls, solo_https=solo_https)
     return servidor
 
 
@@ -322,6 +392,10 @@ def main(argumentos=None):
     parser.add_argument("--clave", default=os.environ.get("BOLETAS_CLAVE", ""),
                         help="clave que deben enviar las PCs (por defecto, la variable BOLETAS_CLAVE; "
                              "vacío = sin clave)")
+    parser.add_argument("--https", action="store_true",
+                        help="cifrar la conexión (crea el certificado la primera vez); también acepta HTTP")
+    parser.add_argument("--solo-https", action="store_true",
+                        help="como --https, pero rechaza a las PCs que se conecten sin cifrar")
     parser.add_argument("--definir-contrasena-config", action="store_true",
                         help="pide la contraseña nueva de la configuración compartida, la guarda y termina")
     args = parser.parse_args(argumentos)
@@ -332,13 +406,21 @@ def main(argumentos=None):
     if args.excel:
         config.EXCEL_FILE = args.excel
     try:
-        servidor = crear_servidor(args.db, args.puerto, args.clave, args.host)
+        contexto, huella = (certificado.preparar(_carpeta_de(args.db)) if args.https or args.solo_https
+                            else (None, ""))
+        servidor = crear_servidor(args.db, args.puerto, args.clave, args.host, contexto, args.solo_https)
+    except certificado.ErrorCertificado as error:
+        print(str(error), file=sys.stderr)
+        return 1
     except ErrorDatos as error:
         print("No se pudo abrir la base de datos: %s" % error, file=sys.stderr)
         return 1
     if servidor.repo.importadas is not None:
         print("Se importaron %d boletas del Excel." % servidor.repo.importadas)
-    print("Servidor de boletas en http://%s:%d  (base de datos: %s)" % (args.host, args.puerto, args.db))
+    print("Servidor de boletas en %s://%s:%d  (base de datos: %s)"
+          % ("https" if contexto else "http", args.host, args.puerto, args.db))
+    if contexto:
+        print("Huella del certificado: %s" % huella)
     try:
         servidor.serve_forever()
     except KeyboardInterrupt:

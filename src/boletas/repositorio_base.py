@@ -15,6 +15,8 @@ Se mantiene compatible con Python 3.6: el servidor de la Jetson importa este
 módulo.
 """
 
+import hashlib
+import json
 from datetime import datetime
 
 from . import catalogo, config
@@ -29,6 +31,10 @@ class ErrorDatos(Exception):
 
 class ContrasenaRechazada(ErrorDatos):
     """El servidor rechazó la contraseña de la configuración compartida."""
+
+
+class BoletaCambiada(ErrorDatos):
+    """Otra PC guardó la boleta después de que se abrió aquí (ver `RepositorioBase.update`)."""
 
 
 class RepositorioBase:
@@ -101,11 +107,16 @@ class RepositorioBase:
         """
         raise NotImplementedError
 
-    def update(self, boleta_id, form_data, semestre=None):
+    def update(self, boleta_id, form_data, semestre=None, huella=None):
         """Actualiza una boleta. True si existía; lanza `ErrorDatos` si no se pudo guardar.
 
         Con `semestre` (ver `add`) se evita que una boleta abierta antes de
         cerrar el semestre pise la del semestre nuevo con el mismo número.
+
+        Con `huella` (`huella_boleta` de los datos al abrirla), si otra PC la
+        cambió mientras tanto no se guarda y se lanza `BoletaCambiada`. Si lo
+        guardado ya es igual a `form_data` no hay conflicto (p. ej. se repitió
+        la petición porque se perdió la respuesta).
         """
         raise NotImplementedError
 
@@ -257,6 +268,12 @@ class RepositorioBase:
         ultima = coincidencias[-1]
         datos = {columna: str(ultima.get(columna, '')).strip() for columna in config.CAMPOS_DATOS_USUARIO}
         return {columna: dato for columna, dato in datos.items() if dato} or None
+
+
+def huella_boleta(boleta):
+    """Resumen de los datos de una boleta: cambia si cambia cualquier campo (los vacíos no cuentan)."""
+    datos = {clave: str(valor) for clave, valor in boleta.items() if valor not in (None, '')}
+    return hashlib.sha256(json.dumps(datos, sort_keys=True).encode('utf-8')).hexdigest()
 
 
 def contar_impresion(boletas, carne, boleta_id):

@@ -49,6 +49,7 @@ _SEGURIDAD = [
 
 _ESTADOS_HTTP = {
     200: "200 OK", 400: "400 Bad Request", 404: "404 Not Found", 405: "405 Method Not Allowed",
+    408: "408 Request Timeout",
     413: "413 Payload Too Large", 415: "415 Unsupported Media Type", 429: "429 Too Many Requests",
     500: "500 Internal Server Error", 503: "503 Service Unavailable",
 }
@@ -162,13 +163,17 @@ class PortalApp:
         try:
             largo = int(environ.get("CONTENT_LENGTH") or 0)
         except ValueError:
-            largo = 0
+            largo = -1
+        if largo < 0:  # read(-1) leería sin límite.
+            raise _Respuesta(400, "La consulta no tiene el formato esperado.")
         if largo > MAXIMO_CUERPO:
             raise _Respuesta(413, "La consulta es demasiado grande.")
         try:
             datos = json.loads(environ["wsgi.input"].read(largo).decode("utf-8") if largo else "")
         except (ValueError, UnicodeDecodeError):
             raise _Respuesta(400, "La consulta no tiene el formato esperado.") from None
+        except OSError:  # Se agotó la espera o se cortó la conexión.
+            raise _Respuesta(408, "La consulta llegó incompleta.") from None
         carne = seguimiento.normalizar_carne(datos.get("carne") if isinstance(datos, dict) else "")
         if not seguimiento.carne_valido(carne):
             raise _Respuesta(400, "Escriba un carné válido: solo números, sin letras.")

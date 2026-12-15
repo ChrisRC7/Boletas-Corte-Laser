@@ -194,6 +194,9 @@ gramos/tiempo aparecen en "Sin programar".
 
 ### El formulario de una boleta
 
+- Si otra PC guardó cambios en la misma boleta mientras estaba abierta, al
+  guardar la app dice en qué campos y pregunta antes de reemplazarlos.
+
 - Cada fase es una **barra de color** (los mismos colores de la boleta impresa)
   que se despliega u oculta al hacer clic. La barra muestra **✓** cuando la fase
   ya tiene operador y **● FASE ACTUAL** en la fase en curso.
@@ -418,6 +421,9 @@ Boletas Corte Laser/
     │   ├── hoja_firmas.py     # Páginas de la hoja de firmas (50 boletas cada una)
     │   ├── semestres.py       # Semestres cerrados: copia verificada de las boletas en semestres/
     │   ├── conexion_http.py   # Cliente HTTP que reutiliza las conexiones con el servidor
+    │   ├── conexion_segura.py # HTTPS con la Jetson: reconoce su certificado por la huella
+    │   ├── certificado.py     # Crea el certificado HTTPS del servidor (en la Jetson)
+    │   ├── intentos.py        # Frena a quien prueba claves o contraseñas al azar
     │   ├── servidor.py        # Servidor de boletas (corre en la Jetson; dueño de la base SQLite)
     │   ├── protocolo.py       # Rutas y versión del protocolo servidor <-> app
     │   ├── excel_antiguo.py   # Lee el Excel de versiones anteriores para importarlo (una vez)
@@ -501,7 +507,7 @@ repositorio, pero la lógica de datos no sabe nada de la interfaz.
         │      Repository (datos)       │  repository.py (SQLite local)
         │  lee/escribe las boletas      │  repositorio_remoto.py (Jetson)
         └───────────────┬──────────────┘
-                        │ HTTP (red local / Tailscale)
+                        │ HTTPS (red local / Tailscale)
         ┌───────────────┴──────────────┐
         │  servidor.py en la Jetson     │  único dueño de la base SQLite
         └──────────────────────────────┘
@@ -580,8 +586,8 @@ puede cambiar en ⚙ Configuración).
 ### Usar el servidor de la Jetson
 
 En cada PC: **⚙ Configuración → General → Servidor de boletas** =
-`http://172.18.186.135:8765` (IP de la Jetson en la red del laboratorio; por
-Tailscale, `http://100.123.115.54:8765`) y, si el servidor tiene clave, la
+`https://172.18.186.135:8765` (IP de la Jetson en la red del laboratorio; por
+Tailscale, `https://100.123.115.54:8765`) y, si el servidor tiene clave, la
 misma en **Clave del servidor**. Guardar y reiniciar la aplicación.
 
 La clave **no** se guarda en texto plano: en `configuracion.json` queda
@@ -592,6 +598,38 @@ leer la misma cuenta de Windows en la misma PC. Si se copia el JSON a otra PC
 reescribe protegido la primera vez que arranca la versión nueva. En lugar de
 guardarla, también se puede dar con la variable de entorno `BOLETAS_CLAVE`
 (tiene prioridad; es la única opción fuera de Windows).
+
+### Conexión cifrada (HTTPS)
+
+La app y la Jetson se comunican cifradas: ni la clave ni los datos de los
+estudiantes se pueden leer en la red. La Jetson crea su propio certificado la
+primera vez (en `datos/tls/`) y cada PC lo reconoce por su **huella**:
+
+1. La primera vez, la app muestra la huella del certificado y pregunta si se
+   confía en él. Compárela con la de la Jetson y responda **Sí**:
+
+   ```bash
+   journalctl -u boletas-servidor | grep Huella | tail -1
+   ```
+
+2. Desde entonces se conecta sola. Si un día el certificado es otro, avisa
+   antes de enviar nada: puede ser que se reinstaló el servidor, o que otro
+   equipo se hace pasar por él.
+
+Una PC que tenía la dirección con `http://` pasa sola a `https://`.
+
+**Orden para actualizar:** primero el servidor de la Jetson (`src/` **y**
+`jetson/`) y después las PCs, sin prisa: mientras tanto el servidor acepta las
+dos formas por el mismo puerto, y en su registro las PCs que faltan salen como
+«(sin cifrar)». Cuando ya no quede ninguna, rechace las conexiones sin cifrar:
+
+```bash
+touch ~/Desktop/Programas/Boletas-Corte-Laser/datos/solo_https
+sudo systemctl restart boletas-servidor
+```
+
+No borre `datos/tls/`: se crearía otro certificado y todas las PCs volverían a
+preguntar. El portal de estudiantes no usa este certificado (sigue en HTTP).
 
 ---
 
@@ -605,6 +643,8 @@ no hay que instalar nada.
   Si ahí se deja un `control_impresiones.xlsx` antiguo antes del primer
   arranque, se importa solo (necesita `pip3 install openpyxl`).
 - **Clave (opcional):** una línea en `datos/clave`. Las PCs deben poner la misma.
+  Tras 10 claves (o contraseñas de la configuración) equivocadas en un minuto,
+  esa PC queda bloqueada hasta que pase el minuto.
 - **Configuración compartida:** `datos/configuracion_compartida.json` (precio,
   materiales, colores, impresoras... de todas las PCs) y
   `datos/contrasena_configuracion` (solo el hash PBKDF2 de la contraseña,
@@ -620,7 +660,7 @@ no hay que instalar nada.
   journalctl -u boletas-servidor -f     # ver el registro
   ```
 
-- **Actualizar:** copiar de nuevo la carpeta `src/` y reiniciar
+- **Actualizar:** copiar de nuevo las carpetas `src/` y `jetson/` y reiniciar
   (`sudo systemctl restart boletas-servidor`). La app comprueba la versión del
   protocolo al arrancar y avisa si el servidor es de otra versión.
 - **Semestres cerrados:** `datos/semestres/` (un archivo por semestre).
@@ -709,7 +749,8 @@ En **⚙ Configuración → General** hay un botón **«Buscar actualizaciones�
 La aplicación **nunca** busca actualizaciones por su cuenta: solo al pulsarlo.
 Consulta el último *release* publicado del repositorio (`config.GITHUB_REPO`),
 y si su versión es más nueva que la instalada pregunta si se quiere
-actualizar. Si sí, descarga el `.exe` adjunto (comprobando tamaño y SHA-256),
+actualizar. Si sí, descarga el `.exe` adjunto (comprobando tamaño y SHA-256; si
+GitHub no indica el SHA-256, no se instala),
 lo pone en lugar del actual y ofrece reiniciar la aplicación (antes se cierran
 las boletas abiertas, que avisan si tienen cambios sin guardar).
 

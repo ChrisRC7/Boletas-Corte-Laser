@@ -16,6 +16,8 @@ import threading
 import time
 from urllib.parse import urlsplit
 
+from .conexion_segura import ConexionFijada
+
 # Una conexión sin usar más tiempo que esto se descarta: el servidor, el router
 # o la VPN pudieron cerrarla sin avisar. Debe ser menor que la espera del
 # servidor (`servidor._Manejador.timeout`).
@@ -24,11 +26,16 @@ MAXIMO_LIBRES = 4
 
 
 class ClienteHTTP:
-    """Peticiones a un servidor fijo (`url`: "http://equipo:puerto", también https)."""
+    """Peticiones a un servidor fijo (`url`: "http://equipo:puerto", también https).
 
-    def __init__(self, url):
+    Con https y `huella` solo se acepta el certificado que tenga esa huella
+    (el que crea la Jetson); sin ella se comprueba como en un navegador.
+    """
+
+    def __init__(self, url, huella=""):
         partes = urlsplit(url)
-        self._clase = http.client.HTTPSConnection if partes.scheme == "https" else http.client.HTTPConnection
+        self._segura = partes.scheme == "https"
+        self._huella = huella
         self._servidor = partes.netloc
         self._prefijo = partes.path.rstrip("/")
         self._libres = []  # [(conexión, momento en que quedó libre)]
@@ -50,7 +57,14 @@ class ClienteHTTP:
             except (ConnectionError, http.client.HTTPException):
                 if not repetible:
                     raise
-        return self._enviar(self._clase(self._servidor, timeout=espera), metodo, ruta, cuerpo, cabeceras, espera)
+        return self._enviar(self._nueva(espera), metodo, ruta, cuerpo, cabeceras, espera)
+
+    def _nueva(self, espera):
+        if not self._segura:
+            return http.client.HTTPConnection(self._servidor, timeout=espera)
+        if self._huella:
+            return ConexionFijada(self._servidor, self._huella, espera)
+        return http.client.HTTPSConnection(self._servidor, timeout=espera)
 
     def _enviar(self, conexion, metodo, ruta, cuerpo, cabeceras, espera):
         try:

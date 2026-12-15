@@ -24,13 +24,16 @@ EXCEL_FILE = "control_impresiones.xlsx"
 
 # --- Servidor de boletas (Jetson) -------------------------------------------
 # Dirección del servidor que guarda las boletas para todas las PCs (`servidor.py`
-# corriendo en la Jetson), p. ej. "http://192.168.1.50:8765". Vacío = usar el
+# corriendo en la Jetson), p. ej. "https://192.168.1.50:8765". Vacío = usar el
 # archivo SQLite `DB_FILE` de esta PC. Las PCs del laboratorio usan la IP de la
 # Jetson en la red local; por Tailscale se usa su IP 100.x.
 SERVIDOR_URL = ""
 # Clave compartida con el servidor (la misma que se le pasa con --clave).
 # Vacío = el servidor no pide clave.
 SERVIDOR_CLAVE = ""
+# Huella SHA-256 del certificado HTTPS del servidor, confirmada por el operador la primera
+# vez que se conectó (ver `conexion_segura.py`). La llena la aplicación, no se escribe a mano.
+SERVIDOR_HUELLA = ""
 # Segundos máximos que se espera una respuesta del servidor.
 SERVIDOR_TIMEOUT_SEGUNDOS = 10
 # Cada cuántos segundos la lista de boletas revisa si hay cambios (de esta u otra PC).

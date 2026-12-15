@@ -53,6 +53,13 @@ usando la configuración de cada PC; una app anterior simplemente no la usa.
 Las conexiones se reutilizan (HTTP/1.1) y, si el cliente lo acepta, las
 respuestas grandes van comprimidas con gzip.
 
+El PUT de una boleta acepta además `?huella=<huella_boleta de los datos al
+abrirla>`: si otra PC la cambió desde entonces responde 409 y no la guarda.
+Con demasiadas claves o contraseñas equivocadas, 429 hasta que pase un minuto.
+
+El servidor acepta HTTPS y HTTP por el mismo puerto (`certificado.py`); con
+`--solo-https`, sin cifrar responde 426.
+
 Los errores responden {"error": "<mensaje apto para mostrarse>"}.
 
 Compatible con Python 3.6 (lo importa el servidor de la Jetson).

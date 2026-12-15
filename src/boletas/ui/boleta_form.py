@@ -607,7 +607,7 @@ class BoletaForm(Ventana):
         # abierta con los datos para volver a intentarlo.
         if self.boleta_id:
             if not self.parent_app.update_record(self.boleta_id, form_data, parent=self,
-                                                 semestre=self.semestre):
+                                                 semestre=self.semestre, original=self._apertura['boleta']):
                 return
             dialogos.info(self, "Éxito", f"Boleta #{self.boleta_id} actualizada correctamente.")
         else:

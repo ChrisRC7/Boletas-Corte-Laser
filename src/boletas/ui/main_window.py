@@ -16,15 +16,16 @@ from PySide6.QtCore import QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QMainWindow, QVBoxLayout, QWidget
 
-from .. import actualizaciones, ajustes
+from .. import actualizaciones, ajustes, config
 from ..directorio_ad import DirectorioAD
 from ..planificador import PlanificadorService
 from .. import repository
-from ..repositorio_base import ErrorDatos
+from ..repositorio_base import BoletaCambiada, ErrorDatos, huella_boleta
 from ..services import UsuarioService
 from . import dialogos, theme
 from .boleta_form import BoletaForm
 from .componentes import Ventana, ajustar_a_pantalla, barra_botones, boton, separador_vertical, texto
+from .conexion_servidor import preparar_conexion
 from .config_window import ConfigWindow
 from .exportar import exportar_reporte
 from .historial_window import HistorialWindow
@@ -59,6 +60,10 @@ class App(QMainWindow):
 
         # Los ajustes guardados desde la interfaz se aplican antes de usar config.
         error_ajustes = ajustes.cargar()
+
+        # Con servidor: pasar a HTTPS y confirmar su certificado la primera vez.
+        if not preparar_conexion():
+            raise SystemExit(1)
 
         # SQLite local o el servidor de la Jetson, según la Configuración.
         self.repo = repository.crear()
@@ -253,6 +258,38 @@ class App(QMainWindow):
             return f"No se pudo leer la configuración compartida del servidor: {error}"
         return aviso
 
+    def _confirmar_reemplazo(self, boleta_id, original, form_data, parent):
+        """Otra PC cambió la boleta: datos actuales si se pueden reemplazar, o None para no guardar."""
+        try:
+            actual = self.repo.get_by_id(boleta_id)
+        except ErrorDatos as error:
+            self._avisar_error_guardado(error, parent)
+            return None
+        if actual is None:
+            dialogos.error(parent or self, "Error", f"No se encontró la boleta #{boleta_id} para actualizarla.")
+            return None
+
+        def valor(datos, campo):
+            contenido = datos.get(campo)
+            return '' if contenido is None else str(contenido)
+
+        perdidos = [campo for campo in form_data
+                    if valor(actual, campo) not in (valor(original, campo), valor(form_data, campo))]
+        if not perdidos:
+            return actual  # Lo que cambió la otra PC es igual a lo que se va a guardar.
+        nombres = [config.FIELD_NAMES.get(c, c.replace('_', ' ')) for c in perdidos]
+        lista = "\n".join(f"• {nombre}" for nombre in nombres[:10])
+        if len(nombres) > 10:
+            lista += f"\n• y {len(nombres) - 10} más"
+        if dialogos.confirmar(
+                parent or self, "Otra PC cambió esta boleta",
+                f"Mientras tenía abierta la boleta #{boleta_id}, otra PC guardó cambios en:\n\n{lista}\n\n"
+                "¿Guardar de todas formas y reemplazarlos por lo que hay en esta ventana?\n\n"
+                "Si responde «No», no se guarda nada: cierre la boleta y vuelva a abrirla para ver los cambios.",
+                advertencia=True):
+            return actual
+        return None
+
     # --- API usada por BoletaForm -----------------------------------------
     def liberar_numero(self, numero, semestre=None):
         """Libera el número de una boleta nueva que se cerró sin guardar.
@@ -283,13 +320,24 @@ class App(QMainWindow):
         self.listado.mostrar_todas()  # Se refresca en segundo plano, sin hacer esperar.
         return numero
 
-    def update_record(self, boleta_id, form_data, parent=None, semestre=None):
-        """Actualiza y guarda una boleta. Devuelve True si quedó guardada."""
-        try:
-            encontrada = self.repo.update(boleta_id, form_data, semestre=semestre)
-        except Exception as error:
-            self._avisar_error_guardado(error, parent)
-            return False
+    def update_record(self, boleta_id, form_data, parent=None, semestre=None, original=None):
+        """Actualiza y guarda una boleta. Devuelve True si quedó guardada.
+
+        `original`: sus datos al abrirla. Si otra PC la cambió desde entonces,
+        se pregunta antes de reemplazar esos cambios.
+        """
+        while True:
+            try:
+                encontrada = self.repo.update(boleta_id, form_data, semestre=semestre,
+                                              huella=huella_boleta(original) if original else None)
+                break
+            except BoletaCambiada:
+                original = self._confirmar_reemplazo(boleta_id, original, form_data, parent)
+                if original is None:
+                    return False
+            except Exception as error:
+                self._avisar_error_guardado(error, parent)
+                return False
         if not encontrada:
             dialogos.error(parent or self, "Error", f"No se encontró la boleta #{boleta_id} para actualizarla.")
             return False

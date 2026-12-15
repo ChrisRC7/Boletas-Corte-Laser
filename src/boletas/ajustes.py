@@ -38,7 +38,8 @@ VARIABLE_CLAVE = "BOLETAS_CLAVE"
 
 # Atributos de `config` que se pueden editar desde la interfaz.
 EDITABLES = [
-    'DB_FILE', 'EXCEL_FILE', 'SERVIDOR_URL', 'SERVIDOR_CLAVE', 'AD_DOMINIO_CORREO', 'AD_TIMEOUT_SEGUNDOS',
+    'DB_FILE', 'EXCEL_FILE', 'SERVIDOR_URL', 'SERVIDOR_CLAVE', 'SERVIDOR_HUELLA',
+    'AD_DOMINIO_CORREO', 'AD_TIMEOUT_SEGUNDOS',
     'PRECIO_POR_GRAMO', 'GRAMOS_POR_ROLLO',
     'PRUSASLICER_RUTA', 'PRUSASLICER_PERFIL', 'PRUSASLICER_TIMEOUT_SEGUNDOS', 'DENSIDAD_FILAMENTO',
     'USOS', 'PRIORIDAD_POR_DEFECTO',
@@ -58,7 +59,7 @@ CLAVE_VERSION_COLORES = '_VERSION_COLORES'
 # Ajustes propios de cada PC (con servidor, los demás son compartidos).
 LOCALES = [nombre for nombre in EDITABLES if nombre not in COMPARTIDOS]
 # Al restaurar los valores por defecto se conservan estos, para no perder la conexión.
-CONEXION = ['DB_FILE', 'EXCEL_FILE', 'SERVIDOR_URL', 'SERVIDOR_CLAVE']
+CONEXION = ['DB_FILE', 'EXCEL_FILE', 'SERVIDOR_URL', 'SERVIDOR_CLAVE', 'SERVIDOR_HUELLA']
 
 # Copia de los valores de config.py antes de aplicar el JSON (para "Restaurar").
 _POR_DEFECTO = {nombre: copy.deepcopy(getattr(config, nombre)) for nombre in EDITABLES}

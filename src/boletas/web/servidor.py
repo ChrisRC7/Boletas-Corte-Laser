@@ -26,10 +26,15 @@ bitacora = logging.getLogger(__name__)
 class _ServidorConHilos(socketserver.ThreadingMixIn, WSGIServer):
     """Servidor WSGI de la biblioteca estándar que atiende cada petición en su propio hilo."""
     daemon_threads = True
+    # Conexiones en espera (por defecto son 5: pocas si varios estudiantes entran a la vez).
+    request_queue_size = 128
 
 
 class _ManejadorSilencioso(WSGIRequestHandler):
     """Registra solo las peticiones con error (las normales llenarían la bitácora)."""
+
+    # Segundos sin recibir nada antes de cortar: sin esto, una petición a medias retiene su hilo para siempre.
+    timeout = 10
 
     def log_request(self, code="-", size="-"):
         if str(code).isdigit() and int(code) >= 400:

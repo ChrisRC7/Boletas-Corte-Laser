@@ -134,6 +134,8 @@ def _tabla(hoja, nombre, fila, encabezados, filas, formatos=None, anchos=None):
     for f, valores in enumerate(filas, fila + 1):
         for c, valor in enumerate(valores, 1):
             celda = hoja.cell(row=f, column=c, value=valor)
+            if isinstance(valor, str):
+                celda.data_type = "s"  # Un texto que empieza con "=" no es una fórmula.
             celda.font = _fuente(10)
             celda.alignment = Alignment(vertical="top", wrap_text=isinstance(valor, str) and len(valor) > 40)
             if (c - 1) in formatos and isinstance(valor, (int, float)):

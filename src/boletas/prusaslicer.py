@@ -18,6 +18,10 @@ opciones de la boleta es cosa de `catalogo.py`. Acepta:
 Si el perfil no tiene densidad de filamento, PrusaSlicer reporta 0 g; en ese
 caso los gramos se estiman como volumen (cm³) × densidad
 (`filament_density` del G-code o `config.DENSIDAD_FILAMENTO`).
+
+Un proyecto puede traer **scripts de posproceso**: programas que PrusaSlicer
+ejecuta al exportar. Como los .3mf los envían los usuarios, uno que traiga
+alguno se rechaza sin abrirlo con PrusaSlicer.
 """
 
 import math
@@ -27,6 +31,7 @@ import shutil
 import struct
 import subprocess
 import tempfile
+import zipfile
 import zlib
 from dataclasses import dataclass
 
@@ -56,6 +61,11 @@ _CLAVES = (CLAVE_TIEMPO, CLAVE_VOLUMEN, CLAVE_DENSIDAD,
 
 # Bytes del final de un G-code de texto donde suelen estar los datos.
 _BYTES_FINALES = 512 * 1024
+
+# Configuración de impresión dentro de un .3mf (PrusaSlicer no distingue mayúsculas en el nombre).
+_CONFIG_3MF = 'metadata/slic3r_pe.config'
+_BYTES_CONFIG_3MF = 16 * 1024 * 1024
+_POSPROCESO = re.compile(r'^[;\s]*post_process[ \t]*=(.*)$', re.MULTILINE)
 
 
 class ErrorSlicer(Exception):
@@ -123,7 +133,12 @@ def slicear(ruta):
                           "en Configuración, o exporte el G-code desde PrusaSlicer y ábralo aquí.")
 
     comando = [programa, '--export-gcode', '--loglevel', '1']
-    if not ruta.lower().endswith(EXTENSIONES_PROYECTO):
+    if ruta.lower().endswith(EXTENSIONES_PROYECTO):
+        if _ejecuta_programas(ruta):
+            raise ErrorSlicer("Este proyecto trae scripts de posproceso, que ejecutarían programas en esta PC, "
+                              "así que no se abrió.\nSi confía en él, ábralo en PrusaSlicer, quite los scripts "
+                              "(Ajustes de impresión > Opciones de salida), exporte el G-code y use ese archivo.")
+    else:
         perfil = str(config.PRUSASLICER_PERFIL or '').strip()
         if not perfil or not os.path.isfile(perfil):
             raise ErrorSlicer("Para un STL/OBJ hace falta un perfil de PrusaSlicer (.ini) en "
@@ -136,7 +151,7 @@ def slicear(ruta):
         comando += ['--output', salida, ruta]
         try:
             proceso = subprocess.run(
-                comando, capture_output=True, text=True, errors='replace',
+                comando, stdin=subprocess.DEVNULL, capture_output=True, text=True, errors='replace',
                 timeout=config.PRUSASLICER_TIMEOUT_SEGUNDOS,
                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
             )
@@ -153,6 +168,26 @@ def slicear(ruta):
         resultado = leer_gcode(salida)
     resultado.archivo = ruta
     return resultado
+
+
+def _ejecuta_programas(ruta):
+    """True si el .3mf trae scripts de posproceso. Lanza `ErrorSlicer` si no se puede revisar."""
+    try:
+        with zipfile.ZipFile(ruta) as paquete:
+            for entrada in paquete.infolist():
+                if entrada.filename.replace('\\', '/').lower() != _CONFIG_3MF:
+                    continue
+                with paquete.open(entrada) as archivo:
+                    contenido = archivo.read(_BYTES_CONFIG_3MF + 1)
+                if len(contenido) > _BYTES_CONFIG_3MF:
+                    raise ErrorSlicer("La configuración del proyecto es demasiado grande para revisarla.")
+                texto = contenido.decode('utf-8', errors='replace').replace('\r', '\n')
+                # Vacío se escribe como «post_process = » o «post_process = ""».
+                if any(valor.strip(' \t";') for valor in _POSPROCESO.findall(texto)):
+                    return True
+    except (OSError, ValueError, RuntimeError, EOFError, zipfile.BadZipFile, zlib.error) as error:
+        raise ErrorSlicer(f"No se pudo leer el proyecto .3mf: {error}") from None
+    return False
 
 
 def _ultimas_lineas(texto, cantidad=4):
