@@ -1,0 +1,23 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+# Artefactos de PyInstaller (el .exe se distribuye fuera del repositorio)
+dist/
+*.spec
+
+# Datos y configuración locales (contienen datos personales de usuarios)
+*.xlsx
+*.db
+*.db-journal
+configuracion.json
+configuracion.json.tmp
+
+# Datos del servidor de la Jetson
+datos/

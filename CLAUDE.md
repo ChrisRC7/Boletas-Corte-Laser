@@ -1,0 +1,168 @@
+# CLAUDE.md
+
+Guía para Claude Code (y cualquier asistente) al trabajar en este repositorio.
+Para el contexto del dominio, el estado actual y las decisiones pendientes, lee
+también [Context.md](Context.md). La documentación de usuario está en
+[README.md](README.md).
+
+---
+
+## ⚠️ Reglas obligatorias (aplican en TODAS las sesiones)
+
+1. **Código modular.** Todo cambio debe mantener (o mejorar) la separación por
+   capas y la regla "una responsabilidad por archivo":
+   - Constantes del dominio → `src/boletas/config.py`.
+   - Acceso a datos → `src/boletas/repository.py` (la UI nunca toca SQLite
+     directamente).
+   - Lógica de negocio sin interfaz → `src/boletas/services.py` (o un módulo
+     nuevo dentro de `src/boletas/` si crece).
+   - Apariencia (colores, fuentes) → `src/boletas/ui/theme.py`.
+   - Cada fase del formulario → su propio archivo en `src/boletas/ui/phases/`.
+   - Integraciones externas nuevas (p. ej. Active Directory, SQLite, red local)
+     → en su propio módulo/paquete, detrás de una interfaz clara, nunca
+     mezcladas con widgets.
+   - Si un archivo empieza a mezclar responsabilidades, sepáralo.
+
+2. **Git: nunca `pull` ni `push`.** Claude no ejecuta `git pull`, `git push`,
+   `git fetch` + merge ni nada que traiga o envíe cambios del remoto. Claude
+   **solo hace commits** locales (en una rama que no sea `main`). Al terminar la
+   respuesta, **recordar al usuario que haga el `push`**.
+
+3. **Active Directory (AD) = SOLO LECTURA.** Cualquier operación contra el AD,
+   ya sea hecha por Claude (comandos, scripts, pruebas) o por la aplicación,
+   debe ser exclusivamente de lectura (búsquedas/consultas `search`/`Get-AD*`).
+   Prohibido: crear, modificar, mover, renombrar, deshabilitar o borrar
+   objetos, cambiar contraseñas, atributos o membresías de grupos
+   (`Set-AD*`, `New-AD*`, `Remove-AD*`, `Add-ADGroupMember`, `ldap modify/add/
+   delete`, etc.). El código que acceda al AD debe exponer únicamente métodos
+   de lectura y, cuando la librería lo permita, abrir la conexión en modo
+   solo lectura.
+
+4. **TODO.md.** Si existe un `TODO.md` en la raíz, mantenerlo actualizado en
+   cada sesión: marcar las tareas hechas, listar las que faltan y añadir las
+   nuevas que surjan.
+
+---
+
+## Resumen del proyecto
+
+App de escritorio en **Python + PySide6 (Qt 6)** para gestionar las boletas de
+impresión 3D / corte láser del LAIMI. Cada boleta avanza por 6 fases y se
+guarda en la base de datos SQLite `control_impresiones.db`. El reporte en
+Excel se genera con openpyxl.
+
+## Comandos
+
+```bash
+pip install -r requirements.txt          # dependencias (PySide6, openpyxl)
+cd src && python main.py                 # ejecutar (la base de datos se crea en el cwd)
+
+# Empaquetar (.exe en src/dist/). PyInstaller incluye Qt por su cuenta; no
+# compilar con un main.spec viejo de la versión con CustomTkinter.
+cd src && python -m PyInstaller --onefile --windowed --noupx --icon boletas/ui/recursos/icono.ico --add-data "boletas/ui/recursos/icono.ico;boletas/ui/recursos" main.py
+
+# Publicar una actualización: subir config.VERSION_APP y hacer merge a main;
+# .github/workflows/release.yml compila y crea el release vX.Y.Z (ver README)
+
+# Servidor de boletas (en la Jetson, Python 3.6.9): ver README, «Servidor de boletas en la Jetson»
+~/Desktop/Programas/Boletas-Corte-Laser/jetson/iniciar_servidor.sh
+```
+
+No hay suite de tests ni linter configurado. `services.py` y `repository.py`
+se pueden probar sin abrir ventanas. La interfaz también, sin mostrar ventanas
+(`QT_QPA_PLATFORM=offscreen`, o `WA_DontShowOnScreen` para capturas con las
+fuentes reales), ejecutando desde otra carpeta: la base de datos y
+`configuracion.json` se crean en el cwd.
+
+## Arquitectura (resumen)
+
+```
+src/main.py                 → boletas.ui.main_window.ejecutar(): QApplication + tema + App
+src/boletas/config.py       → FASES, COLUMNAS, REQUIRED_FIELDS, opciones, precio (valores por defecto)
+src/boletas/ajustes.py      → configuracion.json: opciones editables desde la UI, sin recompilar (la clave del servidor va protegida)
+src/boletas/secretos.py     → protege la clave del servidor con DPAPI de Windows (ctypes, sin UI)
+src/boletas/configuracion_compartida.py → ajustes compartidos entre PCs (en la Jetson, `/configuracion`) y hash de su contraseña
+src/boletas/catalogo.py     → consultas sobre opciones (usos/prioridad, colores, impresoras, obligatorios)
+src/boletas/fechas.py       → normaliza y lee fechas/horas escritas a mano (sin UI)
+src/boletas/planificador.py → orden óptimo de impresión del día (sin UI)
+src/boletas/repository.py   → BoletaRepository (alta/edición sobre SQLite, sin borrado; el número se reserva al abrir la boleta nueva, tabla `numeracion`); crear() elige local o servidor
+src/boletas/repositorio_base.py → RepositorioBase (interfaz común) + consultas derivadas (búsqueda, orden por prioridad), ErrorDatos
+src/boletas/repositorio_remoto.py → RepositorioRemoto: misma interfaz vía HTTP al servidor de la Jetson (urllib)
+src/boletas/servidor.py     → servidor HTTP de boletas para la Jetson (solo stdlib, Python 3.6), dueño único de la base SQLite
+src/boletas/protocolo.py    → rutas, cabecera de clave y versión compartidas por servidor y cliente
+jetson/                     → iniciar_servidor.sh y boletas-servidor.service (systemd)
+src/boletas/excel_antiguo.py → lee el Excel de versiones anteriores para importarlo una vez (sin UI)
+src/boletas/metricas.py     → totales y desgloses de las boletas para el reporte (sin UI)
+src/boletas/reporte.py      → reporte en Excel con resumen, gráficos y detalle (openpyxl, sin UI)
+src/boletas/services.py     → PricingService, PhaseDetector, UsuarioService (historial → AD)
+src/boletas/reimpresion.py  → regresar una pieza a Impresión: archiva el intento + motivo (JSON `Reimpresiones`)
+src/boletas/historial.py    → historial de impresiones derivado de las boletas + Reimpresiones (sin UI)
+src/boletas/demanda.py      → demanda de filamento por material y color (pendiente, en impresión, consumido)
+src/boletas/directorio_ad.py → DirectorioAD: consultas al AD (solo lectura, vía PowerShell)
+src/boletas/prusaslicer.py  → gramos y tiempo desde G-code/.bgcode/3MF de PrusaSlicer (sin UI)
+src/boletas/correos.py      → plantillas de los correos al usuario (autorización, inicio, finalización)
+src/boletas/outlook.py      → abre un correo como borrador en Outlook (COM vía PowerShell, nunca envía solo)
+src/boletas/actualizaciones.py → busca/descarga/instala el último release de GitHub (urllib, sin UI); solo al pulsar el botón
+src/boletas/ui/main_window.py → App: listado, búsqueda, filtro por fase (controlador)
+src/boletas/ui/menu_boton.py → botón «Texto ▾» que agrupa acciones (Herramientas, Vista) y menús de clic derecho
+src/boletas/ui/componentes.py → piezas comunes: Ventana (secundaria, no modal), encabezado, barra de botones, boton(), texto(), tamaño según la pantalla
+src/boletas/ui/variables.py → Variable/VariableBool: valor observable de cada campo (sin widgets)
+src/boletas/ui/enlaces.py   → enlaza widgets <-> variables, GrupoOpciones (radios), restringir (patrón), al_perder_foco
+src/boletas/ui/segundo_plano.py → en_segundo_plano(dueño, tarea, al_terminar): hilo + resultado en la UI
+src/boletas/ui/dialogos.py  → info/aviso/error/confirmar y selectores de archivo (textos en español)
+src/boletas/ui/tabla.py     → Tabla (QTableView + modelo): listados ordenables, fondo/color por fila, aviso de tabla vacía
+src/boletas/ui/dialogo_registro.py → diálogo «operador + texto» (fallos de impresión y reimpresiones)
+src/boletas/ui/boleta_form.py → BoletaForm: orquesta las secciones, navega (bloqueo de fases), valida, guarda
+src/boletas/ui/config_window.py · plan_window.py · tabla_editable.py → Configuración y Orden de impresión
+src/boletas/ui/importar_slicer.py → botón «Desde PrusaSlicer…» (Recepción; llena también gramos y tiempo de la Revisión)
+src/boletas/ui/enviar_correo.py → botones «✉ …» de correo (Impresión y Despegado)
+src/boletas/ui/regresar_impresion.py → botón «↩ Regresar a Impresión» (Despegado y Entrega)
+src/boletas/ui/actualizar.py → botón «Buscar actualizaciones…» de la Configuración (pregunta antes de instalar)
+src/boletas/ui/historial_window.py → ventana «🕘 Historial y demanda» (dos pestañas, solo consulta)
+src/boletas/ui/phases/      → una PhaseSection por fase + registro PHASE_CLASSES
+src/boletas/ui/theme.py     → colores de cada fase, fuentes y la hoja de estilos (QSS) única de la app
+```
+
+Dependencias apuntan hacia adentro: UI → services/config → repository. La capa
+de datos no importa nada de la UI.
+
+### Añadir o cambiar una fase
+
+1. `ui/phases/faseN_nombre.py`: subclase de `PhaseSection` con
+   `build_widgets(frame)` y, si hace falta, `on_populate(data)` /
+   `on_collect(form_data)`.
+2. Registrarla en `ui/phases/__init__.py` (`PHASE_CLASSES`).
+3. Añadirla a `config.FASES`, sus columnas a `config.COLUMNAS`, etiquetas en
+   `config.FIELD_NAMES` y obligatorios en `config.REQUIRED_FIELDS`.
+4. Color en `theme.PHASE_COLORS`.
+
+`boleta_form.py` no debe contener lógica específica de ninguna fase.
+
+## Convenciones
+
+- Idioma: código, comentarios, docstrings, mensajes de UI y commits en
+  **español**.
+- Cada módulo empieza con un docstring explicando su responsabilidad; las
+  secciones dentro de una clase se separan con comentarios `# --- Sección ---`.
+- Los valores editables de `config.py` (`ajustes.EDITABLES`) se pueden
+  sobrescribir en tiempo de ejecución: léelos siempre como `config.X` al
+  usarlos, nunca como valor por defecto de un parámetro ni con
+  `from config import X`. Para preguntas derivadas usa `catalogo.py`.
+- Los nombres de fase (`config.FASES`) se guardan tal cual en la columna
+  `Fase Actual` de la base de datos: renombrar una fase implica migrar los datos
+  existentes.
+- Los módulos que importa el servidor (`servidor`, `protocolo`, `repository`,
+  `repositorio_base`, `config`, `catalogo`, `fechas`, `excel_antiguo`,
+  `configuracion_compartida`) deben
+  seguir funcionando en **Python 3.6** (la Jetson): nada de `:=`,
+  `dataclasses`, `ThreadingHTTPServer`, `removeprefix`, `dict | dict`...
+- Errores de datos: el repositorio lanza `ErrorDatos` (mensaje legible), la UI
+  lo muestra con `ui/dialogos.py`.
+- Interfaz (Qt): los widgets no llevan `setStyleSheet` propio; se marcan con
+  propiedades (`theme.marcar(w, variante=..., color=...)`) y la hoja de estilos
+  de `theme.py` decide el aspecto. La lógica de las fases lee y escribe
+  `form.vars` (`Variable`), nunca los widgets. Lo que debe pasar solo cuando el
+  operador hace clic va en `clicked`/`activated`/`textEdited`, no en señales
+  que también dispara el programa (`toggled`, `currentIndexChanged`).
+- Al cambiar estructura o comportamiento, actualizar `README.md` y
+  `Context.md` si corresponde.

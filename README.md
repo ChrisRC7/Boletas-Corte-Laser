@@ -1,13 +1,63 @@
 # Control de Impresiones — Boletas de Corte Láser 🖨️ 
 
-Aplicación de escritorio (CustomTkinter) para gestionar las **boletas de impresión 3D
+Aplicación de escritorio (PySide6 / Qt) para gestionar las **boletas de impresión 3D
 / corte láser** del LAIMI. Permite registrar cada solicitud y seguirla a lo
-largo de sus **7 fases**, desde la recepción hasta la entrega (o cancelación).
-Los datos se guardan en un archivo Excel (`control_impresiones.xlsx`).
+largo de sus **6 fases**, desde la recepción hasta la entrega (o cancelación).
+Los datos se guardan en una base de datos **SQLite** (`control_impresiones.db`)
+**en el momento** en que se crea o edita una boleta. Lo normal es que esa base
+de datos esté en la **Jetson** y que todas las PCs del laboratorio hablen con
+el **servidor de boletas** que corre allí (ver [Servidor en la Jetson](#-servidor-de-boletas-en-la-jetson)):
+el número de cada boleta nueva lo asigna el servidor al guardarla, así que dos
+PCs que guardan a la vez nunca reciben el mismo número. Sin servidor configurado,
+la app usa un archivo SQLite en la propia PC. Si no se puede guardar, la app
+avisa y el formulario queda abierto para reintentar.
+
+Si en la carpeta hay un `control_impresiones.xlsx` de versiones anteriores y
+todavía no existe la base de datos, sus boletas **se importan solas** la primera
+vez; el Excel no se modifica y queda como respaldo.
+
+**Herramientas ▾ → 📊 Exportar reporte a Excel…** genera un Excel con el resumen del servicio
+(indicadores y gráficos), las estadísticas por fase, uso, material, color, mes,
+impresora, carrera y operador (**cada tabla en su propia hoja**: «Por fase»,
+«Por uso»...), el detalle completo de las boletas, los usuarios y los fallos
+de impresión.
 
 El formulario de cada boleta imita la **boleta impresa**: todas las fases están
 en una sola vista, una debajo de otra, cada una con su barra de color que se
 **despliega u oculta** al hacer clic.
+
+### La ventana principal
+
+```
+LAIMI  CONTROL DE IMPRESIONES               [Herramientas ▾] [✚ Nueva boleta]
+Buscar por [campo ▾] [texto…]                       [Buscar] [✕ Quitar búsqueda]
+Ver fase  [Todos (22)] [1. Recepción (3)] [2. Revisión (3)] …
+┌ Boleta │ Usuario │ Cuenta │ Recibida │ Fase actual │ Tipo de uso ┐
+└──────────────────────────────────────────────────────────────────┘
+22 boletas en la lista…     Boleta 3: Ana…  [⧉ Nueva boleta con estos datos] [Abrir boleta]
+```
+
+- Arriba solo está la acción principal, **✚ Nueva boleta** (`Ctrl+N`). Lo de
+  uso ocasional está agrupado en **Herramientas ▾**: Orden de impresión del
+  día, Historial y demanda de material, Exportar reporte a Excel y
+  Configuración.
+- **Buscar**: se elige el campo, se escribe y se pulsa Enter (`Ctrl+F` lleva
+  al cuadro; `Esc` o **✕ Quitar búsqueda** vuelve a mostrar todas). Buscar sin
+  texto muestra todas, sin ventana de aviso.
+- **Ver fase**: cada pastilla muestra cuántas boletas hay en esa fase.
+- Una boleta se abre con **doble clic**, **Enter** o **Abrir boleta**. La barra
+  inferior dice qué boleta está elegida; sus botones se activan al elegir una.
+  El **clic derecho** en una fila muestra las mismas acciones.
+- Si la lista queda vacía (búsqueda sin resultados, fase sin boletas) se
+  explica en la tabla qué pasó y qué hacer.
+
+Todas las ventanas siguen el mismo orden: título de color arriba y, abajo,
+acciones de apoyo a la izquierda y **Cerrar/Cancelar + la acción principal**
+en la esquina derecha (Guardar cambios, Guardar configuración, Imprimir orden,
+Abrir boleta). La acción principal se ve atenuada mientras no se puede usar.
+Las ventanas abren con un tamaño que cabe en la pantalla (también en laptops
+de 768 px de alto) y, si una tabla no cabe a lo ancho, aparece una barra para
+desplazarse a las columnas de la derecha.
 
 ---
 
@@ -16,11 +66,114 @@ en una sola vista, una debajo de otra, cada una con su barra de color que se
 - Registra boletas con todos los datos del usuario y de la pieza.
 - Acompaña cada boleta por sus fases, **validando los campos obligatorios** al
   avanzar de fase y al guardar.
-- Calcula automáticamente el **precio** según los gramos de material.
+- Calcula automáticamente el **precio**: gramos de una pieza × precio por gramo
+  × piezas (la original + la **cantidad de copias** de la Recepción; se
+  digita 0 si es solo la original). Se recalcula al cambiar los gramos o las
+  copias; abrir una boleta vieja no cambia el precio que ya tenía guardado.
+- En el **Despegado**, la casilla **«Verificar la cantidad de piezas»** dice
+  cuántas piezas contar (p. ej. 2 copias = 3 piezas: la original y las 2
+  copias) para asegurarse de que se imprimieron todas.
 - Permite **buscar** (por ID, carné, operador o cuenta) y **filtrar por fase**.
 - En las fases de Revisión e Impresión ordena por **prioridad de impresión**
   (Curso y Evento → Asistencia → Personal; a igual prioridad, por fecha de recepción).
-- Registra una lista dinámica de **fallos de impresión**.
+- Registra una lista de **fallos de impresión** con fecha, hora y operador. Una
+  vez registrado, un fallo **no se puede eliminar** (queda en el historial de la boleta).
+- Tiene un campo de **notas de impresión** en la Fase 3.
+- **Las boletas no se pueden borrar** desde la aplicación: así no se pierde
+  ninguna ni su historial de impresiones. Una boleta que no sigue se pasa a la
+  fase de Cancelación con su motivo.
+- **↩ Regresar a Impresión** (en el Despegado y la Entrega): devuelve la pieza
+  a la Impresión para volver a imprimirla. Hay que escribir el **motivo** (y el
+  operador). El intento anterior (impresora, operador, fecha, filamento,
+  gramos, tiempo y datos del despegado/entrega) queda archivado en la boleta
+  —se ve en la Fase 3, en «Reimpresiones»— y en el historial de impresiones;
+  se vacían los datos de Impresión, Despegado y Entrega para registrar la
+  impresión nueva. Se confirma con «Guardar cambios».
+- **Autocompleta con el Active Directory** (solo lectura):
+  - En **OPERADOR** se puede escribir el usuario del correo (con o sin
+    `@estudiantec.cr`) o el carné: se sustituye por el nombre completo.
+    Un nombre con espacios se deja tal cual.
+  - Al escribir la **cuenta** o el **carné** en la Recepción se llenan nombre del
+    usuario, cuenta, carrera, carné y teléfono: primero con los datos de boletas anteriores del
+    mismo usuario y, si no tiene, con los del AD.
+  - En **NOMBRE DEL USUARIO** también se puede escribir el correo o el carné: se
+    pasan a su campo, se autocompleta todo y el nombre se sustituye por el real.
+  - Si se cambia el carné o la cuenta por los de **otra persona**, sus datos
+    reemplazan a los anteriores (no hace falta borrar los campos a mano).
+- **Nombre del archivo** automático: `boleta-carné-n.º de impresión del usuario`
+  (1 si es su primera boleta, 2 la segunda...).
+- **⧉ Nueva boleta con estos datos** (barra inferior o clic derecho): crea una
+  boleta nueva con toda la Recepción de la boleta seleccionada (para usuarios que traen varias impresiones), con el siguiente
+  número de boleta, el siguiente número de impresión y la fecha/hora actual.
+- **Color del filamento** en la Recepción: lista con los colores disponibles del
+  material elegido (se pueden marcar como agotados en la Configuración). Por
+  defecto trae solo la lista del proveedor, con los nombres en inglés: 19
+  colores normales de PLA y ABS, 7 transparentes y 6 fluorescentes de PLA, y 8
+  de PETG y de TPU (ASA no tiene: el color se escribe a mano). Al instalar la
+  v1.1.0, una configuración guardada antes pasa una vez a esta lista.
+- **Tipo de impresora** (MK4S, Core One Plus o Cualquiera) en la Revisión; la
+  Impresión muestra dónde imprimir y solo deja elegir impresoras de ese tipo.
+  Se puede desactivar desde la Configuración.
+- **Herramientas ▾ → ⚙ Configuración**: edita precio, materiales, colores, resoluciones,
+  rellenos, usos/prioridades, impresoras y tipos **sin recompilar**. Sin
+  servidor se guarda en `configuracion.json` (junto a la base de datos). **Con
+  el servidor de la Jetson, esos ajustes (marcados con 🔒) se comparten entre
+  todas las PCs**: se guardan en la Jetson y para cambiarlos se pide la
+  **contraseña de la configuración** (ver «Configuración compartida» más
+  abajo). Lo propio de cada PC (servidor y clave, base de datos, rutas de
+  PrusaSlicer, tiempos de espera) sigue en su `configuracion.json`.
+  "Restaurar valores por defecto" pone en la ventana los valores de
+  `config.py` (conserva el servidor y la base de datos); se aplican al pulsar
+  Guardar.
+- **Correos por Outlook**: en la Impresión, «✉ Solicitar autorización» (costo
+  de la pieza; marca la confirmación por «Correo Institucional») y «✉ Correo de
+  inicio» (marca la casilla de notificación de inicio; si no hay fecha/hora de
+  Impresión pone la de ahora); en el Despegado, «✉ Correo de finalización».
+  Cada botón abre en Outlook clásico un **borrador** ya lleno (para
+  `<cuenta>@estudiantec.cr`, con el asunto y texto de siempre); el operador lo
+  revisa y pulsa Enviar. Los textos están en `src/boletas/correos.py`.
+- **Desde PrusaSlicer…** (solo en la Recepción): con el G-code llena
+  material, resolución y relleno de la Recepción y, además, los gramos y el
+  tiempo de la Revisión (el precio se calcula solo). La Revisión ya no tiene
+  botón propio: sus campos se pueden corregir a mano. La capa y el relleno se marcan en la opción más cercana y un
+  filamento que no está en la lista va a «Otro»; si cambia algo ya lleno, lo
+  avisa. Lee el G-code exportado (`.gcode` o `.bgcode`), o sliceando
+  un proyecto `.3mf` (o un `.stl` si hay un perfil `.ini` en la Configuración)
+  con `prusa-slicer-console.exe`. Si el perfil no tiene densidad de filamento
+  los gramos se estiman con el volumen × densidad (`DENSIDAD_FILAMENTO`).
+- **Herramientas ▾ → 📋 Orden de impresión del día**: calcula e imprime el orden óptimo del día (ver abajo).
+- **Herramientas ▾ → 🕘 Historial y demanda de material** (solo consulta), en dos pestañas:
+  - **Historial de impresiones**: cada vez que una pieza se puso en una
+    impresora —incluidos los intentos que se reimprimieron, con su motivo—:
+    fecha, hora, boleta, impresora (y su tipo), material, color, gramos,
+    tiempo, operador, usuario y resultado (En impresión, Despegada, Entregada,
+    Cancelada o Reimpresa). Se filtra por impresora, material, color y un
+    texto (boleta, carné, usuario, pieza, operador o motivo). «Abrir boleta» o doble clic abre
+    la boleta.
+  - **Demanda de material**: por material y color, cuántas boletas y gramos
+    están pendientes de imprimir (y rollos estimados), cuántas aún no tienen
+    gramos, cuántas se están imprimiendo, si el color está disponible y lo
+    consumido en los últimos 30 días y en total. Al elegir una fila se listan
+    sus boletas pendientes.
+
+### Orden de impresión del día
+
+Reparte los trabajos listos (Revisión completa) entre las
+impresoras activas:
+
+- Orden por **prioridad de uso** y, a igual prioridad, el **más antiguo**.
+- Cada trabajo va a una impresora del **tipo pedido** en la Revisión.
+- Las impresoras **ocupadas** (boletas en Impresión) quedan libres al terminar
+  (inicio + tiempo estimado) y conservan su filamento cargado.
+- **Un rollo abierto por material y color**: los trabajos de un mismo filamento
+  no se imprimen a la vez en dos impresoras, salvo que la demanda del día supere
+  un rollo (`GRAMOS_POR_ROLLO`, 1 kg): entonces se permiten
+  `ceil(gramos / 1000)` rollos a la vez.
+- A igual hora de inicio se prefiere la impresora que ya tiene ese filamento.
+
+En la ventana se pueden sacar impresoras del plan y recalcular. **Imprimir orden**
+manda el reporte a la impresora predeterminada de Windows. Los trabajos sin
+gramos/tiempo aparecen en "Sin programar".
 
 ### El formulario de una boleta
 
@@ -29,20 +182,35 @@ en una sola vista, una debajo de otra, cada una con su barra de color que se
   ya tiene operador y **● FASE ACTUAL** en la fase en curso.
 - Las opciones (uso, material, resolución, relleno, impresora...) se marcan
   como en el papel, con casillas.
-- La barra inferior tiene **Anterior / Siguiente** (valida los campos
-  obligatorios antes de avanzar), el selector de **Fase Actual**,
-  **Expandir todo / Contraer todo** y **Guardar Cambios**.
+- **Una fase está bloqueada (🔒) mientras las anteriores no estén completas.**
+  Al completarlas se desbloquea y se abre con un clic en su barra (igual que
+  **Siguiente**). El selector de Fase Actual tampoco deja saltar fases
+  incompletas; la **Cancelación** solo exige la Recepción completa.
+- Volver a una fase anterior para corregir algo no retrocede la boleta: al
+  guardar, queda en la fase más avanzada a la que se llegó.
+- El **tiempo de impresión** se escribe en dos campos (horas y minutos) y se
+  guarda como `H:MM`. Esos campos solo aceptan números.
+- Los campos de **fecha** y **hora** de todas las fases solo aceptan números y
+  los separadores del formato (`/` en la fecha; `:` y am/pm en la hora).
+- El encabezado dice el número de boleta y si es nueva (o copia de otra).
+- La barra de arriba tiene, de izquierda a derecha: **Fase actual** con
+  **◀ Anterior**, el selector y **Siguiente ▶** (valida los campos
+  obligatorios antes de avanzar); **Vista ▾** (expandir o contraer todas las
+  fases, ir a la fase actual); y a la derecha **Cerrar** y **💾 Guardar
+  cambios** (`Ctrl+S`).
+- **Ahora** (junto a la fecha y hora de cada fase) pone la fecha y hora actuales.
+- Los botones de correo están junto a la casilla que marcan: en la Impresión,
+  fila **AVISO DE INICIO**; en el Despegado, debajo de «Se imprimió correctamente».
 - Al abrir una boleta existente se despliega directamente su fase actual.
 
-### Las 7 fases
+### Las 6 fases
 
 1. Recepción
 2. Revisión y Preparación
 3. Impresión
 4. Despegado de Piezas
 5. Entrega de Piezas
-6. Reimpresión
-7. Cancelada
+6. Cancelación
 
 ---
 
@@ -55,18 +223,57 @@ archivo tiene una única responsabilidad y las capas no se mezclan.
 Boletas Corte Laser/
 ├── README.md                  # Este archivo
 ├── requirements.txt           # Dependencias de Python
+├── jetson/                    # Arranque del servidor en la Jetson (script + servicio systemd)
 └── src/
     ├── main.py                # Punto de entrada (arranca la app)
     ├── boletas/               # Paquete de la aplicación
     │   ├── __init__.py
-    │   ├── config.py          # Constantes: fases, columnas, opciones, precio
-    │   ├── repository.py      # Acceso a datos (Excel)        [patrón Repository]
-    │   ├── services.py        # Lógica de negocio (precio, detección de fase)
-    │   └── ui/                # Interfaz gráfica (CustomTkinter)
+    │   ├── config.py          # Constantes: fases, columnas, opciones, precio (valores por defecto)
+    │   ├── ajustes.py         # Lee/guarda configuracion.json (opciones editables sin recompilar)
+    │   ├── secretos.py        # Protege la clave del servidor (DPAPI de Windows) para no guardarla en texto plano
+    │   ├── configuracion_compartida.py # Ajustes compartidos entre PCs (en la Jetson) y su contraseña (hash)
+    │   ├── catalogo.py        # Consultas sobre las opciones (usos, colores, impresoras)
+    │   ├── fechas.py          # Normaliza y lee fechas/horas escritas a mano
+    │   ├── planificador.py    # Orden óptimo de impresión del día
+    │   ├── repository.py      # Acceso a datos (SQLite)       [patrón Repository]
+    │   ├── repositorio_base.py # Interfaz común de los repositorios y consultas derivadas
+    │   ├── repositorio_remoto.py # Repositorio que habla con el servidor de la Jetson (HTTP)
+    │   ├── servidor.py        # Servidor de boletas (corre en la Jetson; dueño de la base SQLite)
+    │   ├── protocolo.py       # Rutas y versión del protocolo servidor <-> app
+    │   ├── excel_antiguo.py   # Lee el Excel de versiones anteriores para importarlo (una vez)
+    │   ├── metricas.py        # Métricas del servicio (totales y desgloses) para el reporte
+    │   ├── reporte.py         # Reporte en Excel: resumen, gráficos y detalle
+    │   ├── services.py        # Lógica de negocio (precio, fase, autocompletado de usuarios)
+    │   ├── reimpresion.py     # Regresar una pieza a Impresión: archiva el intento y su motivo
+    │   ├── historial.py       # Historial de impresiones (impresora, filamento...) desde las boletas
+    │   ├── demanda.py         # Demanda de filamento por material y color
+    │   ├── directorio_ad.py   # Consultas al Active Directory (solo lectura)
+    │   ├── prusaslicer.py     # Gramos y tiempo desde G-code/3MF de PrusaSlicer
+    │   ├── correos.py         # Plantillas de los correos al usuario (autorización, inicio, finalización)
+    │   ├── outlook.py         # Abre los correos como borrador en Outlook (COM vía PowerShell)
+    │   ├── actualizaciones.py # Busca, descarga e instala la última versión desde los releases de GitHub
+    │   └── ui/                # Interfaz gráfica (PySide6 / Qt)
     │       ├── __init__.py
-    │       ├── theme.py       # Colores de cada fase y fuentes (imitan la boleta)
+    │       ├── theme.py       # Colores de cada fase, fuentes, hoja de estilos (QSS) e icono de la app
+    │       ├── recursos/icono.ico # Icono de la app (ventanas, barra de tareas y .exe)
+    │       ├── variables.py   # Variable/VariableBool: el valor de cada campo (observable, sin widgets)
+    │       ├── enlaces.py     # Une widgets y variables; restricción de lo que se escribe; foco
+    │       ├── segundo_plano.py # Tareas lentas (AD, Outlook, PrusaSlicer) en un hilo
+    │       ├── dialogos.py    # Mensajes Sí/No/Aceptar y selectores de archivo en español
+    │       ├── tabla.py       # Tabla de solo lectura (listados ordenables, aviso de tabla vacía)
+    │       ├── menu_boton.py  # Botón «Texto ▾» que agrupa acciones y menús de clic derecho
+    │       ├── componentes.py # Ventana secundaria, encabezado, barra de botones, botones, tamaño según la pantalla
+    │       ├── dialogo_registro.py # Diálogo «operador + texto» (fallos y reimpresiones)
     │       ├── main_window.py # Ventana principal (listado, búsqueda, filtros)
     │       ├── boleta_form.py # Orquestador del formulario (arma secciones, navega, guarda)
+    │       ├── config_window.py # Ventana de Configuración
+    │       ├── plan_window.py # Ventana del orden de impresión
+    │       ├── tabla_editable.py # Tabla de filas editable (usada en la Configuración)
+    │       ├── importar_slicer.py # Botón «Desde PrusaSlicer…» (Recepción → también Revisión)
+    │       ├── enviar_correo.py # Botones «✉ …» que abren los correos en Outlook (Impresión, Despegado)
+    │       ├── regresar_impresion.py # Botón «↩ Regresar a Impresión» (Despegado, Entrega)
+    │       ├── historial_window.py # Ventana «Historial y demanda» (dos pestañas)
+    │       ├── actualizar.py  # Botón «Buscar actualizaciones…» de la Configuración
     │       └── phases/        # Una fase por archivo (cada sección es independiente)
     │           ├── __init__.py            # Registro de fases (PHASE_CLASSES)
     │           ├── base.py                # PhaseSection: clase base de una fase
@@ -75,10 +282,8 @@ Boletas Corte Laser/
     │           ├── fase3_impresion.py
     │           ├── fase4_despegado.py
     │           ├── fase5_entrega.py
-    │           ├── fase6_reimpresion.py
-    │           └── fase7_cancelada.py
-    ├── main.spec              # Configuración de PyInstaller
-    └── build/, dist/          # Artefactos generados al empaquetar
+    │           └── fase6_cancelacion.py
+    └── build/, dist/, main.spec  # Generados al empaquetar (ignorados por git)
 ```
 
 ---
@@ -91,7 +296,7 @@ repositorio, pero la lógica de datos no sabe nada de la interfaz.
 
 ```
         ┌──────────────────────────────┐
-        │        UI (CustomTkinter)     │  main_window.py · boleta_form.py
+        │        UI (PySide6 / Qt)      │  main_window.py · boleta_form.py
         │  ventanas, botones, widgets   │
         └───────────────┬──────────────┘
                         │ usa
@@ -101,18 +306,31 @@ repositorio, pero la lógica de datos no sabe nada de la interfaz.
         └───────────────┬──────────────┘
                         │ usa
         ┌───────────────┴──────────────┐
-        │      Repository (datos)       │  repository.py
-        │  lee/escribe el Excel         │
+        │      Repository (datos)       │  repository.py (SQLite local)
+        │  lee/escribe las boletas      │  repositorio_remoto.py (Jetson)
+        └───────────────┬──────────────┘
+                        │ HTTP (red local / Tailscale)
+        ┌───────────────┴──────────────┐
+        │  servidor.py en la Jetson     │  único dueño de la base SQLite
         └──────────────────────────────┘
 ```
 
 | Capa / módulo        | Responsabilidad                                                                 | Patrón |
 |----------------------|---------------------------------------------------------------------------------|--------|
 | `config.py`          | Único lugar con las constantes del dominio (fases, columnas, opciones, precio). | Configuración centralizada |
-| `repository.py`      | Toda la lectura/escritura del Excel y las consultas (CRUD, búsqueda, filtros).  | **Repository** |
-| `services.py`        | Cálculos reutilizables sin interfaz: precio y detección de la fase actual.       | Servicios sin estado |
+| `repository.py`      | Lectura/escritura de la base SQLite (alta, edición; no se borran boletas). Asigna el número de la boleta nueva dentro de la transacción. `crear()` elige SQLite local o servidor. | **Repository** |
+| `repositorio_base.py` · `repositorio_remoto.py` | Interfaz común y consultas derivadas (búsqueda, orden por prioridad); el remoto hace cada operación como petición HTTP al servidor. | **Repository** / Proxy |
+| `servidor.py` · `protocolo.py` | Servidor HTTP (solo biblioteca estándar, Python ≥ 3.6) que corre en la Jetson y es el único que toca la base de datos. | Cliente–servidor |
+| `metricas.py` · `reporte.py` | Calculan las métricas de las boletas y las escriben en el reporte de Excel (con gráficos). | Servicios |
+| `services.py`        | Cálculos reutilizables sin interfaz: precio, detección de la fase actual y autocompletado de usuarios (historial → AD). | Servicios |
+| `directorio_ad.py`   | Búsquedas de estudiantes en el Active Directory (solo lectura).                  | Adaptador |
+| `prusaslicer.py`     | Lee gramos y tiempo del G-code de PrusaSlicer (texto o binario) o slicea un 3MF/STL con su consola. | Adaptador |
+| `correos.py`         | Asunto y cuerpo HTML de los correos al usuario a partir de los datos de la boleta. | Plantillas |
+| `outlook.py`         | Abre un correo como borrador en Outlook clásico (nunca lo envía solo).           | Adaptador |
+| `actualizaciones.py` | Consulta el último release de GitHub, descarga el `.exe` y lo instala.           | Adaptador |
 | `ui/main_window.py`  | Ventana principal: actúa como **controlador** entre la vista y el repositorio.   | Separación vista/lógica |
-| `ui/theme.py`        | Colores de cada fase y fuentes. Único lugar con la apariencia visual.            | Configuración centralizada |
+| `ui/theme.py`        | Colores de cada fase, fuentes y la hoja de estilos (QSS). Único lugar con la apariencia visual: los widgets solo llevan propiedades (`variante`, `color`...). | Configuración centralizada |
+| `ui/variables.py` · `ui/enlaces.py` | Cada campo guarda su valor en una `Variable` enlazada al widget; la lógica de las fases solo usa las variables. | Modelo–vista |
 | `ui/boleta_form.py`  | **Orquestador** del formulario: arma las secciones desplegables, navega y guarda; no conoce el detalle de cada fase. | Separación vista/lógica |
 | `ui/phases/`         | **Una fase por archivo.** Cada fase (sección desplegable) es una clase autocontenida con sus widgets, callbacks y carga/guardado. | **Strategy / Plugin** |
 
@@ -126,7 +344,7 @@ propio archivo**, sin afectar a las demás. Cada fase es una subclase de
   La base ofrece ayudantes para armar la cuadrícula como en la boleta
   (`new_row`, `field`, `operator_row`, `radio_group`, `checkbox`...).
 - `on_populate(data)` *(opcional)* — carga datos propios al editar (p. ej. la
-  lista de fallos de la Fase 3 o el motivo de la Fase 7).
+  lista de fallos de la Fase 3 o el motivo de la Fase 6).
 - `on_collect(form_data)` *(opcional)* — aporta datos propios al guardar.
 
 El `BoletaForm` solo recorre el registro de fases (`ui/phases/__init__.py`) y
@@ -144,8 +362,8 @@ No se toca el código de las otras fases ni el de `boleta_form.py`.
 **Ventajas de esta organización**
 
 - Para cambiar una fase, una opción o el precio basta con editar `config.py`.
-- Si algún día se quiere pasar de Excel a una base de datos, solo se reescribe
-  `repository.py`; la interfaz no cambia.
+- El almacenamiento está aislado en `repository.py`: pasar de Excel a SQLite
+  solo requirió reescribir ese archivo; cambiar a otra base de datos sería igual.
 - La lógica de negocio (`services.py`) puede probarse sin abrir ninguna ventana.
 
 ---
@@ -161,8 +379,111 @@ cd src
 python main.py
 ```
 
-El archivo `control_impresiones.xlsx` se busca/crea en el directorio desde el
-que se ejecuta la aplicación.
+Sin servidor configurado, la base de datos `control_impresiones.db` se
+busca/crea en el directorio desde el que se ejecuta la aplicación (la ruta se
+puede cambiar en ⚙ Configuración).
+
+### Usar el servidor de la Jetson
+
+En cada PC: **⚙ Configuración → General → Servidor de boletas** =
+`http://172.18.186.135:8765` (IP de la Jetson en la red del laboratorio; por
+Tailscale, `http://100.123.115.54:8765`) y, si el servidor tiene clave, la
+misma en **Clave del servidor**. Guardar y reiniciar la aplicación.
+
+La clave **no** se guarda en texto plano: en `configuracion.json` queda
+cifrada con DPAPI de Windows (`SERVIDOR_CLAVE_PROTEGIDA`), y solo la puede
+leer la misma cuenta de Windows en la misma PC. Si se copia el JSON a otra PC
+(u otra cuenta), la app avisa y hay que escribir la clave de nuevo. Un
+`configuracion.json` de una versión anterior, con la clave en texto plano, se
+reescribe protegido la primera vez que arranca la versión nueva. En lugar de
+guardarla, también se puede dar con la variable de entorno `BOLETAS_CLAVE`
+(tiene prioridad; es la única opción fuera de Windows).
+
+---
+
+## 🖥️ Servidor de boletas en la Jetson
+
+Está instalado en `~/Desktop/Programas/Boletas-Corte-Laser` (usuario
+`laimi`). Solo usa la biblioteca estándar de Python (la Jetson trae 3.6.9):
+no hay que instalar nada.
+
+- **Datos:** `~/Desktop/Programas/Boletas-Corte-Laser/datos/control_impresiones.db`.
+  Si ahí se deja un `control_impresiones.xlsx` antiguo antes del primer
+  arranque, se importa solo (necesita `pip3 install openpyxl`).
+- **Clave (opcional):** una línea en `datos/clave`. Las PCs deben poner la misma.
+- **Configuración compartida:** `datos/configuracion_compartida.json` (precio,
+  materiales, colores, impresoras... de todas las PCs) y
+  `datos/contrasena_configuracion` (solo el hash PBKDF2 de la contraseña,
+  nunca la contraseña). Ver abajo.
+- **Arrancar a mano:** `~/Desktop/Programas/Boletas-Corte-Laser/jetson/iniciar_servidor.sh`
+- **Arrancar con la Jetson** (una vez, con sudo):
+
+  ```bash
+  cd ~/Desktop/Programas/Boletas-Corte-Laser/jetson
+  sudo cp boletas-servidor.service /etc/systemd/system/
+  sudo systemctl daemon-reload
+  sudo systemctl enable --now boletas-servidor
+  journalctl -u boletas-servidor -f     # ver el registro
+  ```
+
+- **Actualizar:** copiar de nuevo la carpeta `src/` y reiniciar
+  (`sudo systemctl restart boletas-servidor`). La app comprueba la versión del
+  protocolo al arrancar y avisa si el servidor es de otra versión.
+- **Respaldo:** basta copiar `datos/control_impresiones.db` con el servidor
+  detenido (o con `sqlite3 control_impresiones.db ".backup respaldo.db"`).
+
+Cómo se evita que dos boletas reciban el mismo número: al pulsar **✚ Nueva
+boleta** (o copiar una), la PC le pide al servidor que **reserve** un número;
+el servidor abre una transacción `BEGIN IMMEDIATE` (bloquea las demás
+escrituras), sube un contador (tabla `numeracion`) y responde el número. Así
+la boleta tiene su número definitivo desde que se abre, aunque dos PCs creen
+boletas en el mismo segundo, y al guardar se usa ese mismo número. El nombre
+de archivo generado (`<boleta>-<carné>-<n.º>`) se vuelve a calcular al
+guardar; un nombre escrito a mano se respeta.
+
+Si se cierra una boleta nueva **sin guardar**, su número se libera siempre
+(tabla `numeros_libres`): la siguiente boleta nueva que se abra recibe el
+menor número libre. Además, **al guardar** se revisa si hay un número anterior
+libre (p. ej. la PC A abrió la 12, la PC B abrió la 13 y luego A cerró la 12
+sin guardar): en ese caso la boleta se guarda con el número anterior, el que
+tenía queda libre, y la app **avisa al operador** con un mensaje que el número
+cambió (y el nombre de archivo nuevo), para que lo anote bien. Un número nunca
+se repite. Solo queda un hueco si una PC se apaga o pierde la conexión con una
+boleta nueva abierta (ese número no se llega a liberar).
+
+Todas las PCs deben tener la versión nueva de la app: la app y el servidor
+comparan la versión del protocolo al arrancar (ahora la 2) y avisan si no
+coinciden.
+
+### Configuración compartida y su contraseña
+
+Con servidor, los ajustes marcados con 🔒 en ⚙ Configuración (precio por
+gramo, gramos por rollo, dominio de correos, densidad, materiales, colores,
+resoluciones, rellenos, confirmación, usos y prioridades, impresoras y tipos)
+son los de la Jetson para **todas las PCs**. Cada PC los lee al arrancar, al
+abrir una boleta y al abrir la Configuración. Mientras la Jetson no tenga
+ninguno guardado, cada PC usa los suyos; la primera vez que alguien guarda un
+cambio compartido, se suben todos los de esa PC.
+
+- Para guardar un cambio compartido la app pide la **contraseña de la
+  configuración** (distinta de la clave del servidor). Si se escribe mal, no
+  se guarda nada (y el servidor espera 1 s antes de responder). Cambiar solo
+  algo de esta PC no la pide.
+- **La primera vez** (la Jetson todavía no tiene contraseña), la app pide
+  definir una al guardar el primer cambio compartido.
+- Se cambia con **🔒 Cambiar contraseña…** en la Configuración (pide la actual).
+- **Si se olvida**, se define otra en la Jetson (por SSH):
+
+  ```bash
+  ~/Desktop/Programas/Boletas-Corte-Laser/jetson/iniciar_servidor.sh --definir-contrasena-config
+  ```
+
+  (pide la contraseña nueva dos veces y termina; no hace falta detener el servidor).
+
+Un servidor de una versión anterior no tiene configuración compartida: la app
+lo detecta y sigue usando la de cada PC. **Actualice el servidor antes de
+instalar la app nueva en las PCs**: el servidor anterior tampoco guarda la
+casilla nueva «Verificar la cantidad de piezas» al editar una boleta.
 
 ---
 
@@ -172,16 +493,56 @@ Con [PyInstaller](https://pyinstaller.org/):
 
 ```bash
 cd "Boletas Corte Laser/src"
-python -m PyInstaller --onefile --windowed --strip --noupx --collect-data customtkinter main.py
+python -m PyInstaller --onefile --windowed --noupx --icon boletas/ui/recursos/icono.ico --add-data "boletas/ui/recursos/icono.ico;boletas/ui/recursos" main.py
 ```
 
 El ejecutable queda en `src/dist/`. PyInstaller detecta automáticamente los
-módulos del paquete `boletas/` al seguir los imports desde `main.py`.
-`--collect-data customtkinter` incluye los archivos de temas que CustomTkinter
-necesita en tiempo de ejecución; sin esa opción el `.exe` no abre.
+módulos del paquete `boletas/` al seguir los imports desde `main.py`, e incluye
+Qt (PySide6) por su cuenta. Las únicas opciones extra son las del icono:
+`--icon` le pone `boletas/ui/recursos/icono.ico` al `.exe` (y a sus accesos
+directos) y `--add-data` lo mete dentro para que la app lo use en sus ventanas
+y en la barra de tareas (`theme._poner_icono`). Para cambiar el icono basta con
+reemplazar ese `.ico` (con varios tamaños dentro: 16 a 256 px). El `.exe` pesa
+más que con CustomTkinter porque lleva Qt dentro.
 
 > El comando regenera `main.spec`. No compiles con un `main.spec` antiguo
-> (`pyinstaller main.spec`) si no incluye los datos de CustomTkinter.
+> (`pyinstaller main.spec`) de la versión con CustomTkinter.
+
+### Publicar una actualización (releases de GitHub)
+
+En **⚙ Configuración → General** hay un botón **«Buscar actualizaciones…»**.
+La aplicación **nunca** busca actualizaciones por su cuenta: solo al pulsarlo.
+Consulta el último *release* publicado del repositorio (`config.GITHUB_REPO`),
+y si su versión es más nueva que la instalada pregunta si se quiere
+actualizar. Si sí, descarga el `.exe` adjunto (comprobando tamaño y SHA-256),
+lo pone en lugar del actual y ofrece reiniciar la aplicación (antes se cierran
+las boletas abiertas, que avisan si tienen cambios sin guardar).
+
+Para publicar una versión nueva **no hay que compilar a mano**: el workflow
+[`.github/workflows/release.yml`](.github/workflows/release.yml) lo hace solo
+cada vez que llegan cambios a `main` (p. ej. al hacer merge de un pull request):
+
+1. Antes del merge, suba `VERSION_APP` en `src/boletas/config.py`
+   (p. ej. de `"1.0.1"` a `"1.1.0"`).
+2. Haga el merge a `main`. GitHub Actions compila el `.exe` en Windows y crea
+   el release `v` + la versión, apuntando al commit de `main`, con el `.exe`
+   adjunto y notas generadas a partir de los cambios.
+
+Si ya existe un release con esa versión, el workflow no publica nada (solo
+deja un aviso en la pestaña Actions): se olvidó subir `VERSION_APP`. También
+se puede lanzar a mano desde Actions → Release → *Run workflow*. Si hiciera
+falta publicar sin el workflow:
+
+```bash
+gh release create v1.1.0 src/dist/main.exe --target main --title "v1.1.0" --notes "Qué cambió…"
+```
+
+Las notas del release se muestran al preguntar si se quiere actualizar. Los
+borradores y las pre-versiones no se ofrecen. Desde el código fuente
+(`python main.py`) no se reemplaza nada: solo se ofrece abrir la página del
+release. La carpeta del `.exe` debe permitir escribir (allí se descarga la
+versión nueva; el ejecutable anterior queda como `.old` y se borra al
+siguiente arranque).
 
 ---
 
@@ -190,22 +551,23 @@ necesita en tiempo de ejecución; sin esa opción el `.exe` no abre.
 | Quiero…                                   | Edito…                                              |
 |-------------------------------------------|-----------------------------------------------------|
 | Añadir/renombrar una fase                 | `config.py` → `FASES` (y `REQUIRED_FIELDS`)         |
-| Cambiar el precio por gramo               | `config.py` → `PRECIO_POR_GRAMO`                    |
-| Añadir una opción de material             | `config.py` → `MATERIAL_OPTIONS`                    |
-| Añadir una opción de uso                  | `config.py` → `USO_OPTIONS`, y con **el mismo texto** en `PRIORIDAD_USO` (y en `USO_CON_DETALLE` si pide detalle) |
-| Cambiar la prioridad de impresión         | `config.py` → `PRIORIDAD_USO`                       |
+| Cambiar precio, materiales, colores, usos/prioridades, impresoras... | **⚙ Configuración** en la app (sin recompilar). Los valores por defecto están en `config.py` (`PRECIO_POR_GRAMO`, `MATERIAL_OPTIONS`, `COLORES_POR_MATERIAL`, `USOS`, `IMPRESORAS`, `TIPOS_IMPRESORA`...) |
+| Hacer editable un valor nuevo de `config.py` | Añadirlo a `ajustes.EDITABLES` y a `ui/config_window.py` |
+| Cambiar el algoritmo del orden de impresión | `planificador.py`                                |
 | Cambiar qué campos son obligatorios       | `config.py` → `REQUIRED_FIELDS`                     |
 | Cambiar cómo se guardan/leen los datos    | `repository.py`                                     |
 | Cambiar/añadir una **fase** del formulario| `ui/phases/faseN_*.py` (+ registro y `config.py`)   |
 | Cambiar la ventana principal o la navegación | `ui/main_window.py` o `ui/boleta_form.py`        |
 | Cambiar el color de una fase o la fuente  | `ui/theme.py` → `PHASE_COLORS` / `FONT_FAMILY`      |
+| Cambiar el aspecto de botones, campos o tablas | `ui/theme.py` → `hoja_estilos()`              |
 
 ---
 
 ## 🛠️ Dependencias
 
 - Python 3
-- [pandas](https://pandas.pydata.org/) — manejo de datos
-- [openpyxl](https://openpyxl.readthedocs.io/) — lectura/escritura de Excel
-- [CustomTkinter](https://customtkinter.tomschimansky.com/) — interfaz gráfica
-  moderna sobre [tkinter](https://docs.python.org/3/library/tkinter.html)
+- [sqlite3](https://docs.python.org/3/library/sqlite3.html) — base de datos (viene con Python)
+- `http.server` / `urllib` — servidor de la Jetson y conexión desde las PCs (vienen con Python)
+- [openpyxl](https://openpyxl.readthedocs.io/) — reporte en Excel e importación del Excel anterior
+- [PySide6](https://doc.qt.io/qtforpython-6/) — interfaz gráfica con Qt 6
+  (ventanas, tablas, hoja de estilos)
