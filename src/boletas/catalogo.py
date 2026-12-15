@@ -23,6 +23,11 @@ def usos_con_detalle():
     return [uso["nombre"] for uso in config.USOS if uso.get("detalle")]
 
 
+def es_uso_curso(nombre):
+    """True si el uso es para un curso (se ofrecen los cursos de la carrera en "Indicar")."""
+    return "curso" in (nombre or "").lower()
+
+
 def prioridad_uso(nombre):
     """Prioridad de un uso (menor = más prioritario)."""
     for uso in config.USOS:
