@@ -26,6 +26,7 @@ con JetPack 4.
 
 import argparse
 import getpass
+import gzip
 import hmac
 import json
 import os
@@ -43,6 +44,8 @@ from .repositorio_base import ContrasenaRechazada, ErrorDatos
 
 # Tamaño máximo aceptado para el cuerpo de una petición (una boleta ocupa unos pocos KB).
 MAX_CUERPO = 5 * 1024 * 1024
+# Las respuestas más grandes que esto (la lista de boletas) se comprimen si el cliente lo acepta.
+MIN_COMPRIMIR = 2048
 
 
 class _ErrorPeticion(Exception):
@@ -77,6 +80,14 @@ class _Manejador(BaseHTTPRequestHandler):
     """Traduce cada petición HTTP a una llamada del repositorio."""
 
     server_version = "BoletasLAIMI/%d" % protocolo.VERSION
+    # HTTP/1.1: la conexión queda abierta para la siguiente petición de esa PC, que
+    # así tarda la mitad. Se cierra tras `timeout` segundos sin uso.
+    protocol_version = "HTTP/1.1"
+    timeout = 90
+    # Cada respuesta sale junta y sin esperar (si no, el sistema retrasa la segunda parte).
+    wbufsize = -1
+    disable_nagle_algorithm = True
+    _cuerpo_leido = False
 
     # --- Métodos HTTP -------------------------------------------------------
     def do_GET(self):
@@ -95,10 +106,9 @@ class _Manejador(BaseHTTPRequestHandler):
     def _get(self, ruta, consulta):
         repo = self.server.repo
         if ruta == protocolo.RUTA_SALUD:
-            return {"version": protocolo.VERSION, "configuracion": True, "semestres": True}
+            return {"version": protocolo.VERSION, "configuracion": True, "semestres": True, "apertura": True}
         if ruta == protocolo.RUTA_ESTADO:
-            return {"huella": repo.huella(), "semestre": repo.semestre_actual(),
-                    "nombre": repo.nombre_semestre()}
+            return repo.estado()
         if ruta == protocolo.RUTA_SEMESTRES:
             semestres, con_contrasena = repo.semestres()
             return {"semestres": semestres, "con_contrasena": con_contrasena}
@@ -129,6 +139,8 @@ class _Manejador(BaseHTTPRequestHandler):
         if ruta == protocolo.RUTA_RESERVAS:
             with self.server.candado_escritura:
                 return {"id": self.server.repo.reservar_numero()}
+        if ruta == protocolo.RUTA_APERTURA:
+            return self._abrir_boleta(self._cuerpo())
         if ruta == protocolo.RUTA_SEMESTRES:
             return self._cerrar_semestre(self._cuerpo())
         if ruta.startswith(protocolo.RUTA_SEMESTRES + "/") and ruta.endswith(protocolo.SUFIJO_REABRIR):
@@ -174,6 +186,17 @@ class _Manejador(BaseHTTPRequestHandler):
         self.log_message("Configuración compartida guardada desde %s", self.client_address[0])
         return {"valores": valores}
 
+    def _abrir_boleta(self, datos):
+        try:
+            boleta_id, copiar_de = (int(datos[c]) if datos.get(c) else None for c in ("id", "copiar_de"))
+        except (TypeError, ValueError):
+            raise _ErrorPeticion(400, "Número de boleta inválido.")
+        with self.server.candado_escritura:
+            apertura = self.server.repo.abrir_boleta(boleta_id, copiar_de)
+        almacen = self.server.almacen
+        apertura["configuracion"] = [almacen.leer(), almacen.tiene_contrasena()]
+        return apertura
+
     def _con_contrasena(self, datos, operacion):
         """`operacion(contraseña, contraseña nueva o None)` bajo el candado; 403 si no coincide."""
         try:
@@ -199,6 +222,7 @@ class _Manejador(BaseHTTPRequestHandler):
 
     # --- Ayudantes ----------------------------------------------------------
     def _atender(self, accion):
+        self._cuerpo_leido = False
         try:
             self._revisar_clave()
             partes = urlsplit(self.path)
@@ -234,7 +258,9 @@ class _Manejador(BaseHTTPRequestHandler):
         if largo < 0 or largo > MAX_CUERPO:
             raise _ErrorPeticion(400, "Petición demasiado grande o sin largo.")
         try:
-            datos = json.loads(self.rfile.read(largo).decode("utf-8"))
+            contenido = self.rfile.read(largo)
+            self._cuerpo_leido = True
+            datos = json.loads(contenido.decode("utf-8"))
         except (ValueError, UnicodeDecodeError):
             raise _ErrorPeticion(400, "Los datos enviados no son JSON válido.")
         if not isinstance(datos, dict):
@@ -243,8 +269,16 @@ class _Manejador(BaseHTTPRequestHandler):
 
     def _responder(self, estado, contenido):
         cuerpo = json.dumps(contenido, ensure_ascii=False).encode("utf-8")
+        comprimir = len(cuerpo) >= MIN_COMPRIMIR and "gzip" in self.headers.get("Accept-Encoding", "")
+        if comprimir:
+            cuerpo = gzip.compress(cuerpo, 2)
         self.send_response(estado)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if comprimir:
+            self.send_header("Content-Encoding", "gzip")
+        if not self._cuerpo_leido and self.headers.get("Content-Length", "0").strip() != "0":
+            # Quedó sin leer parte de la petición: se confundiría con la siguiente.
+            self.send_header("Connection", "close")
         self.send_header("Content-Length", str(len(cuerpo)))
         self.end_headers()
         self.wfile.write(cuerpo)

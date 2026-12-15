@@ -57,7 +57,8 @@ class ConsultaSemestre(Ventana):
             self.abrir_boleta(boleta_id)
 
     def abrir_boleta(self, boleta_id):
-        formulario = BoletaForm(self, boleta_id=boleta_id, solo_lectura=True)
+        formulario = BoletaForm(self, boleta_id=boleta_id, apertura={'boleta': self.repo.get_by_id(boleta_id)},
+                                solo_lectura=True)
         if formulario.cargada:
             formulario.mostrar()
         else:
@@ -69,8 +70,5 @@ class ConsultaSemestre(Ventana):
         ventana.mostrar()
 
     # --- API usada por BoletaForm (solo lectura) -------------------------------
-    def get_boleta_by_id(self, boleta_id):
-        return self.repo.get_by_id(boleta_id)
-
     def numero_impresion(self, carne, boleta_id):
         return self.repo.numero_impresion(carne, boleta_id)

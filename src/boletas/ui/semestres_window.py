@@ -123,8 +123,9 @@ class SemestresWindow(Ventana):
             dialogos.aviso(self, titulo, "Cierre primero las boletas que tiene abiertas.")
             return None
         try:
-            self.con_contrasena = self.repo.semestres()[1]
-            return self.repo.registros(), self.repo.nombre_semestre() or semestres.sugerir_nombre()
+            guardados, self.con_contrasena = self.repo.semestres()
+            sugerido = self.repo.nombre_semestre() or semestres.sugerir_nombre([s['nombre'] for s in guardados])
+            return self.repo.registros(), sugerido
         except ErrorDatos as error:
             dialogos.error(self, titulo, str(error))
             return None

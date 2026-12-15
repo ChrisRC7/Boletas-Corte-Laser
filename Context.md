@@ -485,13 +485,33 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
   `QPdfWriter` (sin dependencias nuevas). No lee boletas: solo sugiere la
   página de la próxima. Máximo 2000 boletas por PDF.
 
+## Velocidad con el servidor de la Jetson (2026-12-15, v1.2.0)
+
+- **Problema (Chris):** lento al crear y editar. Medido: la app tarda ~60 ms y
+  el disco de la Jetson ~10 ms; el resto era red. Por Tailscale sin conexión
+  directa (relevo DERP) cada ida y vuelta son ~150 ms y se abría una conexión
+  por petición (2 idas y vueltas), con 3 a 5 peticiones seguidas por acción.
+- **Solución:** conexiones reutilizadas (`conexion_http.py`; servidor en
+  HTTP/1.1, respuestas en un solo envío y gzip), `POST /apertura` (todo para
+  abrir una boleta en una petición), filtros, búsqueda, autocompletado y n.º de
+  impresión provisional sobre la última lista leída, y refresco en segundo
+  plano tras guardar. Abrir/guardar: de ~930 ms a ~200 ms con 300 boletas y
+  150 ms de ida y vuelta; filtrar: de ~920 ms a ~16 ms.
+- **Al añadir pantallas:** no encadenar peticiones al abrir o guardar; si hace
+  falta otro dato, incluirlo en `abrir_boleta`.
+- Compatible en los dos sentidos con la versión anterior (probado), pero la
+  mejora completa necesita el servidor y la app nuevos. Si se repite una
+  petición por una conexión cortada es solo en lecturas y ediciones, nunca en
+  altas (podrían duplicarse).
+
 ## Notas de diseño para lo que viene
 
 - **Repositorios:** la interfaz pública está en `repositorio_base.RepositorioBase`
   (`load`, `all`, `search`, `filter_by_phase`, `get_next_id`, `get_by_id`,
   `numero_impresion`, `buscar_datos_usuario`, `reservar_numero`,
   `liberar_numero`, `add` → ID, `update`, `huella`, `semestre_actual`,
-  `semestres`, `boletas_de_semestre`, `cerrar_semestre`).
+  `semestres`, `boletas_de_semestre`, `cerrar_semestre`, `reabrir_semestre`,
+  `abrir_boleta`).
   Una operación nueva hay que añadirla al SQLite, al servidor y al remoto.
   `por_carne` es la excepción: solo existe en el SQLite, porque el portal corre
   en la Jetson y lee el archivo directamente (en modo de solo lectura).

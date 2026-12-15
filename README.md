@@ -417,6 +417,7 @@ Boletas Corte Laser/
     │   ├── repositorio_archivado.py # Boletas de un semestre cerrado (solo lectura)
     │   ├── hoja_firmas.py     # Páginas de la hoja de firmas (50 boletas cada una)
     │   ├── semestres.py       # Semestres cerrados: copia verificada de las boletas en semestres/
+    │   ├── conexion_http.py   # Cliente HTTP que reutiliza las conexiones con el servidor
     │   ├── servidor.py        # Servidor de boletas (corre en la Jetson; dueño de la base SQLite)
     │   ├── protocolo.py       # Rutas y versión del protocolo servidor <-> app
     │   ├── excel_antiguo.py   # Lee el Excel de versiones anteriores para importarlo (una vez)

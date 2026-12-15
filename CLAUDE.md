@@ -97,6 +97,7 @@ src/boletas/repositorio_base.py → RepositorioBase (interfaz común) + consulta
 src/boletas/repositorio_remoto.py → RepositorioRemoto: misma interfaz vía HTTP al servidor de la Jetson (urllib)
 src/boletas/repositorio_archivado.py → RepositorioArchivado: boletas de un semestre cerrado, solo lectura (en memoria)
 src/boletas/semestres.py    → semestres cerrados: copia verificada de las boletas en `semestres/` junto a la base (sin UI, Python 3.6)
+src/boletas/conexion_http.py → ClienteHTTP: peticiones que reutilizan las conexiones (gzip, reintento solo si es seguro)
 src/boletas/servidor.py     → servidor HTTP de boletas para la Jetson (solo stdlib, Python 3.6), dueño único de la base SQLite
 src/boletas/protocolo.py    → rutas, cabecera de clave y versión compartidas por servidor y cliente
 jetson/                     → iniciar_servidor.sh / boletas-servidor.service (boletas, 8765) e iniciar_portal.sh / laimi-portal.service (portal, 8766)

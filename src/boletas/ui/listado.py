@@ -4,11 +4,14 @@ Lo usan la ventana principal (semestre actual) y la consulta de un semestre
 cerrado: solo cambia el repositorio. No abre ni modifica boletas; avisa con
 señales y quien lo contiene decide qué hacer.
 
+Las boletas se leen todas de una vez y los filtros y búsquedas se hacen sobre
+esa copia, así responden al instante aunque el servidor esté lejos.
+
 **Actualización automática** (`activar_actualizacion`): cada
-`config.SEGUNDOS_ACTUALIZACION` se revisa en segundo plano si hay cambios
-(`repo.huella()`) y, solo si los hay, se vuelve a leer la misma vista (todas,
-una fase o una búsqueda) conservando la boleta elegida y el desplazamiento. Si
-no hay conexión no se muestra ningún aviso que interrumpa: lo dice `resumen()`.
+`config.SEGUNDOS_ACTUALIZACION`, y al cambiar de vista o guardar, se revisa en
+segundo plano si hay cambios (`repo.estado()`) y, solo si los hay, se vuelven a
+leer, conservando la vista, la boleta elegida y el desplazamiento. Si no hay
+conexión no se muestra ningún aviso que interrumpa: lo dice `resumen()`.
 """
 
 from PySide6.QtCore import QTimer, Qt, Signal
@@ -39,11 +42,13 @@ class ListadoBoletas(QWidget):
         self.repo = repo
         self._texto_vacio = vacio
         self._vista = VISTA_TODAS
-        self._boletas = []
+        self._todas = None          # Todas las boletas leídas (None = todavía no se leyeron).
+        self._boletas = []          # Las de la vista actual.
         self._conteos = {}
         self._huella = None         # De los datos que se muestran (None = releer en la próxima revisión).
-        self._turno = 0             # Sube con cada consulta del operador: descarta revisiones viejas.
+        self._turno = 0             # Sube con cada lectura directa: descarta revisiones anteriores a ella.
         self._revisando = False
+        self._revisar_otra_vez = False
         self._sin_conexion = False
         self._nombre_semestre = ""  # Solo si el semestre en curso es uno reabierto.
 
@@ -149,35 +154,48 @@ class ListadoBoletas(QWidget):
             # Buscar sin texto equivale a ver todas (sin ventana de aviso).
             self.mostrar_todas()
 
-    def mostrar_todas(self):
+    def mostrar_todas(self, releer=False):
+        """Quita filtros y búsqueda. Con `releer` espera a tener los datos al día (avisa si falla)."""
         self.search_entry.clear()
-        self._mostrar_vista(VISTA_TODAS)
+        self._mostrar_vista(VISTA_TODAS, releer)
 
     def filtrar(self, fase):
         self._mostrar_vista(("fase", fase))
 
-    def _mostrar_vista(self, vista):
-        """Lee y muestra `vista`; si la base de datos falla, avisa y deja la tabla vacía."""
-        self._turno += 1
+    def _mostrar_vista(self, vista, releer=False):
+        """Muestra `vista` al momento con lo ya leído y revisa en segundo plano si hay algo más nuevo."""
         self._vista = vista
-        self._huella = None
+        if self._todas is not None and not releer:
+            self._pintar(self._de_la_vista())
+            self.revisar_cambios()
+            return
+        self._turno += 1
         try:
-            self._nombre_semestre, todas, boletas = self._leer(vista)
-            self._contar(todas)
+            self._recibir(*self._leer())
             self._sin_conexion = False
         except ErrorDatos as error:
             dialogos.error(self, "Base de datos", str(error))
-            boletas = []
-        self._pintar(boletas)
+            self._huella = None
+        self._pintar(self._de_la_vista())
 
-    def _leer(self, vista):
-        """(nombre del semestre, todas las boletas, las de la vista). Se puede llamar desde otro hilo."""
-        nombre, todas = self.repo.nombre_semestre(), self.repo.all()
-        if vista[0] == "fase":
-            return nombre, todas, self.repo.filter_by_phase(vista[1])
-        if vista[0] == "buscar":
-            return nombre, todas, self.repo.search(vista[1], vista[2])
-        return nombre, todas, todas
+    def _leer(self):
+        """(estado, todas las boletas). Se puede llamar desde otro hilo."""
+        estado = self.repo.estado()  # Antes de leer: un cambio en medio se ve en la próxima revisión.
+        return estado, self.repo.all()
+
+    def _recibir(self, estado, todas):
+        self._huella, self._nombre_semestre = estado['huella'], estado['nombre']
+        self._todas = todas
+        self._contar(todas)
+
+    def _de_la_vista(self):
+        """Las boletas de la vista actual, de entre las ya leídas."""
+        todas = self._todas or []
+        if self._vista[0] == "fase":
+            return self.repo.filter_by_phase(self._vista[1], todas)
+        if self._vista[0] == "buscar":
+            return self.repo.search(self._vista[1], self._vista[2], todas)
+        return todas
 
     # --- Actualización automática -------------------------------------------------
     def activar_actualizacion(self):
@@ -187,34 +205,36 @@ class ListadoBoletas(QWidget):
         self._reloj.start(int(config.SEGUNDOS_ACTUALIZACION * 1000))
 
     def revisar_cambios(self):
-        """Si cambiaron los datos, vuelve a leer la vista actual sin molestar al operador."""
+        """Si cambiaron los datos, los vuelve a leer sin molestar al operador."""
         if self._revisando:
-            return  # La revisión anterior sigue esperando al servidor.
-        self._revisando = True
-        turno, vista, conocida = self._turno, self._vista, self._huella
+            self._revisar_otra_vez = True  # La que está en curso pudo leer antes del último cambio.
+            return
+        self._revisando, self._revisar_otra_vez = True, False
+        turno, conocida = self._turno, self._huella
 
         def tarea():
             try:
-                huella = self.repo.huella()  # Antes de leer: un cambio en medio se ve en la próxima.
-                if huella is not None and huella == conocida:
-                    return True, None, None
-                return True, huella, self._leer(vista)
+                estado = self.repo.estado()
+                if estado['huella'] is not None and estado['huella'] == conocida:
+                    return True, None
+                return True, (estado, self.repo.all())
             except ErrorDatos:
-                return False, None, None
+                return False, None
 
         en_segundo_plano(self, tarea, lambda resultado: self._aplicar_revision(turno, resultado))
 
     def _aplicar_revision(self, turno, resultado):
         self._revisando = False
-        conectado, huella, datos = resultado or (False, None, None)
+        conectado, datos = resultado or (False, None)
         if conectado == self._sin_conexion:
             self._sin_conexion = not conectado
             self.contenido_cambiado.emit()
+        if self._revisar_otra_vez and conectado:
+            self.revisar_cambios()
         if datos is None or turno != self._turno:
-            return  # Sin cambios, o el operador pidió otra vista mientras tanto.
-        self._nombre_semestre, todas, boletas = datos
-        self._huella = huella
-        self._contar(todas)
+            return  # Sin cambios, o ya se leyeron otros más nuevos.
+        self._recibir(*datos)
+        boletas = self._de_la_vista()
         if boletas == self._boletas:
             self._marcar_filtro()
             self.contenido_cambiado.emit()

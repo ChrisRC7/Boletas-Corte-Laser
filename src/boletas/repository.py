@@ -377,21 +377,15 @@ class BoletaRepository(RepositorioBase):
         return self._escribir(cambio)
 
     # --- Cambios y semestres ------------------------------------------------
-    def huella(self):
-        """Fecha y tamaño del archivo: SQLite lo escribe en cada transacción."""
+    def estado(self):
         try:
-            estado = os.stat(self.db_file)
+            archivo = os.stat(self.db_file)  # SQLite lo escribe en cada transacción.
+            huella = "%d-%d" % (archivo.st_mtime_ns, archivo.st_size)
         except OSError:
-            return None
-        return "%d-%d" % (estado.st_mtime_ns, estado.st_size)
-
-    def semestre_actual(self):
-        filas = self._leer(f"SELECT clave FROM {TABLA_SEMESTRE}")
-        return filas[0]['clave'] if filas else None
-
-    def nombre_semestre(self):
-        filas = self._leer(f"SELECT nombre FROM {TABLA_SEMESTRE}")
-        return filas[0]['nombre'] if filas else ''
+            huella = None
+        filas = self._leer(f"SELECT clave, nombre FROM {TABLA_SEMESTRE}")
+        return {'huella': huella, 'semestre': filas[0]['clave'] if filas else None,
+                'nombre': filas[0]['nombre'] if filas else ''}
 
     @staticmethod
     def _es_otro_semestre(conexion, semestre):

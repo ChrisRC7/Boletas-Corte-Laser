@@ -175,19 +175,21 @@ class App(QMainWindow):
         return barra
 
     def show_all_boletas(self):
-        self.listado.mostrar_todas()
+        self.listado.mostrar_todas(releer=True)
 
     # --- Acciones sobre una boleta ----------------------------------------
     def _abrir_formulario(self, boleta_id=None, copiar_de=None):
         """Abre una boleta (nueva, existente o copia). No se muestra si la boleta no existe."""
-        self.sincronizar_configuracion()  # Por si otra PC cambió el precio o las opciones.
         try:
-            # Antes de leer o reservar: al guardar se comprueba que siga siendo el mismo semestre.
-            semestre = self.repo.semestre_actual()
+            apertura = self.repo.abrir_boleta(boleta_id, copiar_de)
         except ErrorDatos as error:
-            dialogos.error(self, "Base de datos", str(error))
+            dialogos.error(self, "No se pudo abrir la boleta" if boleta_id else "No se pudo crear la boleta",
+                           str(error))
             return
-        formulario = BoletaForm(self, boleta_id=boleta_id, copiar_de=copiar_de, semestre=semestre)
+        if apertura['configuracion']:  # Por si otra PC cambió el precio o las opciones.
+            valores, self.config_con_contrasena = apertura['configuracion']
+            ajustes.aplicar_compartidos(valores)
+        formulario = BoletaForm(self, boleta_id=boleta_id, copiar_de=copiar_de, apertura=apertura)
         if formulario.cargada:
             formulario.mostrar()
         else:
@@ -252,15 +254,6 @@ class App(QMainWindow):
         return aviso
 
     # --- API usada por BoletaForm -----------------------------------------
-    def reservar_numero(self, parent=None):
-        """Reserva el número de una boleta nueva. Devuelve el número, o None (ya avisado) si falló."""
-        try:
-            return self.repo.reservar_numero()
-        except ErrorDatos as error:
-            dialogos.error(parent or self, "No se pudo crear la boleta",
-                           f"No se pudo reservar el número de la boleta nueva.\n\n{error}")
-            return None
-
     def liberar_numero(self, numero, semestre=None):
         """Libera el número de una boleta nueva que se cerró sin guardar.
 
@@ -275,14 +268,11 @@ class App(QMainWindow):
     def numero_impresion(self, carne, boleta_id):
         return self.repo.numero_impresion(carne, boleta_id)
 
-    def get_boleta_by_id(self, boleta_id):
-        return self.repo.get_by_id(boleta_id)
-
     def add_new_record(self, record_dict, parent=None, semestre=None):
         """Añade y guarda una boleta. Devuelve su número, o None si no se guardó.
 
         `record_dict['ID Boleta']` es el número reservado al abrir el formulario
-        (`reservar_numero`). El número devuelto puede ser menor si había uno
+        (`repo.abrir_boleta`). El número devuelto puede ser menor si había uno
         anterior libre; `record_dict` queda con el número y el nombre definitivos.
         """
         try:
@@ -290,7 +280,7 @@ class App(QMainWindow):
         except Exception as error:
             self._avisar_error_guardado(error, parent)
             return None
-        self.show_all_boletas()
+        self.listado.mostrar_todas()  # Se refresca en segundo plano, sin hacer esperar.
         return numero
 
     def update_record(self, boleta_id, form_data, parent=None, semestre=None):
@@ -303,5 +293,5 @@ class App(QMainWindow):
         if not encontrada:
             dialogos.error(parent or self, "Error", f"No se encontró la boleta #{boleta_id} para actualizarla.")
             return False
-        self.show_all_boletas()
+        self.listado.mostrar_todas()  # Se refresca en segundo plano, sin hacer esperar.
         return True
