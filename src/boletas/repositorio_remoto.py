@@ -51,7 +51,7 @@ class RepositorioRemoto(RepositorioBase):
         except urlerror.HTTPError as error:
             if error.code == 404 and metodo == 'GET' and ruta.startswith(protocolo.RUTA_BOLETAS + '/'):
                 return None
-            if error.code == 403 and ruta in (protocolo.RUTA_CONFIGURACION, protocolo.RUTA_SEMESTRES):
+            if error.code == 403 and ruta.startswith((protocolo.RUTA_CONFIGURACION, protocolo.RUTA_SEMESTRES)):
                 raise ContrasenaRechazada(self._texto_del_servidor(error) or "Contraseña incorrecta.") from None
             raise ErrorDatos(self._mensaje_del_servidor(error)) from None
         except (urlerror.URLError, socket.timeout, ConnectionError) as error:
@@ -139,6 +139,9 @@ class RepositorioRemoto(RepositorioBase):
     def semestre_actual(self):
         return self._pedir('GET', protocolo.RUTA_ESTADO).get('semestre') if self.tiene_semestres else None
 
+    def nombre_semestre(self):
+        return str(self._pedir('GET', protocolo.RUTA_ESTADO).get('nombre') or '') if self.tiene_semestres else ''
+
     def _exigir_semestres(self):
         if not self.tiene_semestres:
             raise ErrorDatos("El servidor de boletas es de una versión anterior, que no maneja semestres. "
@@ -159,6 +162,15 @@ class RepositorioRemoto(RepositorioBase):
         if contrasena_nueva:
             datos['contrasena_nueva'] = contrasena_nueva
         return self._pedir('POST', protocolo.RUTA_SEMESTRES, datos=datos)['semestre']
+
+    def reabrir_semestre(self, semestre_id, contrasena, contrasena_nueva=None, nombre_actual=None):
+        self._exigir_semestres()
+        datos = {'contrasena': contrasena, 'nombre_actual': nombre_actual}
+        if contrasena_nueva:
+            datos['contrasena_nueva'] = contrasena_nueva
+        respuesta = self._pedir(
+            'POST', f"{protocolo.RUTA_SEMESTRES}/{quote(str(semestre_id))}{protocolo.SUFIJO_REABRIR}", datos=datos)
+        return respuesta['semestre'], respuesta.get('guardado')
 
     # --- Configuración compartida ------------------------------------------
     def leer_configuracion(self):

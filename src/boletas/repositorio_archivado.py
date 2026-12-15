@@ -49,4 +49,4 @@ class RepositorioArchivado(RepositorioBase):
         raise ErrorDatos(f"«{self.nombre}» es un semestre cerrado: sus boletas solo se pueden consultar.")
 
     get_next_id = reservar_numero = liberar_numero = add = update = _rechazar
-    semestres = boletas_de_semestre = cerrar_semestre = _rechazar
+    semestres = boletas_de_semestre = cerrar_semestre = reabrir_semestre = _rechazar

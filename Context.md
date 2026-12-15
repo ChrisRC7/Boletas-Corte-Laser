@@ -467,7 +467,13 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
 - **A tener en cuenta:** las boletas sin terminar también se archivan (se avisa
   cuántas son) y ya no se pueden avanzar; el portal de estudiantes solo muestra
   el semestre actual; el autocompletado con boletas anteriores empieza vacío
-  cada semestre (queda el AD). No hay opción de reabrir un semestre.
+  cada semestre (queda el AD).
+- **Reabrir** (`reabrir_semestre`, pedido de Chris): un semestre cerrado vuelve a
+  ser el actual de todas las PCs. En la misma transacción se archiva lo que haya
+  en curso (con nombre) y se recuperan sus boletas; la numeración sigue desde la
+  mayor y cambia la clave. Su archivo se renombra a `.db.reabierto-<fecha>`
+  (respaldo, fuera de la lista). La columna `nombre` de la tabla `semestre`
+  guarda cuál es, para mostrarlo en la barra inferior y sugerirlo al cerrarlo.
 
 ## Hoja de firmas en PDF (2026-12-15, v1.2.0)
 

@@ -257,9 +257,16 @@ mismo listado (búsqueda, filtros por fase, historial) en **solo lectura**; cada
 boleta se puede abrir, pero no cambiar. **Exportar a Excel…** genera el mismo
 reporte de siempre con las boletas de ese semestre.
 
+**Reabrir uno anterior** — para corregir o terminar boletas viejas, elíjalo y
+pulse **🔓 Reabrir…** (pide la misma contraseña). Ese semestre pasa a ser el
+actual **en todas las PCs** y la barra inferior lo indica. Si hay boletas en
+curso, la app pide un nombre y las guarda antes. Para volver: cierre el
+semestre reabierto (se sugiere su mismo nombre) y reabra el que guardó.
+Mientras tanto, las boletas nuevas y el portal corresponden al semestre
+reabierto.
+
 Cada semestre es un archivo en la carpeta `semestres/`, junto a la base de
-datos (en la Jetson, `datos/semestres/`): inclúyala en los respaldos. No hay
-opción para reabrir un semestre cerrado. El portal de estudiantes muestra solo
+datos (en la Jetson, `datos/semestres/`): inclúyala en los respaldos. El portal de estudiantes muestra solo
 el semestre actual.
 
 > **Al instalar la v1.2.0:** actualice primero el servidor de la Jetson y

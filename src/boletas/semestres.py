@@ -11,7 +11,10 @@ vaciado) bajo el bloqueo de escritura.
   depender del sistema y un nombre nunca se usa como ruta.
 - Se escribe en un temporal, se vuelve a leer para comprobar que tiene las
   mismas boletas y solo entonces toma su nombre definitivo.
-- Un semestre cerrado no se modifica nunca: se abre en modo de solo lectura.
+- El archivo de un semestre cerrado no se modifica nunca: se abre en modo de
+  solo lectura. Al **reabrirlo**, sus boletas vuelven a la base de datos y el
+  archivo se aparta (`.db.reabierto-<fecha>`): deja de salir en la lista, pero
+  queda como respaldo.
 
 Compatible con Python 3.6 (lo importa el servidor de la Jetson): por eso no se
 usa `sqlite3.Connection.backup` (3.7).
@@ -135,6 +138,14 @@ class ArchivoSemestres:
                 os.remove(temporal)
         return {"id": semestre_id, "nombre": nombre, "cerrado": ahora.strftime(FORMATO_CERRADO),
                 "boletas": len(filas)}
+
+    def apartar(self, semestre_id):
+        """Saca de la lista un semestre que ya se reabrió, sin borrar su archivo."""
+        ruta = self.ruta(semestre_id)
+        try:
+            os.rename(ruta, ruta + datetime.now().strftime(".reabierto-%Y%m%d-%H%M%S"))
+        except OSError as error:
+            raise ErrorSemestre("El semestre se reabrió, pero su copia sigue en la lista: %s" % error) from None
 
     def descartar(self, semestre_id):
         """Borra la copia de un cierre que no llegó a completarse (la base actual sigue entera)."""

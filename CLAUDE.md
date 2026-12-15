@@ -120,7 +120,7 @@ src/boletas/web/servidor.py → opciones de línea de comandos; waitress si est�
 src/boletas/web/estatico/   → index.html, estilos.css, app.js (vanilla, todo con textContent), icono y manifiesto
 src/boletas/ui/main_window.py → App: ventana principal (controlador)
 src/boletas/ui/listado.py   → ListadoBoletas: búsqueda, filtro por fase, tabla y actualización automática (semestre actual o cerrado)
-src/boletas/ui/semestres_window.py · consulta_semestre.py → cerrar el semestre (con contraseña) y consultar los anteriores
+src/boletas/ui/semestres_window.py · consulta_semestre.py → cerrar y reabrir semestres (con contraseña) y consultar los anteriores
 src/boletas/hoja_firmas.py  → rango y reparto en páginas de la hoja de firmas (sin UI)
 src/boletas/ui/hoja_firmas_window.py · hoja_firmas_pdf.py → elegir el rango de boletas y dibujar el PDF (QPdfWriter)
 src/boletas/ui/exportar.py  → exportar_reporte(): guardar como + reporte.generar, para cualquier repositorio

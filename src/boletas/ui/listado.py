@@ -45,6 +45,7 @@ class ListadoBoletas(QWidget):
         self._turno = 0             # Sube con cada consulta del operador: descarta revisiones viejas.
         self._revisando = False
         self._sin_conexion = False
+        self._nombre_semestre = ""  # Solo si el semestre en curso es uno reabierto.
 
         columna = QVBoxLayout(self)
         columna.setContentsMargins(16, 14, 16, 12)
@@ -161,7 +162,7 @@ class ListadoBoletas(QWidget):
         self._vista = vista
         self._huella = None
         try:
-            todas, boletas = self._leer(vista)
+            self._nombre_semestre, todas, boletas = self._leer(vista)
             self._contar(todas)
             self._sin_conexion = False
         except ErrorDatos as error:
@@ -170,13 +171,13 @@ class ListadoBoletas(QWidget):
         self._pintar(boletas)
 
     def _leer(self, vista):
-        """(todas las boletas, las de la vista). Se puede llamar desde otro hilo."""
-        todas = self.repo.all()
+        """(nombre del semestre, todas las boletas, las de la vista). Se puede llamar desde otro hilo."""
+        nombre, todas = self.repo.nombre_semestre(), self.repo.all()
         if vista[0] == "fase":
-            return todas, self.repo.filter_by_phase(vista[1])
+            return nombre, todas, self.repo.filter_by_phase(vista[1])
         if vista[0] == "buscar":
-            return todas, self.repo.search(vista[1], vista[2])
-        return todas, todas
+            return nombre, todas, self.repo.search(vista[1], vista[2])
+        return nombre, todas, todas
 
     # --- Actualización automática -------------------------------------------------
     def activar_actualizacion(self):
@@ -211,11 +212,12 @@ class ListadoBoletas(QWidget):
             self.contenido_cambiado.emit()
         if datos is None or turno != self._turno:
             return  # Sin cambios, o el operador pidió otra vista mientras tanto.
-        todas, boletas = datos
+        self._nombre_semestre, todas, boletas = datos
         self._huella = huella
         self._contar(todas)
         if boletas == self._boletas:
             self._marcar_filtro()
+            self.contenido_cambiado.emit()
             return
         elegida, posicion = self.id_elegido(), self.tree.verticalScrollBar().value()
         self._pintar(boletas)
@@ -270,5 +272,6 @@ class ListadoBoletas(QWidget):
         cantidad = len(self._boletas)
         if self._sin_conexion:
             return "⚠ Sin conexión con los datos: la lista puede no estar al día. Se reintenta sola."
-        return (f"{cantidad} boleta{'s' if cantidad != 1 else ''} en la lista. "
+        reabierto = f"🔓 Semestre reabierto: {self._nombre_semestre}.  " if self._nombre_semestre else ""
+        return (f"{reabierto}{cantidad} boleta{'s' if cantidad != 1 else ''} en la lista. "
                 "Doble clic en una fila para abrirla.")

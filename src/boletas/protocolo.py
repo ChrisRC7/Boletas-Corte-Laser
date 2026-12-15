@@ -22,14 +22,18 @@ como JSON en UTF-8.
                          "contrasena_nueva": "..." (opcional)}
                                        -> {"valores": {...}}  (403 si la contraseña no coincide)
 
-    GET  /estado                       -> {"huella": "...", "semestre": "..."}  (la huella cambia
-                                          con los datos: permite actualizar solo si hace falta)
+    GET  /estado                       -> {"huella": "...", "semestre": "...", "nombre": "..."}
+                                          (la huella cambia con los datos: permite actualizar
+                                          solo si hace falta; nombre = '' si no es uno reabierto)
     GET  /semestres                    -> {"semestres": [{"id", "nombre", "cerrado", "boletas"}],
                                           "con_contrasena": bool}
     GET  /semestres/<id>/boletas       -> [boleta, ...]  (semestre cerrado, solo lectura)
     POST /semestres {"nombre", "contrasena", "contrasena_nueva" (opcional)}
                                        -> {"semestre": {...}}  (guarda el semestre y empieza de
                                           cero; 403 si la contraseña no coincide)
+    POST /semestres/<id>/reabrir {"contrasena", "contrasena_nueva" (opcional),
+                                  "nombre_actual" (si hay boletas en curso)}
+                                       -> {"semestre": {...}, "guardado": {...} o null}
 
 Los POST, PUT y DELETE de boletas y reservas aceptan `?semestre=<clave>`
 (la de /estado al abrir el formulario): si ese semestre ya se cerró, no se
@@ -59,3 +63,4 @@ RUTA_NUMERO_IMPRESION = "/numero_impresion"
 RUTA_CONFIGURACION = "/configuracion"
 RUTA_ESTADO = "/estado"
 RUTA_SEMESTRES = "/semestres"
+SUFIJO_REABRIR = "/reabrir"

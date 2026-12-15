@@ -97,7 +97,8 @@ class _Manejador(BaseHTTPRequestHandler):
         if ruta == protocolo.RUTA_SALUD:
             return {"version": protocolo.VERSION, "configuracion": True, "semestres": True}
         if ruta == protocolo.RUTA_ESTADO:
-            return {"huella": repo.huella(), "semestre": repo.semestre_actual()}
+            return {"huella": repo.huella(), "semestre": repo.semestre_actual(),
+                    "nombre": repo.nombre_semestre()}
         if ruta == protocolo.RUTA_SEMESTRES:
             semestres, con_contrasena = repo.semestres()
             return {"semestres": semestres, "con_contrasena": con_contrasena}
@@ -130,6 +131,9 @@ class _Manejador(BaseHTTPRequestHandler):
                 return {"id": self.server.repo.reservar_numero()}
         if ruta == protocolo.RUTA_SEMESTRES:
             return self._cerrar_semestre(self._cuerpo())
+        if ruta.startswith(protocolo.RUTA_SEMESTRES + "/") and ruta.endswith(protocolo.SUFIJO_REABRIR):
+            return self._reabrir_semestre(
+                ruta[len(protocolo.RUTA_SEMESTRES) + 1:-len(protocolo.SUFIJO_REABRIR)], self._cuerpo())
         if ruta != protocolo.RUTA_BOLETAS:
             raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
         registro = self._cuerpo()
@@ -170,15 +174,25 @@ class _Manejador(BaseHTTPRequestHandler):
         self.log_message("Configuración compartida guardada desde %s", self.client_address[0])
         return {"valores": valores}
 
-    def _cerrar_semestre(self, datos):
+    def _con_contrasena(self, datos, operacion):
+        """`operacion(contraseña, contraseña nueva o None)` bajo el candado; 403 si no coincide."""
         try:
             with self.server.candado_escritura:
-                semestre = self.server.repo.cerrar_semestre(
-                    datos.get("nombre"), str(datos.get("contrasena") or ""),
-                    str(datos.get("contrasena_nueva") or "") or None)
+                return operacion(str(datos.get("contrasena") or ""), str(datos.get("contrasena_nueva") or "") or None)
         except ContrasenaRechazada as error:
             time.sleep(1)  # Igual que en la configuración: frena a quien pruebe contraseñas.
             raise _ErrorPeticion(403, str(error))
+
+    def _reabrir_semestre(self, semestre_id, datos):
+        semestre, guardado = self._con_contrasena(datos, lambda contrasena, nueva: self.server.repo.reabrir_semestre(
+            semestre_id, contrasena, nueva, datos.get("nombre_actual")))
+        self.log_message("Semestre %s reabierto desde %s (%d boletas)", semestre["id"], self.client_address[0],
+                         semestre["boletas"])
+        return {"semestre": semestre, "guardado": guardado}
+
+    def _cerrar_semestre(self, datos):
+        semestre = self._con_contrasena(datos, lambda contrasena, nueva: self.server.repo.cerrar_semestre(
+            datos.get("nombre"), contrasena, nueva))
         self.log_message("Semestre %s cerrado desde %s (%d boletas)", semestre["id"], self.client_address[0],
                          semestre["boletas"])
         return {"semestre": semestre}

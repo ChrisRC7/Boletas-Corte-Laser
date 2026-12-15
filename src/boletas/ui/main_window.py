@@ -147,7 +147,7 @@ class App(QMainWindow):
             ("📄  Hoja de firmas (PDF)…", self.open_hoja_firmas_window),
             ("📊  Exportar reporte a Excel…", lambda: exportar_reporte(self, self.repo)),
             None,
-            ("🎓  Semestres: cerrar y consultar anteriores…", self.open_semestres_window),
+            ("🎓  Semestres: cerrar, consultar y reabrir…", self.open_semestres_window),
             ("⚙  Configuración…", self.open_config_window),
         ])
         theme.marcar(herramientas, variante="secundario")

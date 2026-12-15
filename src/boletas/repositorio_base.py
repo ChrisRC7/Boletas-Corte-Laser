@@ -121,6 +121,10 @@ class RepositorioBase:
         """Clave del semestre en curso (cambia al cerrarlo), o None si no se sabe."""
         return None
 
+    def nombre_semestre(self):
+        """Nombre del semestre en curso si es uno reabierto ('' si es uno nuevo, todavía sin nombre)."""
+        return ''
+
     def semestres(self):
         """Semestres cerrados: (lista de {'id', 'nombre', 'cerrado', 'boletas'}, hay contraseña)."""
         raise NotImplementedError
@@ -136,6 +140,16 @@ class RepositorioBase:
         coincide); si todavía no hay, `contrasena_nueva` la define. Devuelve
         los datos del semestre guardado. Si algo falla lanza `ErrorDatos` y
         las boletas quedan como estaban.
+        """
+        raise NotImplementedError
+
+    def reabrir_semestre(self, semestre_id, contrasena, contrasena_nueva=None, nombre_actual=None):
+        """Vuelve a poner un semestre cerrado como el actual, para poder cambiarlo.
+
+        Si hay boletas en el semestre en curso, antes se guardan como
+        `nombre_actual` (obligatorio en ese caso). Pide la contraseña igual que
+        `cerrar_semestre`. Devuelve (semestre reabierto, semestre guardado o
+        None). Si algo falla lanza `ErrorDatos` y todo queda como estaba.
         """
         raise NotImplementedError
 
