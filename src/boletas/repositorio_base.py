@@ -70,12 +70,13 @@ class RepositorioBase:
         """
         raise NotImplementedError
 
-    def liberar_numero(self, boleta_id):
+    def liberar_numero(self, boleta_id, semestre=None):
         """Devuelve un número reservado cuya boleta se cerró sin guardar.
 
         El número queda libre siempre: la próxima reserva (o la próxima boleta
         que se guarde con un número mayor) lo usa. Devuelve False si no hay
-        nada que liberar (ya hay una boleta guardada con ese número).
+        nada que liberar (ya hay una boleta guardada con ese número, o el
+        número es de un semestre que ya se cerró; ver `add`).
         """
         raise NotImplementedError
 
@@ -83,7 +84,7 @@ class RepositorioBase:
         """Número de impresión del usuario para una boleta: 1 si es su primera."""
         raise NotImplementedError
 
-    def add(self, record):
+    def add(self, record, semestre=None):
         """Guarda una boleta nueva y devuelve su número.
 
         Si `record['ID Boleta']` trae el número reservado con `reservar_numero`,
@@ -94,11 +95,48 @@ class RepositorioBase:
         toma uno en la misma transacción. Si `Nombre_Pieza`
         viene vacío y hay carné, se genera con el número definitivo. Lanza
         `ErrorDatos` si no se pudo guardar.
+
+        `semestre` es la clave (`semestre_actual`) que había al abrir el
+        formulario: si mientras tanto se cerró el semestre, no se guarda.
         """
         raise NotImplementedError
 
-    def update(self, boleta_id, form_data):
-        """Actualiza una boleta. True si existía; lanza `ErrorDatos` si no se pudo guardar."""
+    def update(self, boleta_id, form_data, semestre=None):
+        """Actualiza una boleta. True si existía; lanza `ErrorDatos` si no se pudo guardar.
+
+        Con `semestre` (ver `add`) se evita que una boleta abierta antes de
+        cerrar el semestre pise la del semestre nuevo con el mismo número.
+        """
+        raise NotImplementedError
+
+    # --- Cambios y semestres -------------------------------------------------
+    # False si el servidor es de una versión anterior, que no tiene semestres.
+    tiene_semestres = True
+
+    def huella(self):
+        """Valor que cambia cuando cambian los datos (para no releer todo), o None si no se sabe."""
+        return None
+
+    def semestre_actual(self):
+        """Clave del semestre en curso (cambia al cerrarlo), o None si no se sabe."""
+        return None
+
+    def semestres(self):
+        """Semestres cerrados: (lista de {'id', 'nombre', 'cerrado', 'boletas'}, hay contraseña)."""
+        raise NotImplementedError
+
+    def boletas_de_semestre(self, semestre_id):
+        """Todas las boletas de un semestre cerrado, como `all()`."""
+        raise NotImplementedError
+
+    def cerrar_semestre(self, nombre, contrasena, contrasena_nueva=None):
+        """Guarda las boletas actuales como el semestre `nombre` y empieza de cero.
+
+        Pide la contraseña de la configuración (`ContrasenaRechazada` si no
+        coincide); si todavía no hay, `contrasena_nueva` la define. Devuelve
+        los datos del semestre guardado. Si algo falla lanza `ErrorDatos` y
+        las boletas quedan como estaban.
+        """
         raise NotImplementedError
 
     # --- Configuración compartida ------------------------------------------

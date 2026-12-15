@@ -39,7 +39,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 from . import config, protocolo
 from .configuracion_compartida import AlmacenConfiguracion, ContrasenaIncorrecta, ErrorConfiguracion
 from .repository import BoletaRepository
-from .repositorio_base import ErrorDatos
+from .repositorio_base import ContrasenaRechazada, ErrorDatos
 
 # Tamaño máximo aceptado para el cuerpo de una petición (una boleta ocupa unos pocos KB).
 MAX_CUERPO = 5 * 1024 * 1024
@@ -95,7 +95,14 @@ class _Manejador(BaseHTTPRequestHandler):
     def _get(self, ruta, consulta):
         repo = self.server.repo
         if ruta == protocolo.RUTA_SALUD:
-            return {"version": protocolo.VERSION, "configuracion": True}
+            return {"version": protocolo.VERSION, "configuracion": True, "semestres": True}
+        if ruta == protocolo.RUTA_ESTADO:
+            return {"huella": repo.huella(), "semestre": repo.semestre_actual()}
+        if ruta == protocolo.RUTA_SEMESTRES:
+            semestres, con_contrasena = repo.semestres()
+            return {"semestres": semestres, "con_contrasena": con_contrasena}
+        if ruta.startswith(protocolo.RUTA_SEMESTRES + "/") and ruta.endswith(protocolo.RUTA_BOLETAS):
+            return repo.boletas_de_semestre(ruta[len(protocolo.RUTA_SEMESTRES) + 1:-len(protocolo.RUTA_BOLETAS)])
         if ruta == protocolo.RUTA_CONFIGURACION:
             almacen = self.server.almacen
             return {"valores": almacen.leer(), "con_contrasena": almacen.tiene_contrasena()}
@@ -117,18 +124,20 @@ class _Manejador(BaseHTTPRequestHandler):
             return {"numero": repo.numero_impresion(consulta.get("carne", ""), boleta_id)}
         raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
 
-    def _post(self, ruta, _consulta):
+    def _post(self, ruta, consulta):
         if ruta == protocolo.RUTA_RESERVAS:
             with self.server.candado_escritura:
                 return {"id": self.server.repo.reservar_numero()}
+        if ruta == protocolo.RUTA_SEMESTRES:
+            return self._cerrar_semestre(self._cuerpo())
         if ruta != protocolo.RUTA_BOLETAS:
             raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
         registro = self._cuerpo()
         with self.server.candado_escritura:
-            nuevo = self.server.repo.add(registro)
+            nuevo = self.server.repo.add(registro, semestre=consulta.get("semestre"))
         return {"id": nuevo, "registro": registro}
 
-    def _put(self, ruta, _consulta):
+    def _put(self, ruta, consulta):
         if ruta == protocolo.RUTA_CONFIGURACION:
             return self._guardar_configuracion(self._cuerpo())
         if not ruta.startswith(protocolo.RUTA_BOLETAS + "/"):
@@ -136,15 +145,15 @@ class _Manejador(BaseHTTPRequestHandler):
         boleta_id = self._id_de(ruta)
         campos = self._cuerpo()
         with self.server.candado_escritura:
-            encontrada = self.server.repo.update(boleta_id, campos)
+            encontrada = self.server.repo.update(boleta_id, campos, semestre=consulta.get("semestre"))
         return {"encontrada": bool(encontrada)}
 
-    def _delete(self, ruta, _consulta):
+    def _delete(self, ruta, consulta):
         if not ruta.startswith(protocolo.RUTA_RESERVAS + "/"):
             raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
         boleta_id = self._id_de(ruta)
         with self.server.candado_escritura:
-            liberada = self.server.repo.liberar_numero(boleta_id)
+            liberada = self.server.repo.liberar_numero(boleta_id, semestre=consulta.get("semestre"))
         return {"liberada": bool(liberada)}
 
     def _guardar_configuracion(self, datos):
@@ -160,6 +169,19 @@ class _Manejador(BaseHTTPRequestHandler):
             raise _ErrorPeticion(400, str(error))
         self.log_message("Configuración compartida guardada desde %s", self.client_address[0])
         return {"valores": valores}
+
+    def _cerrar_semestre(self, datos):
+        try:
+            with self.server.candado_escritura:
+                semestre = self.server.repo.cerrar_semestre(
+                    datos.get("nombre"), str(datos.get("contrasena") or ""),
+                    str(datos.get("contrasena_nueva") or "") or None)
+        except ContrasenaRechazada as error:
+            time.sleep(1)  # Igual que en la configuración: frena a quien pruebe contraseñas.
+            raise _ErrorPeticion(403, str(error))
+        self.log_message("Semestre %s cerrado desde %s (%d boletas)", semestre["id"], self.client_address[0],
+                         semestre["boletas"])
+        return {"semestre": semestre}
 
     # --- Ayudantes ----------------------------------------------------------
     def _atender(self, accion):

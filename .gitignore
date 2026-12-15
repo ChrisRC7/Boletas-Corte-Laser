@@ -18,6 +18,9 @@ dist/
 *.db-journal
 configuracion.json
 configuracion.json.tmp
+configuracion_compartida.json
+contrasena_configuracion
+semestres/
 
 # Datos del servidor de la Jetson
 datos/

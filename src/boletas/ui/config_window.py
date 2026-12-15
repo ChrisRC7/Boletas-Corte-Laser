@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLin
                                QTabWidget, QWidget)
 
 from .. import ajustes, config
-from ..configuracion_compartida import COMPARTIDOS, LARGO_MINIMO_CONTRASENA
+from ..configuracion_compartida import COMPARTIDOS
 from ..repositorio_base import ContrasenaRechazada, ErrorDatos
 from . import dialogos, theme
 from .actualizar import boton_actualizar
@@ -364,21 +364,7 @@ class ConfigWindow(Ventana):
         return True
 
     def _pedir_contrasena_nueva(self, mensaje):
-        """Pide la contraseña nueva dos veces. Devuelve el texto, o None si se canceló."""
-        while True:
-            nueva = dialogos.contrasena(self, "Contraseña de la configuración", mensaje)
-            if nueva is None:
-                return None
-            if len(nueva) < LARGO_MINIMO_CONTRASENA:
-                dialogos.aviso(self, "Contraseña de la configuración",
-                               f"Debe tener al menos {LARGO_MINIMO_CONTRASENA} caracteres.")
-                continue
-            repetida = dialogos.contrasena(self, "Contraseña de la configuración", "Repítala:")
-            if repetida is None:
-                return None
-            if repetida == nueva:
-                return nueva
-            dialogos.aviso(self, "Contraseña de la configuración", "Las contraseñas no coinciden.")
+        return dialogos.contrasena_nueva(self, "Contraseña de la configuración", mensaje)
 
     def _cambiar_contrasena(self):
         repo = self.parent_app.repo

@@ -22,6 +22,11 @@ métodos y recibe diccionarios `{columna: valor}` (los vacíos como '').
   (`config.EXCEL_FILE`), se importa (ver `excel_antiguo.py`). El Excel no se
   modifica: queda como respaldo.
 
+- Al **cerrar el semestre** (`cerrar_semestre`) las boletas se copian a un
+  archivo aparte (`semestres.py`), se comprueba la copia y la base empieza de
+  cero. La tabla `semestre` guarda una clave que cambia en cada cierre: una
+  boleta abierta antes del cierre no se puede guardar en el semestre nuevo.
+
 Los errores de SQLite se relanzan como `ErrorDatos`, con un mensaje apto para
 mostrarse; la capa de UI lo traduce a un diálogo.
 
@@ -39,19 +44,30 @@ el archivo si no existe.
 
 import os
 import sqlite3
+import uuid
 from contextlib import closing
 from pathlib import Path
 
 from . import config, excel_antiguo
-from .repositorio_base import ID, ErrorDatos, RepositorioBase, nombre_pieza, numero_de
+from .configuracion_compartida import AlmacenConfiguracion, ContrasenaIncorrecta, ErrorConfiguracion
+from .repositorio_base import (ID, ContrasenaRechazada, ErrorDatos, RepositorioBase, nombre_pieza,
+                               numero_de)
+from .semestres import ArchivoSemestres, ErrorSemestre
 
 TABLA = "boletas"
 # Tabla de una sola fila con el último número de boleta reservado.
 TABLA_NUMERACION = "numeracion"
 # Números que se reservaron y se liberaron sin guardar (se vuelven a usar, el menor primero).
 TABLA_LIBRES = "numeros_libres"
+# Tabla de una sola fila con la clave del semestre en curso.
+TABLA_SEMESTRE = "semestre"
 # Segundos que se espera si otro equipo está escribiendo en ese instante.
 ESPERA_BLOQUEO = 10
+
+
+MENSAJE_OTRO_SEMESTRE = ("Mientras esta boleta estaba abierta se cerró el semestre y la numeración empezó de "
+                         "cero, así que no se puede guardar con este número. Cierre esta ventana y, si la "
+                         "boleta es del semestre nuevo, vuelva a crearla.")
 
 
 def _q(nombre):
@@ -164,6 +180,9 @@ class BoletaRepository(RepositorioBase):
         if conexion.execute(f"SELECT COUNT(*) FROM {TABLA_NUMERACION}").fetchone()[0] == 0:
             conexion.execute(f"INSERT INTO {TABLA_NUMERACION} (ultimo) VALUES (?)", (self._ultimo(conexion),))
         conexion.execute(f"CREATE TABLE IF NOT EXISTS {TABLA_LIBRES} (numero INTEGER PRIMARY KEY)")
+        conexion.execute(f"CREATE TABLE IF NOT EXISTS {TABLA_SEMESTRE} (clave TEXT NOT NULL)")
+        if conexion.execute(f"SELECT COUNT(*) FROM {TABLA_SEMESTRE}").fetchone()[0] == 0:
+            conexion.execute(f"INSERT INTO {TABLA_SEMESTRE} (clave) VALUES (?)", (uuid.uuid4().hex,))
 
     @staticmethod
     def _ultimo(conexion):
@@ -272,11 +291,13 @@ class BoletaRepository(RepositorioBase):
         """
         return self._escribir(self._tomar_numero)
 
-    def liberar_numero(self, boleta_id):
+    def liberar_numero(self, boleta_id, semestre=None):
         """Devuelve un número reservado que no se guardó (ver `RepositorioBase.liberar_numero`)."""
         boleta_id = int(boleta_id)
 
         def liberar(conexion):
+            if self._es_otro_semestre(conexion, semestre):
+                return False  # Ese número era del semestre que ya se cerró.
             if boleta_id < 1 or boleta_id > self._ultimo(conexion) or self._existe(conexion, boleta_id):
                 return False  # Nunca se reservó, o ya se guardó una boleta con ese número.
             self._marcar_libre(conexion, boleta_id, True)
@@ -285,7 +306,7 @@ class BoletaRepository(RepositorioBase):
         return self._escribir(liberar)
 
     # --- Modificaciones (se guardan en la base de datos al momento) --------
-    def add(self, record):
+    def add(self, record, semestre=None):
         """Guarda una boleta nueva y devuelve su número (ver `RepositorioBase.add`).
 
         Si `record` trae el número que se reservó al abrir el formulario, se
@@ -297,9 +318,13 @@ class BoletaRepository(RepositorioBase):
         reservado = numero_de(record.get(ID))
 
         def alta(conexion):
+            self._exigir_semestre(conexion, semestre)
             if reservado is None:
                 nuevo = self._tomar_numero(conexion)
             else:
+                if reservado > self._ultimo(conexion):
+                    # Toda reserva sube el contador: este número es de antes de cerrar el semestre.
+                    raise ErrorDatos(MENSAJE_OTRO_SEMESTRE)
                 if self._existe(conexion, reservado):
                     raise ErrorDatos(f"Ya existe una boleta con el número {reservado}. "
                                      "Cierre esta boleta y vuelva a crearla para recibir un número nuevo.")
@@ -312,8 +337,6 @@ class BoletaRepository(RepositorioBase):
                 else:
                     nuevo = reservado
                     self._marcar_libre(conexion, nuevo, False)
-                if nuevo > self._ultimo(conexion):
-                    self._fijar_ultimo(conexion, nuevo)
             registro = dict(record)
             registro[ID] = nuevo
             carne = str(registro.get('Carné', '')).strip()
@@ -329,13 +352,14 @@ class BoletaRepository(RepositorioBase):
         record.update(guardado)
         return guardado[ID]
 
-    def update(self, boleta_id, form_data):
+    def update(self, boleta_id, form_data, semestre=None):
         """Actualiza los campos de una boleta existente.
 
         Devuelve True si se encontró y actualizó, False si no existe. Si no se
         puede guardar, la boleta queda como estaba y se lanza `ErrorDatos`.
         """
         def cambio(conexion):
+            self._exigir_semestre(conexion, semestre)
             existentes = self._columnas(conexion)
             claves = [c for c in form_data if c in existentes and c != ID]
             if not claves:
@@ -347,6 +371,72 @@ class BoletaRepository(RepositorioBase):
             return cursor.rowcount > 0
 
         return self._escribir(cambio)
+
+    # --- Cambios y semestres ------------------------------------------------
+    def huella(self):
+        """Fecha y tamaño del archivo: SQLite lo escribe en cada transacción."""
+        try:
+            estado = os.stat(self.db_file)
+        except OSError:
+            return None
+        return "%d-%d" % (estado.st_mtime_ns, estado.st_size)
+
+    def semestre_actual(self):
+        filas = self._leer(f"SELECT clave FROM {TABLA_SEMESTRE}")
+        return filas[0]['clave'] if filas else None
+
+    @staticmethod
+    def _es_otro_semestre(conexion, semestre):
+        if not semestre:
+            return False  # Una versión anterior de la app no lo indica.
+        return conexion.execute(f"SELECT clave FROM {TABLA_SEMESTRE}").fetchone()[0] != semestre
+
+    def _exigir_semestre(self, conexion, semestre):
+        if self._es_otro_semestre(conexion, semestre):
+            raise ErrorDatos(MENSAJE_OTRO_SEMESTRE)
+
+    @property
+    def _carpeta(self):
+        return os.path.dirname(os.path.abspath(self.db_file))
+
+    def semestres(self):
+        return ArchivoSemestres(self._carpeta).listar(), AlmacenConfiguracion(self._carpeta).tiene_contrasena()
+
+    def boletas_de_semestre(self, semestre_id):
+        try:
+            ruta = ArchivoSemestres(self._carpeta).ruta(semestre_id)
+        except ErrorSemestre as error:
+            raise ErrorDatos(str(error)) from None
+        return BoletaRepository(ruta, solo_lectura=True).all()
+
+    def cerrar_semestre(self, nombre, contrasena, contrasena_nueva=None):
+        almacen = AlmacenConfiguracion(self._carpeta)
+        archivo = ArchivoSemestres(self._carpeta)
+        guardado = {}
+
+        def cierre(conexion):
+            # Con la escritura bloqueada: primero la copia (ya comprobada) y solo después se vacía.
+            guardado.update(archivo.guardar(conexion, nombre))
+            conexion.execute(f"DELETE FROM {TABLA}")
+            conexion.execute(f"DELETE FROM {TABLA_LIBRES}")
+            self._fijar_ultimo(conexion, 0)
+            conexion.execute(f"UPDATE {TABLA_SEMESTRE} SET clave = ?", (uuid.uuid4().hex,))
+
+        try:
+            almacen.comprobar_contrasena(contrasena, contrasena_nueva)
+            if contrasena_nueva:
+                almacen.definir_contrasena(contrasena_nueva)
+            self._escribir(cierre)
+        except ContrasenaIncorrecta as error:
+            raise ContrasenaRechazada(str(error)) from None
+        except (ErrorConfiguracion, ErrorSemestre) as error:
+            raise ErrorDatos(str(error)) from None
+        except ErrorDatos:
+            # No se pudo vaciar: la copia sobra, pero solo se borra si las boletas siguen aquí.
+            if guardado and len(self.all()) == guardado['boletas']:
+                archivo.descartar(guardado['id'])
+            raise
+        return guardado
 
 
 def crear():

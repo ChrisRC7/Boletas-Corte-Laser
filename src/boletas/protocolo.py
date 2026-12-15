@@ -4,7 +4,7 @@ Define en un solo lugar las rutas, la cabecera de la clave y la versión que
 comparten `servidor.py` (Jetson) y `repositorio_remoto.py` (PCs). Todo viaja
 como JSON en UTF-8.
 
-    GET  /salud                        -> {"version": N, "configuracion": true}
+    GET  /salud                        -> {"version": N, "configuracion": true, "semestres": true}
     GET  /boletas                      -> [boleta, ...]
     GET  /boletas?fase=<fase>          -> [boleta, ...]
     GET  /boletas/<id>                 -> boleta  (404 si no existe)
@@ -21,6 +21,19 @@ como JSON en UTF-8.
     PUT  /configuracion {"valores": {...} o null, "contrasena": "...",
                          "contrasena_nueva": "..." (opcional)}
                                        -> {"valores": {...}}  (403 si la contraseña no coincide)
+
+    GET  /estado                       -> {"huella": "...", "semestre": "..."}  (la huella cambia
+                                          con los datos: permite actualizar solo si hace falta)
+    GET  /semestres                    -> {"semestres": [{"id", "nombre", "cerrado", "boletas"}],
+                                          "con_contrasena": bool}
+    GET  /semestres/<id>/boletas       -> [boleta, ...]  (semestre cerrado, solo lectura)
+    POST /semestres {"nombre", "contrasena", "contrasena_nueva" (opcional)}
+                                       -> {"semestre": {...}}  (guarda el semestre y empieza de
+                                          cero; 403 si la contraseña no coincide)
+
+Los POST, PUT y DELETE de boletas y reservas aceptan `?semestre=<clave>`
+(la de /estado al abrir el formulario): si ese semestre ya se cerró, no se
+aplican. `/estado` y `/semestres` también se añadieron sin subir `VERSION`.
 
 `/configuracion` es la configuración compartida entre las PCs
 (`configuracion_compartida.py`). Se añadió sin subir `VERSION`: un servidor
@@ -44,3 +57,5 @@ RUTA_SIGUIENTE = "/siguiente"
 RUTA_RESERVAS = "/reservas"
 RUTA_NUMERO_IMPRESION = "/numero_impresion"
 RUTA_CONFIGURACION = "/configuracion"
+RUTA_ESTADO = "/estado"
+RUTA_SEMESTRES = "/semestres"
