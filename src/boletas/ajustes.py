@@ -14,6 +14,11 @@ con `secretos.proteger` (DPAPI de Windows, solo la puede leer la misma cuenta
 de Windows en la misma PC) bajo `SERVIDOR_CLAVE_PROTEGIDA`. Un JSON de una
 versión anterior con la clave en texto plano se reescribe protegido al
 arrancar. La variable de entorno `BOLETAS_CLAVE`, si existe, tiene prioridad.
+
+Con servidor, los ajustes de `configuracion_compartida.COMPARTIDOS` (precio,
+materiales, colores, impresoras...) son los de la Jetson: `sincronizar` los
+pide al servidor y los aplica encima del JSON local, así todas las PCs usan los
+mismos. Mientras el servidor no tenga ninguno guardado, cada PC usa los suyos.
 """
 
 import copy
@@ -21,6 +26,7 @@ import json
 import os
 
 from . import config, secretos
+from .configuracion_compartida import COMPARTIDOS
 
 ARCHIVO_AJUSTES = "configuracion.json"
 
@@ -41,6 +47,18 @@ EDITABLES = [
     'CONFIRMACION_OPTIONS',
     'USAR_TIPO_IMPRESORA', 'TIPOS_IMPRESORA', 'IMPRESORAS',
 ]
+
+# Versión de la lista de colores por defecto. Un JSON guardado con una versión
+# anterior recibe una vez la lista de `config.COLORES_POR_MATERIAL` en lugar de
+# la suya (ver `usar_colores_por_defecto`).
+# 3 = solo los colores del proveedor, con su nombre en inglés (v1.1.0).
+VERSION_COLORES = 3
+CLAVE_VERSION_COLORES = '_VERSION_COLORES'
+
+# Ajustes propios de cada PC (con servidor, los demás son compartidos).
+LOCALES = [nombre for nombre in EDITABLES if nombre not in COMPARTIDOS]
+# Al restaurar los valores por defecto se conservan estos, para no perder la conexión.
+CONEXION = ['DB_FILE', 'EXCEL_FILE', 'SERVIDOR_URL', 'SERVIDOR_CLAVE']
 
 # Copia de los valores de config.py antes de aplicar el JSON (para "Restaurar").
 _POR_DEFECTO = {nombre: copy.deepcopy(getattr(config, nombre)) for nombre in EDITABLES}
@@ -218,7 +236,11 @@ def cargar(ruta=ARCHIVO_AJUSTES):
         return f"'{ruta}' no tiene el formato esperado. Se usan los valores por defecto."
     protegidos = {nombre: valores.pop(en_json) for nombre, en_json in SECRETOS.items() if en_json in valores}
     en_texto_plano = [nombre for nombre in SECRETOS if str(valores.get(nombre) or '').strip()]
+    version_colores = valores.pop(CLAVE_VERSION_COLORES, 1)
     ignorados = aplicar(valores)
+    if 'COLORES_POR_MATERIAL' in valores and not (isinstance(version_colores, int)
+                                                  and version_colores >= VERSION_COLORES):
+        usar_colores_por_defecto()
     errores = validar(valores_actuales())
     if errores:
         aplicar(valores_por_defecto())
@@ -230,6 +252,20 @@ def cargar(ruta=ARCHIVO_AJUSTES):
     if ignorados:
         avisos.append(f"Se ignoraron valores inválidos en '{ruta}': {', '.join(ignorados)}.")
     return "\n\n".join(avisos) or None
+
+
+def usar_colores_por_defecto():
+    """Reemplaza los colores por los de config.py (solo de los materiales que están en la lista).
+
+    Se usa una sola vez al cambiar la lista por defecto: los colores
+    anteriores (en español) se quitan y quedan solo los del proveedor. Un
+    material que no está en la lista de materiales no recibe colores.
+    """
+    config.COLORES_POR_MATERIAL = {
+        material: copy.deepcopy(colores)
+        for material, colores in _POR_DEFECTO['COLORES_POR_MATERIAL'].items()
+        if material in config.MATERIAL_OPTIONS
+    }
 
 
 def _cargar_secretos(protegidos):
@@ -277,6 +313,7 @@ def guardar(valores, ruta=ARCHIVO_AJUSTES):
         secreto = str(completos.pop(nombre, '') or '')
         if secreto and secreto != os.environ.get(VARIABLE_CLAVE, ''):
             completos[en_json] = secretos.proteger(secreto)
+    completos[CLAVE_VERSION_COLORES] = VERSION_COLORES
     temporal = f"{ruta}.tmp"
     try:
         with open(temporal, "w", encoding="utf-8") as archivo:
@@ -288,8 +325,45 @@ def guardar(valores, ruta=ARCHIVO_AJUSTES):
     aplicar(validos)
 
 
-def restaurar(ruta=ARCHIVO_AJUSTES):
-    """Vuelve a los valores de config.py y borra el JSON."""
-    aplicar(valores_por_defecto())
-    if os.path.exists(ruta):
-        os.remove(ruta)
+def valores_compartidos(valores=None):
+    """Solo los ajustes compartidos de `valores` (por defecto, los vigentes)."""
+    valores = valores_actuales() if valores is None else valores
+    return {nombre: copy.deepcopy(valores[nombre]) for nombre in COMPARTIDOS if nombre in valores}
+
+
+def aplicar_compartidos(valores):
+    """Aplica los ajustes compartidos que vienen del servidor. Devuelve un aviso o None.
+
+    Si el resultado no es coherente, se mantienen los valores anteriores.
+    """
+    if not isinstance(valores, dict) or not valores:
+        return None
+    anteriores = valores_actuales()
+    ignorados = aplicar({nombre: valor for nombre, valor in valores.items() if nombre in COMPARTIDOS})
+    errores = validar(valores_actuales())
+    if errores:
+        aplicar(anteriores)
+        return ("La configuración compartida del servidor no es válida; se usa la de esta PC.\n\n"
+                + "\n".join(f"• {e}" for e in errores))
+    if ignorados:
+        return f"Se ignoraron valores inválidos de la configuración compartida: {', '.join(ignorados)}."
+    return None
+
+
+def sincronizar(repositorio):
+    """Pide la configuración compartida al servidor y la aplica. Devuelve (hay contraseña, aviso o None).
+
+    Sin servidor (o con uno anterior que no la tiene) no hace nada. Lanza
+    `ErrorDatos` si el servidor no responde.
+    """
+    if not repositorio.comparte_configuracion:
+        return False, None
+    valores, con_contrasena = repositorio.leer_configuracion()
+    return con_contrasena, aplicar_compartidos(valores)
+
+
+def con_valores_por_defecto(valores):
+    """`valores` con los valores de config.py, salvo los de la conexión (para «Restaurar»)."""
+    restaurados = valores_por_defecto()
+    restaurados.update({nombre: copy.deepcopy(valores[nombre]) for nombre in CONEXION if nombre in valores})
+    return restaurados

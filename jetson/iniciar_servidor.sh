@@ -2,7 +2,9 @@
 # Inicia el servidor de boletas en la Jetson.
 # La base de datos queda en <programa>/datos/control_impresiones.db.
 # La clave (opcional) se toma de la variable BOLETAS_CLAVE o del archivo
-# <programa>/datos/clave (una sola línea). Argumentos extra se pasan al servidor.
+# <programa>/datos/clave (una sola línea). Argumentos extra se pasan al servidor;
+# p. ej. --definir-contrasena-config pide la contraseña nueva de la
+# configuración compartida, la guarda en datos/ y termina.
 set -e
 RAIZ="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$RAIZ/datos"

@@ -13,6 +13,11 @@ Uso (en la Jetson, desde la carpeta `src`):
 o con `jetson/iniciar_servidor.sh`, que usa la carpeta `datos/` junto al
 programa (ver `jetson/boletas-servidor.service` para arrancarlo con la Jetson).
 
+También guarda la configuración compartida de las PCs (precio, colores,
+impresoras...) junto a la base de datos; ver `configuracion_compartida.py`.
+`--definir-contrasena-config` pide la contraseña nueva de esa configuración
+por la consola, la guarda y termina.
+
 Escucha en todas las interfaces (red local y Tailscale). Solo usa la
 biblioteca estándar (no necesita PySide6 ni openpyxl, salvo para importar un
 Excel antiguo) y es compatible con Python 3.6, la versión de las Jetson Nano
@@ -20,16 +25,19 @@ con JetPack 4.
 """
 
 import argparse
+import getpass
 import hmac
 import json
 import os
 import socketserver
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from . import config, protocolo
+from .configuracion_compartida import AlmacenConfiguracion, ContrasenaIncorrecta, ErrorConfiguracion
 from .repository import BoletaRepository
 from .repositorio_base import ErrorDatos
 
@@ -54,10 +62,12 @@ class ServidorBoletas(socketserver.ThreadingMixIn, HTTPServer):
     # varias PCs refrescan a la vez).
     request_queue_size = 128
 
-    def __init__(self, direccion, repositorio, clave=""):
+    def __init__(self, direccion, repositorio, clave="", almacen=None):
         HTTPServer.__init__(self, direccion, _Manejador)
         self.repo = repositorio
         self.clave = clave or ""
+        # Configuración compartida entre las PCs (junto a la base de datos).
+        self.almacen = almacen or AlmacenConfiguracion(_carpeta_de(repositorio.db_file))
         # SQLite ya serializa las escrituras (BEGIN IMMEDIATE); este candado evita
         # además que los hilos de este proceso esperen el bloqueo del archivo.
         self.candado_escritura = threading.Lock()
@@ -85,7 +95,10 @@ class _Manejador(BaseHTTPRequestHandler):
     def _get(self, ruta, consulta):
         repo = self.server.repo
         if ruta == protocolo.RUTA_SALUD:
-            return {"version": protocolo.VERSION}
+            return {"version": protocolo.VERSION, "configuracion": True}
+        if ruta == protocolo.RUTA_CONFIGURACION:
+            almacen = self.server.almacen
+            return {"valores": almacen.leer(), "con_contrasena": almacen.tiene_contrasena()}
         if ruta == protocolo.RUTA_BOLETAS:
             fase = consulta.get("fase")
             return repo._de_fase(fase) if fase is not None else repo.all()
@@ -116,6 +129,8 @@ class _Manejador(BaseHTTPRequestHandler):
         return {"id": nuevo, "registro": registro}
 
     def _put(self, ruta, _consulta):
+        if ruta == protocolo.RUTA_CONFIGURACION:
+            return self._guardar_configuracion(self._cuerpo())
         if not ruta.startswith(protocolo.RUTA_BOLETAS + "/"):
             raise _ErrorPeticion(404, "Ruta desconocida: %s" % ruta)
         boleta_id = self._id_de(ruta)
@@ -131,6 +146,20 @@ class _Manejador(BaseHTTPRequestHandler):
         with self.server.candado_escritura:
             liberada = self.server.repo.liberar_numero(boleta_id)
         return {"liberada": bool(liberada)}
+
+    def _guardar_configuracion(self, datos):
+        try:
+            with self.server.candado_escritura:
+                valores = self.server.almacen.guardar(datos.get("valores"), str(datos.get("contrasena") or ""),
+                                                      str(datos.get("contrasena_nueva") or "") or None)
+        except ContrasenaIncorrecta as error:
+            # Frena a quien pruebe contraseñas al azar (fuera del candado: no detiene a las demás PCs).
+            time.sleep(1)
+            raise _ErrorPeticion(403, str(error))
+        except ErrorConfiguracion as error:
+            raise _ErrorPeticion(400, str(error))
+        self.log_message("Configuración compartida guardada desde %s", self.client_address[0])
+        return {"valores": valores}
 
     # --- Ayudantes ----------------------------------------------------------
     def _atender(self, accion):
@@ -185,6 +214,26 @@ class _Manejador(BaseHTTPRequestHandler):
         self.wfile.write(cuerpo)
 
 
+def _carpeta_de(db_file):
+    return os.path.dirname(os.path.abspath(db_file))
+
+
+def definir_contrasena_config(db_file):
+    """Pide por la consola la contraseña nueva de la configuración compartida y la guarda (hash)."""
+    almacen = AlmacenConfiguracion(_carpeta_de(db_file))
+    nueva = getpass.getpass("Contraseña nueva de la configuración: ")
+    if nueva != getpass.getpass("Repítala: "):
+        print("Las contraseñas no coinciden; no se cambió nada.", file=sys.stderr)
+        return 1
+    try:
+        almacen.definir_contrasena(nueva)
+    except ErrorConfiguracion as error:
+        print(str(error), file=sys.stderr)
+        return 1
+    print("Contraseña de la configuración guardada en %s." % almacen.ruta_contrasena)
+    return 0
+
+
 def crear_servidor(db_file, puerto=None, clave="", host="0.0.0.0"):
     """Prepara la base de datos (crea / migra / importa el Excel) y devuelve el servidor listo."""
     repo = BoletaRepository(db_file=db_file)
@@ -203,7 +252,12 @@ def main(argumentos=None):
     parser.add_argument("--clave", default=os.environ.get("BOLETAS_CLAVE", ""),
                         help="clave que deben enviar las PCs (por defecto, la variable BOLETAS_CLAVE; "
                              "vacío = sin clave)")
+    parser.add_argument("--definir-contrasena-config", action="store_true",
+                        help="pide la contraseña nueva de la configuración compartida, la guarda y termina")
     args = parser.parse_args(argumentos)
+
+    if args.definir_contrasena_config:
+        return definir_contrasena_config(args.db)
 
     if args.excel:
         config.EXCEL_FILE = args.excel

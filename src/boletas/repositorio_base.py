@@ -27,6 +27,10 @@ class ErrorDatos(Exception):
     """No se pudo leer o escribir la base de datos. El mensaje es apto para mostrarse."""
 
 
+class ContrasenaRechazada(ErrorDatos):
+    """El servidor rechazó la contraseña de la configuración compartida."""
+
+
 class RepositorioBase:
     """Interfaz pública de los repositorios. Las subclases implementan las operaciones básicas."""
 
@@ -96,6 +100,21 @@ class RepositorioBase:
     def update(self, boleta_id, form_data):
         """Actualiza una boleta. True si existía; lanza `ErrorDatos` si no se pudo guardar."""
         raise NotImplementedError
+
+    # --- Configuración compartida ------------------------------------------
+    # Sin servidor no hay configuración compartida: cada PC usa su configuracion.json.
+    comparte_configuracion = False
+
+    def leer_configuracion(self):
+        """Configuración compartida: (valores, hay contraseña). Lanza `ErrorDatos` si falla."""
+        raise ErrorDatos("Esta configuración no se comparte: no se usa el servidor de boletas.")
+
+    def guardar_configuracion(self, valores, contrasena, contrasena_nueva=None):
+        """Guarda la configuración compartida (y/o cambia su contraseña). Lanza `ErrorDatos` si falla.
+
+        Si la contraseña no coincide lanza `ContrasenaRechazada` (subclase de `ErrorDatos`).
+        """
+        raise ErrorDatos("Esta configuración no se comparte: no se usa el servidor de boletas.")
 
     # --- Consultas derivadas ------------------------------------------------
     def registros(self):

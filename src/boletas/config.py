@@ -62,6 +62,16 @@ PRUSASLICER_TIMEOUT_SEGUNDOS = 300
 # Densidad (g/cm³) para estimar los gramos si el perfil no la trae (PLA ≈ 1.24).
 DENSIDAD_FILAMENTO = 1.24
 
+# --- Versión y actualizaciones ----------------------------------------------
+# Versión de esta aplicación. Antes de compilar un .exe para publicarlo, súbala
+# y cree en GitHub un release con la etiqueta "v" + VERSION_APP (p. ej. v1.1.0)
+# con el .exe adjunto. No es editable desde la Configuración.
+VERSION_APP = "1.1.0"
+# Repositorio de GitHub ("dueño/nombre") donde se publican los releases.
+GITHUB_REPO = "ChrisRC7/Boletas-Corte-Laser"
+# Segundos máximos de espera al consultar o descargar una actualización.
+ACTUALIZACION_TIMEOUT_SEGUNDOS = 30
+
 
 # --- Fases del flujo de una boleta ----------------------------------------
 # El orden de esta lista define el avance natural de una boleta. El índice de
@@ -134,7 +144,8 @@ COLUMNAS = [
     'F3_Operador', 'F3_Fecha', 'F3_Hora', 'Confirmacion_Usuario', 'Impresora_Num', 'F3_Envio_Correo',
     'Fallo_Lista', 'F3_Notas', 'Reimpresiones',
     # Fase 4 (Despegado)
-    'F4_Operador', 'F4_Fecha', 'F4_Hora', 'Observaciones_Despegado', 'F4_Imprimio_Correctamente', 'F4_Envio_Correo',
+    'F4_Operador', 'F4_Fecha', 'F4_Hora', 'Observaciones_Despegado', 'F4_Imprimio_Correctamente',
+    'F4_Piezas_Verificadas', 'F4_Envio_Correo',
     # Fase 5 (Entrega)
     'F5_Operador', 'F5_Fecha', 'F5_Hora', 'Verificacion_Cobro', 'Recibido_Conforme',
     # Fase 6 (Cancelación)
@@ -198,7 +209,7 @@ FASES_PUEDEN_REIMPRIMIR = ["4. Despegado de Piezas", "5. Entrega de Piezas"]
 CAMPOS_REINICIO_REIMPRESION = [
     'F3_Operador', 'F3_Fecha', 'F3_Hora', 'Impresora_Num', 'F3_Envio_Correo',
     'F4_Operador', 'F4_Fecha', 'F4_Hora', 'Observaciones_Despegado', 'F4_Imprimio_Correctamente',
-    'F4_Envio_Correo',
+    'F4_Piezas_Verificadas', 'F4_Envio_Correo',
     'F5_Operador', 'F5_Fecha', 'F5_Hora', 'Verificacion_Cobro', 'Recibido_Conforme',
 ]
 
@@ -218,35 +229,30 @@ RESOLUCION_DEFAULT = '0.2'
 RELLENO_OPTIONS = [0, 5, 10, 15, 20, 25, 30, 40, 50, 60, 70, 80, 90, 100]
 RELLENO_DEFAULT = '10'
 
-# Colores de filamento por material. `disponible` = False lo oculta de la
-# lista (p. ej. cuando se acaba ese color). Un material sin colores (como
-# "Otro") permite escribir el color a mano.
+# Colores de filamento por material: los de la lista del proveedor, con su
+# nombre en inglés. `disponible` = False lo oculta de la lista (p. ej. cuando
+# se acaba ese color). Un material sin colores (como "ASA" u "Otro") permite
+# escribir el color a mano.
+def _colores(*nombres):
+    return [{"color": nombre, "disponible": True} for nombre in nombres]
+
+
+# Los 19 colores normales del proveedor (PLA y ABS), en el orden de su lista.
+_COLORES_NORMALES = (
+    "White", "Skin", "Yellow", "Green", "Grass Green", "Fuchsia", "Purple",
+    "Silver", "Grey", "Light Gold", "Cyan", "Blue", "Blue Grey", "Orange",
+    "Pink", "Coffee", "Gold", "Black", "Red",
+)
+
 COLORES_POR_MATERIAL = {
-    "PLA": [
-        {"color": "Negro", "disponible": True},
-        {"color": "Blanco", "disponible": True},
-        {"color": "Gris", "disponible": True},
-        {"color": "Rojo", "disponible": True},
-        {"color": "Azul", "disponible": True},
-        {"color": "Verde", "disponible": True},
-        {"color": "Amarillo", "disponible": True},
-    ],
-    "PETG": [
-        {"color": "Negro", "disponible": True},
-        {"color": "Blanco", "disponible": True},
-        {"color": "Transparente", "disponible": True},
-    ],
-    "ABS": [
-        {"color": "Negro", "disponible": True},
-        {"color": "Blanco", "disponible": True},
-    ],
-    "Flex (TPU)": [
-        {"color": "Negro", "disponible": True},
-        {"color": "Blanco", "disponible": True},
-    ],
-    "ASA": [
-        {"color": "Negro", "disponible": True},
-    ],
+    "PLA": _colores(*_COLORES_NORMALES,
+                    "Transparent Yellow", "Transparent Blue", "Transparent Green", "Transparent Purple",
+                    "Transparent Red", "Transparent Orange", "Transparent White",
+                    "Fluorescent Yellow", "Fluorescent Blue", "Fluorescent Green", "Fluorescent Purple",
+                    "Fluorescent Red", "Fluorescent Orange"),
+    "PETG": _colores("Black", "White", "Blue", "Green", "Red", "Orange", "Silver", "Gray"),
+    "ABS": _colores(*_COLORES_NORMALES),
+    "Flex (TPU)": _colores("White", "Red", "Blue", "Green", "Black", "Orange", "Gray", "Yellow"),
 }
 
 # --- Impresoras -------------------------------------------------------------

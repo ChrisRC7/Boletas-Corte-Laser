@@ -23,9 +23,9 @@ _Última revisión: 2026-12-10._
 | # | Fase | Campos clave |
 |---|------|--------------|
 | 1 | Recepción | operador, fecha/hora, nombre del usuario, cuenta, carrera, carné, teléfono, uso (+detalle), pieza, **color del filamento**, observaciones, copias, material, resolución, relleno |
-| 2 | Revisión y Preparación | gramos de material, tiempo de impresión, **precio** (= g × `PRECIO_POR_GRAMO`, 50 ₡), **tipo de impresora** (MK4S / Core One Plus / Cualquiera) |
+| 2 | Revisión y Preparación | gramos de material, tiempo de impresión, **precio** (= g de una pieza × `PRECIO_POR_GRAMO` (50 ₡) × piezas, con piezas = copias + 1), **tipo de impresora** (MK4S / Core One Plus / Cualquiera) |
 | 3 | Impresión | confirmación del usuario (botón ✉ solicitar autorización), impresora (solo del tipo pedido), envío de correo (botón ✉ inicio), **lista de fallos** con fecha/hora/operador (solo se agregan, no se eliminan; JSON en `Fallo_Lista`), **notas de impresión**, **reimpresiones** (solo lectura; JSON en `Reimpresiones`) |
-| 4 | Despegado de Piezas | observaciones, ¿imprimió bien?, correo (botón ✉ finalización), botón ↩ Regresar a Impresión |
+| 4 | Despegado de Piezas | observaciones, ¿imprimió bien?, **verificar la cantidad de piezas** (`F4_Piezas_Verificadas`; el texto dice cuántas: original + copias), correo (botón ✉ finalización), botón ↩ Regresar a Impresión |
 | 5 | Entrega de Piezas | verificación de cobro, recibido conforme, botón ↩ Regresar a Impresión |
 | 6 | Cancelación | motivo de cancelación |
 
@@ -131,8 +131,23 @@ _Última revisión: 2026-12-10._
   tiene valor; si no, SQLite local. Las consultas derivadas (orden por
   prioridad, búsqueda, datos del usuario) se hacen en la PC con su propia
   configuración; el servidor solo da filas, altas, ediciones y n.º de impresión.
-- `protocolo.VERSION`: la app lo compara al arrancar; subirlo si cambia el
-  protocolo.
+- `protocolo.VERSION`: la app lo compara al arrancar (igualdad exacta), así
+  que subirlo deja sin servicio a todas las PCs con la versión anterior hasta
+  actualizarlas. Para añadir rutas sin romper nada se anuncian en `/salud`
+  (como `"configuracion": true`) y la app usa lo de antes si no están.
+- **Configuración compartida (2026-12-12, v1.1.0):** con servidor, los ajustes
+  de `configuracion_compartida.COMPARTIDOS` se guardan en la Jetson
+  (`datos/configuracion_compartida.json`) vía `GET/PUT /configuracion`.
+  `ajustes.sincronizar(repo)` los aplica al arrancar, al abrir una boleta y al
+  abrir la Configuración. Guardarlos pide la **contraseña de la
+  configuración** (hash PBKDF2-SHA256 con sal en `datos/contrasena_configuracion`;
+  403 + 1 s de espera si no coincide). La primera PC que guarde define la
+  contraseña; si se olvida: `iniciar_servidor.sh --definir-contrasena-config`.
+  La clave del servidor no sirve para esto (cada PC la tiene guardada y la
+  envía sola). Probado contra un servidor local: sin contraseña, contraseña
+  mala/buena, cambio de contraseña, ajuste no compartido rechazado, valores
+  inválidos (la PC conserva los suyos). **Falta instalarlo en la Jetson** (la
+  Jetson no usa git: se copia `src/` y se reinicia `boletas-servidor`).
 - Probado: 80 altas simultáneas (4 procesos × 20 hilos) en Windows y en la
   Jetson → números 1..80 sin repetidos y nombres de archivo correctos; 15
   altas simultáneas desde Windows a la Jetson por Tailscale; dos formularios
@@ -150,8 +165,9 @@ _Última revisión: 2026-12-10._
 - **Herramientas ▾ → Exportar reporte a Excel…** de la ventana principal → `reporte.generar`.
 - `metricas.py` calcula los totales y desgloses; `reporte.py` solo les da
   forma con openpyxl. Hojas: **Resumen** (8 indicadores + gráficos de barras),
-  **Estadísticas** (tablas por fase, uso, material, color, mes, impresora,
-  carrera, operador), **Boletas** (detalle completo como tabla de Excel, con
+  una hoja por tabla de estadísticas (**Por fase**, **Por uso**, **Por
+  material**, **Por color**, **Por mes**, **Por impresora**, **Por carrera**,
+  **Por operador**; antes estaban todas en «Estadísticas»), **Boletas** (detalle completo como tabla de Excel, con
   números y fechas reales), **Usuarios** y **Fallos**.
 - Criterios: estado = Cancelada / Entregada / En proceso; material, horas y
   monto **no** suman las boletas canceladas; «cobro verificado» = entregadas
@@ -347,6 +363,27 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
 - El `.exe` ya no necesita `--collect-data customtkinter`, pero pesa más
   porque incluye Qt.
 
+## Actualizaciones desde GitHub (2026-12-10)
+
+- Botón «Buscar actualizaciones…» en Configuración → General (junto a la
+  versión instalada, `config.VERSION_APP`). No hay búsqueda automática: solo
+  al pulsarlo, y siempre se pregunta antes de descargar e instalar.
+- Fuente: el último release publicado de `config.GITHUB_REPO` (API pública,
+  sin token; el repositorio es público). Etiqueta `vX.Y.Z` con el `.exe`
+  adjunto. Un 404 significa «no hay releases todavía».
+- Instalación (`actualizaciones.py`): descarga a `<exe>.nuevo` junto al
+  ejecutable, verifica tamaño y SHA-256 (`digest` del asset), renombra el
+  actual a `.old` (Windows permite renombrar un .exe en uso, no
+  sobrescribirlo), mueve el nuevo a su lugar y relanza con
+  `PYINSTALLER_RESET_ENVIRONMENT=1`. `limpiar_restos()` borra `.old`/`.nuevo`
+  al arrancar.
+- Desde el código fuente no se instala nada: se ofrece abrir el release.
+- Publicación automática: `.github/workflows/release.yml` corre en cada push a
+  `main` (merge), compila el `.exe` en `windows-latest` con Python 3.14 y crea
+  el release `v` + `VERSION_APP` apuntando a ese commit de `main`. Si la
+  etiqueta ya existe no publica nada: hay que subir `VERSION_APP` antes del
+  merge. v1.0.0 y v1.0.1 se publicaron a mano desde `Chris-Development`.
+
 ## Notas de diseño para lo que viene
 
 - **Repositorios:** la interfaz pública está en `repositorio_base.RepositorioBase`
@@ -355,6 +392,20 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
   `liberar_numero`, `add` → ID, `update`).
   Una operación nueva hay que añadirla al SQLite, al servidor y al remoto.
 - **Opciones editables:** `config.py` tiene los valores por defecto;
-  `ajustes.cargar()` (al arrancar `App`) aplica `configuracion.json` encima.
+  `ajustes.cargar()` (al arrancar `App`) aplica `configuracion.json` encima y,
+  con servidor, `ajustes.sincronizar` aplica encima los compartidos de la Jetson.
   Nada debe capturar valores de `config` al importar (p. ej. como valor por
   defecto de un parámetro): leerlos en tiempo de ejecución.
+- **Precio y copias:** `PricingService.calcular(gramos, copias)` multiplica por
+  las piezas. Las métricas, la demanda y el planificador siguen contando los
+  gramos de `Uso_Material_g` tal cual (una pieza): falta decidir si deben
+  multiplicarse también por las piezas.
+- **Colores por defecto (v1.1.0):** solo los de la lista del proveedor, con su
+  nombre en inglés (pedido de Chris, 2026-12-12); ASA queda sin colores
+  (se escribe a mano). `ajustes.VERSION_COLORES` (en el JSON,
+  `_VERSION_COLORES`): un `configuracion.json` con una versión anterior recibe
+  una vez la lista por defecto **en lugar de** la suya; al guardarlo queda con
+  la versión actual y los colores borrados a propósito no vuelven. Subir
+  `VERSION_COLORES` al cambiar la lista por defecto. Las boletas viejas
+  conservan su color en español (p. ej. «Rojo»), así que el historial y la
+  demanda pueden mostrar el mismo color con dos nombres.

@@ -326,7 +326,7 @@ class PhaseSection:
         n = self.index + 1
         key = f'F{n}_Operador'
         row = self.new_row()
-        operador = self.field(row, 0, key, "OPERADOR", "Nombre, correo o carné")
+        operador = self.field(row, 0, key, "OPERADOR", "Carné o correo")
         al_perder_foco(operador, lambda: self._resolver_operador(key))
         operador.returnPressed.connect(lambda: self._resolver_operador(key))
         self.datetime_fields(row, 2, f'F{n}_Fecha', f'F{n}_Hora')

@@ -23,13 +23,34 @@ class PricingService:
         return gramos if math.isfinite(gramos) and gramos >= 0 else None
 
     @staticmethod
-    def calcular(gramos_texto):
-        """Devuelve el precio formateado a partir de los gramos (como texto).
+    def piezas(copias_texto):
+        """Piezas a imprimir: la original más las copias ('2' -> 3). Vacío o inválido -> 1."""
+        try:
+            copias = int(str(copias_texto or "").strip())
+        except ValueError:
+            return 1
+        return copias + 1 if copias >= 0 else 1
 
-        Si el valor no es un número válido devuelve una cadena vacía.
+    @staticmethod
+    def describir_piezas(copias_texto):
+        """'2' -> '3 piezas (la original + 2 copias)'; '0' -> '1 pieza (solo la original)'."""
+        piezas = PricingService.piezas(copias_texto)
+        if piezas == 1:
+            return "1 pieza (solo la original)"
+        copias = piezas - 1
+        return f"{piezas} piezas (la original + {copias} {'copia' if copias == 1 else 'copias'})"
+
+    @staticmethod
+    def calcular(gramos_texto, copias_texto=""):
+        """Devuelve el precio formateado a partir de los gramos de una pieza y las copias (como texto).
+
+        El precio es gramos × precio por gramo × piezas (original + copias).
+        Si los gramos no son un número válido devuelve una cadena vacía.
         """
         gramos = PricingService.gramos(gramos_texto)
-        return "" if gramos is None else f"{gramos * config.PRECIO_POR_GRAMO:.2f}"
+        if gramos is None:
+            return ""
+        return f"{gramos * config.PRECIO_POR_GRAMO * PricingService.piezas(copias_texto):.2f}"
 
 
 class PhaseDetector:

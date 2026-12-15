@@ -7,16 +7,25 @@ escribe en los widgets a valores de Python.
 
 Los cambios se aplican a las boletas que se abran después de guardar. El
 cambio del archivo de la base de datos requiere reiniciar la aplicación.
+
+Con servidor, los ajustes compartidos (`configuracion_compartida.COMPARTIDOS`,
+marcados con 🔒) se guardan en la Jetson para todas las PCs y piden la
+contraseña de la configuración; lo propio de esta PC se guarda en su JSON.
 """
 
-from PySide6.QtWidgets import QCheckBox, QFrame, QGridLayout, QLineEdit, QScrollArea, QTabWidget, QWidget
+from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QScrollArea,
+                               QTabWidget, QWidget)
 
 from .. import ajustes, config
+from ..configuracion_compartida import COMPARTIDOS, LARGO_MINIMO_CONTRASENA
+from ..repositorio_base import ContrasenaRechazada, ErrorDatos
 from . import dialogos, theme
+from .actualizar import boton_actualizar
 from .componentes import Ventana, barra_botones, boton, encabezado, texto
 from .tabla_editable import TablaEditable
 
 COLOR = theme.color_fase(0)
+CANDADO = "🔒"
 
 
 def _lista_texto(valores):
@@ -41,9 +50,16 @@ class ConfigWindow(Ventana):
         self.al_guardar = al_guardar
         self.campos = {}  # nombre -> widget de los campos sencillos (QLineEdit o QCheckBox)
         self.pestanas = None
+        # Con servidor: los ajustes compartidos vienen de la Jetson (se leen de nuevo al abrir).
+        self.compartida = bool(getattr(parent_app.repo, 'comparte_configuracion', False))
+        aviso = parent_app.sincronizar_configuracion() if self.compartida else None
 
         cabecera, fila = encabezado("CONFIGURACIÓN", COLOR)
-        fila.addWidget(texto("Los cambios se aplican a las boletas que abra después de guardar."))
+        if self.compartida:
+            fila.addWidget(texto(f"{CANDADO} = compartido con todas las PCs (se guarda en la Jetson y pide la "
+                                 "contraseña de la configuración). Lo demás es solo de esta PC.", ajustar=True))
+        else:
+            fila.addWidget(texto("Los cambios se aplican a las boletas que abra después de guardar."))
         self.layout_principal.addWidget(cabecera)
 
         self._zona = QWidget()
@@ -55,12 +71,16 @@ class ConfigWindow(Ventana):
         # Restaurar borra lo guardado: rojo sin relleno, lejos de Guardar.
         barra, botones = barra_botones()
         botones.addWidget(boton("Restaurar valores por defecto…", self._restaurar, "delicado"))
+        if self.compartida:
+            botones.addWidget(boton(f"{CANDADO} Cambiar contraseña…", self._cambiar_contrasena))
         botones.addStretch(1)
         botones.addWidget(boton("Cancelar", self.close, ancho=100))
         botones.addWidget(boton("💾  Guardar configuración", self._guardar, "primario", "exito"))
         self.layout_principal.addWidget(barra)
 
         self._construir(ajustes.valores_actuales())
+        if aviso:
+            dialogos.aviso(self, "Configuración", aviso)
 
     # --- Construcción -------------------------------------------------------
     def _construir(self, valores):
@@ -71,11 +91,12 @@ class ConfigWindow(Ventana):
         self.pestanas = QTabWidget()
         theme.marcar(self.pestanas, color=COLOR)
         self._zona_layout.addWidget(self.pestanas, 0, 0)
+        candado = f"{CANDADO} " if self.compartida else ""
         self._pestana_general(self._pagina("General"), valores)
-        self._pestana_opciones(self._pagina("Opciones"), valores)
-        self._pestana_usos(self._pagina("Usos"), valores)
-        self._pestana_impresoras(self._pagina("Impresoras"), valores)
-        self._pestana_colores(self._pagina("Colores"), valores)
+        self._pestana_opciones(self._pagina(candado + "Opciones"), valores)
+        self._pestana_usos(self._pagina(candado + "Usos"), valores)
+        self._pestana_impresoras(self._pagina(candado + "Impresoras"), valores)
+        self._pestana_colores(self._pagina(candado + "Colores"), valores)
         # Al volver a Impresoras o Colores, las listas reflejan los tipos y materiales escritos.
         self.pestanas.currentChanged.connect(lambda _i: self._al_cambiar_pestana())
 
@@ -97,7 +118,9 @@ class ConfigWindow(Ventana):
         return grid
 
     def _fila(self, grid, fila, nombre, titulo, valor, ayuda=None):
-        """Etiqueta + campo de texto guardado en self.campos[nombre]."""
+        """Etiqueta + campo de texto guardado en self.campos[nombre] (🔒 si es compartido)."""
+        if self.compartida and nombre in COMPARTIDOS:
+            titulo = f"{CANDADO} {titulo}"
         grid.addWidget(texto(titulo, "etiquetaCampo"), fila, 0)
         self.campos[nombre] = QLineEdit(str(valor))
         grid.addWidget(self.campos[nombre], fila, 1)
@@ -133,6 +156,23 @@ class ConfigWindow(Ventana):
                    v['PRUSASLICER_TIMEOUT_SEGUNDOS'])
         self._fila(p, 20, 'DENSIDAD_FILAMENTO', "Densidad del filamento (g/cm³)", v['DENSIDAD_FILAMENTO'],
                    "Solo si el perfil de PrusaSlicer no la trae y reporta 0 g.")
+        self._fila_version(p, 22)
+
+    def _fila_version(self, grid, fila):
+        """Versión instalada + botón para buscar actualizaciones (solo al pulsarlo)."""
+        grid.setRowMinimumHeight(fila, 12)
+        grid.addWidget(texto("Versión de la aplicación", "etiquetaCampo"), fila + 1, 0)
+        zona = QWidget()
+        caja = QHBoxLayout(zona)
+        caja.setContentsMargins(0, 0, 0, 0)
+        caja.addWidget(texto(config.VERSION_APP))
+        caja.addSpacing(12)
+        caja.addWidget(boton_actualizar(self, self.parent_app))
+        caja.addStretch(1)
+        grid.addWidget(zona, fila + 1, 1)
+        grid.addWidget(texto("Busca en GitHub si hay una versión nueva y pregunta antes de instalarla. "
+                             "La aplicación nunca busca actualizaciones por su cuenta.", "ayuda", ajustar=True),
+                       fila + 2, 1)
 
     def _pestana_opciones(self, p, v):
         self._nota(p, 0, "Escriba las opciones separadas por comas, en el orden en que se muestran.")
@@ -263,6 +303,10 @@ class ConfigWindow(Ventana):
             return
 
         datos_anterior = (config.DB_FILE, config.SERVIDOR_URL, config.SERVIDOR_CLAVE)
+        compartidos = ajustes.valores_compartidos(valores)
+        if self.compartida and compartidos != ajustes.valores_compartidos():
+            if not self._guardar_compartidos(compartidos):
+                return
         try:
             ajustes.guardar(valores)
         except OSError as error:
@@ -270,6 +314,8 @@ class ConfigWindow(Ventana):
             return
 
         mensaje = "Configuración guardada. Se aplica a las boletas que abra a partir de ahora."
+        if self.compartida:
+            mensaje += "\nLas demás PCs toman los ajustes compartidos al abrir una boleta."
         if (config.DB_FILE, config.SERVIDOR_URL, config.SERVIDOR_CLAVE) != datos_anterior:
             mensaje += "\n\nCambió dónde se guardan las boletas: reinicie la aplicación para usarlo."
         dialogos.info(self, "Configuración", mensaje)
@@ -278,14 +324,79 @@ class ConfigWindow(Ventana):
         self.close()
 
     def _restaurar(self):
-        if not dialogos.confirmar(self, "Configuración", "¿Volver a los valores por defecto?\n"
-                                  "Se perderán los cambios guardados en la configuración.", advertencia=True):
+        """Pone en el formulario los valores por defecto (sin guardarlos), salvo los de la conexión."""
+        if not dialogos.confirmar(self, "Configuración", "¿Poner los valores por defecto en esta ventana?\n"
+                                  "Se conservan el servidor y la base de datos. Los cambios se aplican "
+                                  "solo si luego pulsa «Guardar configuración».", advertencia=True):
             return
         try:
-            ajustes.restaurar()
-        except OSError as error:
-            dialogos.error(self, "Configuración", f"No se pudo restaurar: {error}")
+            actuales = self._recolectar()
+        except ValueError:
+            actuales = ajustes.valores_actuales()
+        self._construir(ajustes.con_valores_por_defecto(actuales))
+
+    # --- Configuración compartida (servidor) -------------------------------
+    def _guardar_compartidos(self, compartidos):
+        """Envía los ajustes compartidos al servidor con la contraseña. True si se guardaron."""
+        repo = self.parent_app.repo
+        if self.parent_app.config_con_contrasena:
+            contrasena = dialogos.contrasena(self, "Configuración compartida",
+                                             f"Cambió ajustes compartidos ({CANDADO}) con todas las PCs.\n"
+                                             "Escriba la contraseña de la configuración:")
+            if contrasena is None:
+                return False
+            nueva = None
+        else:
+            contrasena, nueva = "", self._pedir_contrasena_nueva(
+                "El servidor todavía no tiene contraseña de la configuración.\n"
+                "Defina una (se pedirá para cambiar los ajustes compartidos):")
+            if nueva is None:
+                return False
+        try:
+            repo.guardar_configuracion(compartidos, contrasena, nueva)
+        except ContrasenaRechazada as error:
+            dialogos.aviso(self, "Configuración compartida", f"{error}\n\nNo se guardó nada.")
+            return False
+        except ErrorDatos as error:
+            dialogos.error(self, "Configuración compartida", f"{error}\n\nNo se guardó nada.")
+            return False
+        self.parent_app.config_con_contrasena = True
+        return True
+
+    def _pedir_contrasena_nueva(self, mensaje):
+        """Pide la contraseña nueva dos veces. Devuelve el texto, o None si se canceló."""
+        while True:
+            nueva = dialogos.contrasena(self, "Contraseña de la configuración", mensaje)
+            if nueva is None:
+                return None
+            if len(nueva) < LARGO_MINIMO_CONTRASENA:
+                dialogos.aviso(self, "Contraseña de la configuración",
+                               f"Debe tener al menos {LARGO_MINIMO_CONTRASENA} caracteres.")
+                continue
+            repetida = dialogos.contrasena(self, "Contraseña de la configuración", "Repítala:")
+            if repetida is None:
+                return None
+            if repetida == nueva:
+                return nueva
+            dialogos.aviso(self, "Contraseña de la configuración", "Las contraseñas no coinciden.")
+
+    def _cambiar_contrasena(self):
+        repo = self.parent_app.repo
+        actual = ""
+        if self.parent_app.config_con_contrasena:
+            actual = dialogos.contrasena(self, "Cambiar contraseña", "Contraseña actual de la configuración:")
+            if actual is None:
+                return
+        nueva = self._pedir_contrasena_nueva("Contraseña nueva de la configuración:")
+        if nueva is None:
             return
-        self._construir(ajustes.valores_actuales())
-        if self.al_guardar:
-            self.al_guardar()
+        try:
+            repo.guardar_configuracion(None, actual, nueva)
+        except ContrasenaRechazada as error:
+            dialogos.aviso(self, "Cambiar contraseña", f"{error}\n\nNo se cambió.")
+            return
+        except ErrorDatos as error:
+            dialogos.error(self, "Cambiar contraseña", f"{error}\n\nNo se cambió.")
+            return
+        self.parent_app.config_con_contrasena = True
+        dialogos.info(self, "Cambiar contraseña", "Contraseña de la configuración cambiada.")

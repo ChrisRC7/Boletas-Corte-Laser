@@ -59,7 +59,10 @@ cd src && python main.py                 # ejecutar (la base de datos se crea en
 
 # Empaquetar (.exe en src/dist/). PyInstaller incluye Qt por su cuenta; no
 # compilar con un main.spec viejo de la versión con CustomTkinter.
-cd src && python -m PyInstaller --onefile --windowed --noupx main.py
+cd src && python -m PyInstaller --onefile --windowed --noupx --icon boletas/ui/recursos/icono.ico --add-data "boletas/ui/recursos/icono.ico;boletas/ui/recursos" main.py
+
+# Publicar una actualización: subir config.VERSION_APP y hacer merge a main;
+# .github/workflows/release.yml compila y crea el release vX.Y.Z (ver README)
 
 # Servidor de boletas (en la Jetson, Python 3.6.9): ver README, «Servidor de boletas en la Jetson»
 ~/Desktop/Programas/Boletas-Corte-Laser/jetson/iniciar_servidor.sh
@@ -78,6 +81,7 @@ src/main.py                 → boletas.ui.main_window.ejecutar(): QApplication 
 src/boletas/config.py       → FASES, COLUMNAS, REQUIRED_FIELDS, opciones, precio (valores por defecto)
 src/boletas/ajustes.py      → configuracion.json: opciones editables desde la UI, sin recompilar (la clave del servidor va protegida)
 src/boletas/secretos.py     → protege la clave del servidor con DPAPI de Windows (ctypes, sin UI)
+src/boletas/configuracion_compartida.py → ajustes compartidos entre PCs (en la Jetson, `/configuracion`) y hash de su contraseña
 src/boletas/catalogo.py     → consultas sobre opciones (usos/prioridad, colores, impresoras, obligatorios)
 src/boletas/fechas.py       → normaliza y lee fechas/horas escritas a mano (sin UI)
 src/boletas/planificador.py → orden óptimo de impresión del día (sin UI)
@@ -98,6 +102,7 @@ src/boletas/directorio_ad.py → DirectorioAD: consultas al AD (solo lectura, v�
 src/boletas/prusaslicer.py  → gramos y tiempo desde G-code/.bgcode/3MF de PrusaSlicer (sin UI)
 src/boletas/correos.py      → plantillas de los correos al usuario (autorización, inicio, finalización)
 src/boletas/outlook.py      → abre un correo como borrador en Outlook (COM vía PowerShell, nunca envía solo)
+src/boletas/actualizaciones.py → busca/descarga/instala el último release de GitHub (urllib, sin UI); solo al pulsar el botón
 src/boletas/ui/main_window.py → App: listado, búsqueda, filtro por fase (controlador)
 src/boletas/ui/menu_boton.py → botón «Texto ▾» que agrupa acciones (Herramientas, Vista) y menús de clic derecho
 src/boletas/ui/componentes.py → piezas comunes: Ventana (secundaria, no modal), encabezado, barra de botones, boton(), texto(), tamaño según la pantalla
@@ -112,6 +117,7 @@ src/boletas/ui/config_window.py · plan_window.py · tabla_editable.py → Confi
 src/boletas/ui/importar_slicer.py → botón «Desde PrusaSlicer…» (Recepción; llena también gramos y tiempo de la Revisión)
 src/boletas/ui/enviar_correo.py → botones «✉ …» de correo (Impresión y Despegado)
 src/boletas/ui/regresar_impresion.py → botón «↩ Regresar a Impresión» (Despegado y Entrega)
+src/boletas/ui/actualizar.py → botón «Buscar actualizaciones…» de la Configuración (pregunta antes de instalar)
 src/boletas/ui/historial_window.py → ventana «🕘 Historial y demanda» (dos pestañas, solo consulta)
 src/boletas/ui/phases/      → una PhaseSection por fase + registro PHASE_CLASSES
 src/boletas/ui/theme.py     → colores de cada fase, fuentes y la hoja de estilos (QSS) única de la app
@@ -146,7 +152,8 @@ de datos no importa nada de la UI.
   `Fase Actual` de la base de datos: renombrar una fase implica migrar los datos
   existentes.
 - Los módulos que importa el servidor (`servidor`, `protocolo`, `repository`,
-  `repositorio_base`, `config`, `catalogo`, `fechas`, `excel_antiguo`) deben
+  `repositorio_base`, `config`, `catalogo`, `fechas`, `excel_antiguo`,
+  `configuracion_compartida`) deben
   seguir funcionando en **Python 3.6** (la Jetson): nada de `:=`,
   `dataclasses`, `ThreadingHTTPServer`, `removeprefix`, `dict | dict`...
 - Errores de datos: el repositorio lanza `ErrorDatos` (mensaje legible), la UI

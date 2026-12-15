@@ -17,9 +17,10 @@ todavía no existe la base de datos, sus boletas **se importan solas** la primer
 vez; el Excel no se modifica y queda como respaldo.
 
 **Herramientas ▾ → 📊 Exportar reporte a Excel…** genera un Excel con el resumen del servicio
-(indicadores y gráficos), las estadísticas por fase, uso, material, mes,
-impresora, carrera y operador, el detalle completo de las boletas, los usuarios
-y los fallos de impresión.
+(indicadores y gráficos), las estadísticas por fase, uso, material, color, mes,
+impresora, carrera y operador (**cada tabla en su propia hoja**: «Por fase»,
+«Por uso»...), el detalle completo de las boletas, los usuarios y los fallos
+de impresión.
 
 El formulario de cada boleta imita la **boleta impresa**: todas las fases están
 en una sola vista, una debajo de otra, cada una con su barra de color que se
@@ -65,7 +66,13 @@ desplazarse a las columnas de la derecha.
 - Registra boletas con todos los datos del usuario y de la pieza.
 - Acompaña cada boleta por sus fases, **validando los campos obligatorios** al
   avanzar de fase y al guardar.
-- Calcula automáticamente el **precio** según los gramos de material.
+- Calcula automáticamente el **precio**: gramos de una pieza × precio por gramo
+  × piezas (la original + la **cantidad de copias** de la Recepción; se
+  digita 0 si es solo la original). Se recalcula al cambiar los gramos o las
+  copias; abrir una boleta vieja no cambia el precio que ya tenía guardado.
+- En el **Despegado**, la casilla **«Verificar la cantidad de piezas»** dice
+  cuántas piezas contar (p. ej. 2 copias = 3 piezas: la original y las 2
+  copias) para asegurarse de que se imprimieron todas.
 - Permite **buscar** (por ID, carné, operador o cuenta) y **filtrar por fase**.
 - En las fases de Revisión e Impresión ordena por **prioridad de impresión**
   (Curso y Evento → Asistencia → Personal; a igual prioridad, por fecha de recepción).
@@ -99,14 +106,25 @@ desplazarse a las columnas de la derecha.
   boleta nueva con toda la Recepción de la boleta seleccionada (para usuarios que traen varias impresiones), con el siguiente
   número de boleta, el siguiente número de impresión y la fecha/hora actual.
 - **Color del filamento** en la Recepción: lista con los colores disponibles del
-  material elegido (se pueden marcar como agotados en la Configuración).
+  material elegido (se pueden marcar como agotados en la Configuración). Por
+  defecto trae solo la lista del proveedor, con los nombres en inglés: 19
+  colores normales de PLA y ABS, 7 transparentes y 6 fluorescentes de PLA, y 8
+  de PETG y de TPU (ASA no tiene: el color se escribe a mano). Al instalar la
+  v1.1.0, una configuración guardada antes pasa una vez a esta lista.
 - **Tipo de impresora** (MK4S, Core One Plus o Cualquiera) en la Revisión; la
   Impresión muestra dónde imprimir y solo deja elegir impresoras de ese tipo.
   Se puede desactivar desde la Configuración.
 - **Herramientas ▾ → ⚙ Configuración**: edita precio, materiales, colores, resoluciones,
-  rellenos, usos/prioridades, impresoras y tipos **sin recompilar**. Se guarda
-  en `configuracion.json` (junto a la base de datos); "Restaurar valores por defecto"
-  vuelve a lo de `config.py`.
+  rellenos, usos/prioridades, impresoras y tipos **sin recompilar**. Sin
+  servidor se guarda en `configuracion.json` (junto a la base de datos). **Con
+  el servidor de la Jetson, esos ajustes (marcados con 🔒) se comparten entre
+  todas las PCs**: se guardan en la Jetson y para cambiarlos se pide la
+  **contraseña de la configuración** (ver «Configuración compartida» más
+  abajo). Lo propio de cada PC (servidor y clave, base de datos, rutas de
+  PrusaSlicer, tiempos de espera) sigue en su `configuracion.json`.
+  "Restaurar valores por defecto" pone en la ventana los valores de
+  `config.py` (conserva el servidor y la base de datos); se aplican al pulsar
+  Guardar.
 - **Correos por Outlook**: en la Impresión, «✉ Solicitar autorización» (costo
   de la pieza; marca la confirmación por «Correo Institucional») y «✉ Correo de
   inicio» (marca la casilla de notificación de inicio; si no hay fecha/hora de
@@ -182,7 +200,7 @@ gramos/tiempo aparecen en "Sin programar".
   cambios** (`Ctrl+S`).
 - **Ahora** (junto a la fecha y hora de cada fase) pone la fecha y hora actuales.
 - Los botones de correo están junto a la casilla que marcan: en la Impresión,
-  fila **AVISO DE INICIO**; en el Despegado, junto a «Se imprimió correctamente».
+  fila **AVISO DE INICIO**; en el Despegado, debajo de «Se imprimió correctamente».
 - Al abrir una boleta existente se despliega directamente su fase actual.
 
 ### Las 6 fases
@@ -213,6 +231,7 @@ Boletas Corte Laser/
     │   ├── config.py          # Constantes: fases, columnas, opciones, precio (valores por defecto)
     │   ├── ajustes.py         # Lee/guarda configuracion.json (opciones editables sin recompilar)
     │   ├── secretos.py        # Protege la clave del servidor (DPAPI de Windows) para no guardarla en texto plano
+    │   ├── configuracion_compartida.py # Ajustes compartidos entre PCs (en la Jetson) y su contraseña (hash)
     │   ├── catalogo.py        # Consultas sobre las opciones (usos, colores, impresoras)
     │   ├── fechas.py          # Normaliza y lee fechas/horas escritas a mano
     │   ├── planificador.py    # Orden óptimo de impresión del día
@@ -232,9 +251,11 @@ Boletas Corte Laser/
     │   ├── prusaslicer.py     # Gramos y tiempo desde G-code/3MF de PrusaSlicer
     │   ├── correos.py         # Plantillas de los correos al usuario (autorización, inicio, finalización)
     │   ├── outlook.py         # Abre los correos como borrador en Outlook (COM vía PowerShell)
+    │   ├── actualizaciones.py # Busca, descarga e instala la última versión desde los releases de GitHub
     │   └── ui/                # Interfaz gráfica (PySide6 / Qt)
     │       ├── __init__.py
-    │       ├── theme.py       # Colores de cada fase, fuentes y la hoja de estilos (QSS) de toda la app
+    │       ├── theme.py       # Colores de cada fase, fuentes, hoja de estilos (QSS) e icono de la app
+    │       ├── recursos/icono.ico # Icono de la app (ventanas, barra de tareas y .exe)
     │       ├── variables.py   # Variable/VariableBool: el valor de cada campo (observable, sin widgets)
     │       ├── enlaces.py     # Une widgets y variables; restricción de lo que se escribe; foco
     │       ├── segundo_plano.py # Tareas lentas (AD, Outlook, PrusaSlicer) en un hilo
@@ -252,6 +273,7 @@ Boletas Corte Laser/
     │       ├── enviar_correo.py # Botones «✉ …» que abren los correos en Outlook (Impresión, Despegado)
     │       ├── regresar_impresion.py # Botón «↩ Regresar a Impresión» (Despegado, Entrega)
     │       ├── historial_window.py # Ventana «Historial y demanda» (dos pestañas)
+    │       ├── actualizar.py  # Botón «Buscar actualizaciones…» de la Configuración
     │       └── phases/        # Una fase por archivo (cada sección es independiente)
     │           ├── __init__.py            # Registro de fases (PHASE_CLASSES)
     │           ├── base.py                # PhaseSection: clase base de una fase
@@ -305,6 +327,7 @@ repositorio, pero la lógica de datos no sabe nada de la interfaz.
 | `prusaslicer.py`     | Lee gramos y tiempo del G-code de PrusaSlicer (texto o binario) o slicea un 3MF/STL con su consola. | Adaptador |
 | `correos.py`         | Asunto y cuerpo HTML de los correos al usuario a partir de los datos de la boleta. | Plantillas |
 | `outlook.py`         | Abre un correo como borrador en Outlook clásico (nunca lo envía solo).           | Adaptador |
+| `actualizaciones.py` | Consulta el último release de GitHub, descarga el `.exe` y lo instala.           | Adaptador |
 | `ui/main_window.py`  | Ventana principal: actúa como **controlador** entre la vista y el repositorio.   | Separación vista/lógica |
 | `ui/theme.py`        | Colores de cada fase, fuentes y la hoja de estilos (QSS). Único lugar con la apariencia visual: los widgets solo llevan propiedades (`variante`, `color`...). | Configuración centralizada |
 | `ui/variables.py` · `ui/enlaces.py` | Cada campo guarda su valor en una `Variable` enlazada al widget; la lógica de las fases solo usa las variables. | Modelo–vista |
@@ -388,6 +411,10 @@ no hay que instalar nada.
   Si ahí se deja un `control_impresiones.xlsx` antiguo antes del primer
   arranque, se importa solo (necesita `pip3 install openpyxl`).
 - **Clave (opcional):** una línea en `datos/clave`. Las PCs deben poner la misma.
+- **Configuración compartida:** `datos/configuracion_compartida.json` (precio,
+  materiales, colores, impresoras... de todas las PCs) y
+  `datos/contrasena_configuracion` (solo el hash PBKDF2 de la contraseña,
+  nunca la contraseña). Ver abajo.
 - **Arrancar a mano:** `~/Desktop/Programas/Boletas-Corte-Laser/jetson/iniciar_servidor.sh`
 - **Arrancar con la Jetson** (una vez, con sudo):
 
@@ -428,6 +455,36 @@ Todas las PCs deben tener la versión nueva de la app: la app y el servidor
 comparan la versión del protocolo al arrancar (ahora la 2) y avisan si no
 coinciden.
 
+### Configuración compartida y su contraseña
+
+Con servidor, los ajustes marcados con 🔒 en ⚙ Configuración (precio por
+gramo, gramos por rollo, dominio de correos, densidad, materiales, colores,
+resoluciones, rellenos, confirmación, usos y prioridades, impresoras y tipos)
+son los de la Jetson para **todas las PCs**. Cada PC los lee al arrancar, al
+abrir una boleta y al abrir la Configuración. Mientras la Jetson no tenga
+ninguno guardado, cada PC usa los suyos; la primera vez que alguien guarda un
+cambio compartido, se suben todos los de esa PC.
+
+- Para guardar un cambio compartido la app pide la **contraseña de la
+  configuración** (distinta de la clave del servidor). Si se escribe mal, no
+  se guarda nada (y el servidor espera 1 s antes de responder). Cambiar solo
+  algo de esta PC no la pide.
+- **La primera vez** (la Jetson todavía no tiene contraseña), la app pide
+  definir una al guardar el primer cambio compartido.
+- Se cambia con **🔒 Cambiar contraseña…** en la Configuración (pide la actual).
+- **Si se olvida**, se define otra en la Jetson (por SSH):
+
+  ```bash
+  ~/Desktop/Programas/Boletas-Corte-Laser/jetson/iniciar_servidor.sh --definir-contrasena-config
+  ```
+
+  (pide la contraseña nueva dos veces y termina; no hace falta detener el servidor).
+
+Un servidor de una versión anterior no tiene configuración compartida: la app
+lo detecta y sigue usando la de cada PC. **Actualice el servidor antes de
+instalar la app nueva en las PCs**: el servidor anterior tampoco guarda la
+casilla nueva «Verificar la cantidad de piezas» al editar una boleta.
+
 ---
 
 ## 📦 Empaquetar como ejecutable (.exe)
@@ -436,16 +493,56 @@ Con [PyInstaller](https://pyinstaller.org/):
 
 ```bash
 cd "Boletas Corte Laser/src"
-python -m PyInstaller --onefile --windowed --noupx main.py
+python -m PyInstaller --onefile --windowed --noupx --icon boletas/ui/recursos/icono.ico --add-data "boletas/ui/recursos/icono.ico;boletas/ui/recursos" main.py
 ```
 
 El ejecutable queda en `src/dist/`. PyInstaller detecta automáticamente los
 módulos del paquete `boletas/` al seguir los imports desde `main.py`, e incluye
-Qt (PySide6) por su cuenta: no hace falta ninguna opción extra. El `.exe` pesa
+Qt (PySide6) por su cuenta. Las únicas opciones extra son las del icono:
+`--icon` le pone `boletas/ui/recursos/icono.ico` al `.exe` (y a sus accesos
+directos) y `--add-data` lo mete dentro para que la app lo use en sus ventanas
+y en la barra de tareas (`theme._poner_icono`). Para cambiar el icono basta con
+reemplazar ese `.ico` (con varios tamaños dentro: 16 a 256 px). El `.exe` pesa
 más que con CustomTkinter porque lleva Qt dentro.
 
 > El comando regenera `main.spec`. No compiles con un `main.spec` antiguo
 > (`pyinstaller main.spec`) de la versión con CustomTkinter.
+
+### Publicar una actualización (releases de GitHub)
+
+En **⚙ Configuración → General** hay un botón **«Buscar actualizaciones…»**.
+La aplicación **nunca** busca actualizaciones por su cuenta: solo al pulsarlo.
+Consulta el último *release* publicado del repositorio (`config.GITHUB_REPO`),
+y si su versión es más nueva que la instalada pregunta si se quiere
+actualizar. Si sí, descarga el `.exe` adjunto (comprobando tamaño y SHA-256),
+lo pone en lugar del actual y ofrece reiniciar la aplicación (antes se cierran
+las boletas abiertas, que avisan si tienen cambios sin guardar).
+
+Para publicar una versión nueva **no hay que compilar a mano**: el workflow
+[`.github/workflows/release.yml`](.github/workflows/release.yml) lo hace solo
+cada vez que llegan cambios a `main` (p. ej. al hacer merge de un pull request):
+
+1. Antes del merge, suba `VERSION_APP` en `src/boletas/config.py`
+   (p. ej. de `"1.0.1"` a `"1.1.0"`).
+2. Haga el merge a `main`. GitHub Actions compila el `.exe` en Windows y crea
+   el release `v` + la versión, apuntando al commit de `main`, con el `.exe`
+   adjunto y notas generadas a partir de los cambios.
+
+Si ya existe un release con esa versión, el workflow no publica nada (solo
+deja un aviso en la pestaña Actions): se olvidó subir `VERSION_APP`. También
+se puede lanzar a mano desde Actions → Release → *Run workflow*. Si hiciera
+falta publicar sin el workflow:
+
+```bash
+gh release create v1.1.0 src/dist/main.exe --target main --title "v1.1.0" --notes "Qué cambió…"
+```
+
+Las notas del release se muestran al preguntar si se quiere actualizar. Los
+borradores y las pre-versiones no se ofrecen. Desde el código fuente
+(`python main.py`) no se reemplaza nada: solo se ofrece abrir la página del
+release. La carpeta del `.exe` debe permitir escribir (allí se descarga la
+versión nueva; el ejecutable anterior queda como `.old` y se borra al
+siguiente arranque).
 
 ---
 

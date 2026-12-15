@@ -17,7 +17,7 @@ from urllib import request
 from urllib.parse import quote, urlencode
 
 from . import config, protocolo
-from .repositorio_base import ErrorDatos, RepositorioBase
+from .repositorio_base import ContrasenaRechazada, ErrorDatos, RepositorioBase
 
 
 class RepositorioRemoto(RepositorioBase):
@@ -31,6 +31,7 @@ class RepositorioRemoto(RepositorioBase):
         self.clave = str(clave or '')
         self.ubicacion = url
         self.importadas = None
+        self.comparte_configuracion = False  # Lo dice el servidor en /salud (load).
 
     # --- Comunicación -------------------------------------------------------
     def _pedir(self, metodo, ruta, datos=None, parametros=None):
@@ -49,6 +50,8 @@ class RepositorioRemoto(RepositorioBase):
         except urlerror.HTTPError as error:
             if error.code == 404 and metodo == 'GET' and ruta.startswith(protocolo.RUTA_BOLETAS + '/'):
                 return None
+            if error.code == 403 and ruta == protocolo.RUTA_CONFIGURACION:
+                raise ContrasenaRechazada(self._texto_del_servidor(error) or "Contraseña incorrecta.") from None
             raise ErrorDatos(self._mensaje_del_servidor(error)) from None
         except (urlerror.URLError, socket.timeout, ConnectionError) as error:
             motivo = getattr(error, 'reason', error)
@@ -60,11 +63,15 @@ class RepositorioRemoto(RepositorioBase):
             raise ErrorDatos(f"El servidor ({self.url}) respondió algo que no es JSON: "
                              "¿es la dirección del servidor de boletas?") from None
 
-    def _mensaje_del_servidor(self, error):
+    @staticmethod
+    def _texto_del_servidor(error):
         try:
-            mensaje = json.loads(error.read().decode('utf-8')).get('error')
+            return json.loads(error.read().decode('utf-8')).get('error')
         except (ValueError, AttributeError, OSError):
-            mensaje = None
+            return None
+
+    def _mensaje_del_servidor(self, error):
+        mensaje = self._texto_del_servidor(error)
         return f"El servidor de boletas respondió un error ({error.code}): {mensaje or error.reason}"
 
     # --- Operaciones básicas ------------------------------------------------
@@ -76,6 +83,8 @@ class RepositorioRemoto(RepositorioBase):
             raise ErrorDatos(f"El servidor de boletas ({self.url}) es de otra versión "
                              f"({version}; esta aplicación usa la {protocolo.VERSION}). "
                              "Actualice el servidor o la aplicación.")
+        # Un servidor anterior no tiene configuración compartida: se usa la de cada PC.
+        self.comparte_configuracion = bool(salud.get('configuracion'))
 
     def all(self):
         return self._pedir('GET', protocolo.RUTA_BOLETAS)
@@ -112,3 +121,16 @@ class RepositorioRemoto(RepositorioBase):
     def update(self, boleta_id, form_data):
         respuesta = self._pedir('PUT', f"{protocolo.RUTA_BOLETAS}/{int(boleta_id)}", datos=dict(form_data))
         return bool(respuesta.get('encontrada'))
+
+    # --- Configuración compartida ------------------------------------------
+    def leer_configuracion(self):
+        respuesta = self._pedir('GET', protocolo.RUTA_CONFIGURACION)
+        valores = respuesta.get('valores') if isinstance(respuesta, dict) else None
+        return (valores if isinstance(valores, dict) else {}), bool(respuesta.get('con_contrasena'))
+
+    def guardar_configuracion(self, valores, contrasena, contrasena_nueva=None):
+        datos = {'valores': valores, 'contrasena': contrasena}
+        if contrasena_nueva:
+            datos['contrasena_nueva'] = contrasena_nueva
+        respuesta = self._pedir('PUT', protocolo.RUTA_CONFIGURACION, datos=datos)
+        return respuesta.get('valores') or {}
