@@ -98,9 +98,8 @@ desplazarse a las columnas de la derecha.
   recibido**. Se elige la primera boleta (pueden ser números que aún no se han
   usado; se sugiere la página de la próxima boleta) y cuántas hojas. Cada hoja
   lleva **siempre 30 boletas**, con filas altas que ocupan toda la página: no se
-  puede generar una hoja a medias. La primera columna lleva el código
-  `NNN-carné-NN`; si la boleta aún no existe, el carné y el n.º de impresión quedan
-  en blanco para escribirlos a mano.
+  puede generar una hoja a medias. Los números llevan al menos tres cifras
+  (`001`, `061`, `1000`).
 - **Semestres** (ver [🎓 Semestres](#-semestres)): guardar las boletas con un
   nombre, empezar de cero y consultar o exportar las anteriores.
 - **↩ Regresar a Impresión** (en el Despegado y la Entrega): devuelve la pieza
