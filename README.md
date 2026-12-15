@@ -98,7 +98,9 @@ desplazarse a las columnas de la derecha.
   recibido**. Se elige la primera boleta (pueden ser números que aún no se han
   usado; se sugiere la página de la próxima boleta) y cuántas hojas. Cada hoja
   lleva **siempre 30 boletas**, con filas altas que ocupan toda la página: no se
-  puede generar una hoja a medias.
+  puede generar una hoja a medias. La primera columna lleva el código
+  `NNN-carné-NN`; si la boleta aún no existe, el carné y el n.º de impresión quedan
+  en blanco para escribirlos a mano.
 - **Semestres** (ver [🎓 Semestres](#-semestres)): guardar las boletas con un
   nombre, empezar de cero y consultar o exportar las anteriores.
 - **↩ Regresar a Impresión** (en el Despegado y la Entrega): devuelve la pieza
@@ -124,7 +126,8 @@ desplazarse a las columnas de la derecha.
   separados. Con un carné, el nombre se llena solo (boletas anteriores o AD); con
   una cédula se escribe a mano. Las boletas viejas conservan los dos datos juntos
   en el nombre y también se encuentran al buscar por «Autorizado».
-- **Nombre del archivo** automático: `boleta-carné-n.º de impresión del usuario`
+- **Nombre del archivo** automático: `NNN-carné-NN` (n.º de boleta, carné y n.º de
+  impresión del usuario), p. ej. `005-2021000000-01`
   (1 si es su primera boleta, 2 la segunda...).
 - **⧉ Nueva boleta con estos datos** (barra inferior o clic derecho): crea una
   boleta nueva con toda la Recepción de la boleta seleccionada (para usuarios que traen varias impresiones), con el siguiente
@@ -693,7 +696,7 @@ el servidor abre una transacción `BEGIN IMMEDIATE` (bloquea las demás
 escrituras), sube un contador (tabla `numeracion`) y responde el número. Así
 la boleta tiene su número definitivo desde que se abre, aunque dos PCs creen
 boletas en el mismo segundo, y al guardar se usa ese mismo número. El nombre
-de archivo generado (`<boleta>-<carné>-<n.º>`) se vuelve a calcular al
+de archivo generado (`NNN-carné-NN`) se vuelve a calcular al
 guardar; un nombre escrito a mano se respeta.
 
 Si se cierra una boleta nueva **sin guardar**, su número se libera siempre
