@@ -212,6 +212,8 @@ class RepositorioBase:
 
         - "ID Boleta": el número exacto (buscar 1 no devuelve la 10 ni la 11).
         - "Operador": busca en las columnas de operador de todas las fases.
+        - "Autorizado": nombre o identificación de la persona autorizada a recoger. Una
+          identificación se encuentra con o sin guiones («1-1234-5678» o «112345678»).
         - El resto: el texto tal cual, en cualquier parte, sin distinguir mayúsculas.
 
         Con `boletas` (todas, ya leídas) no se consulta la base de datos.
@@ -226,10 +228,19 @@ class RepositorioBase:
                 return [b for b in boletas if int(b[ID]) == numero]
             boleta = self.get_by_id(numero)
             return [boleta] if boleta else []
-        columnas = config.COLUMNAS_OPERADOR if field == "Operador" else [field]
+        columnas = {"Operador": config.COLUMNAS_OPERADOR,
+                    "Autorizado": config.COLUMNAS_AUTORIZADO}.get(field, [field])
         buscado = term.lower()
+        numero = _sin_separadores(buscado) if field == "Autorizado" else ''
+        if not numero.isdigit():
+            numero = ''  # Es un nombre: solo se busca el texto tal cual.
+
+        def coincide(valor):
+            valor = str(valor).lower()
+            return buscado in valor or bool(numero and numero in _sin_separadores(valor))
+
         return [boleta for boleta in (self.all() if boletas is None else boletas)
-                if any(buscado in str(boleta.get(columna, '')).lower() for columna in columnas)]
+                if any(coincide(boleta.get(columna, '')) for columna in columnas)]
 
     def filter_by_phase(self, fase, boletas=None):
         """Devuelve las boletas de una fase (`boletas`: ver `search`).
@@ -268,6 +279,11 @@ class RepositorioBase:
         ultima = coincidencias[-1]
         datos = {columna: str(ultima.get(columna, '')).strip() for columna in config.CAMPOS_DATOS_USUARIO}
         return {columna: dato for columna, dato in datos.items() if dato} or None
+
+
+def _sin_separadores(texto):
+    """Identificación sin guiones ni espacios: '1-1234-5678' -> '112345678'."""
+    return texto.replace('-', '').replace(' ', '')
 
 
 def huella_boleta(boleta):

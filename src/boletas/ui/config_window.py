@@ -185,6 +185,13 @@ class ConfigWindow(Ventana):
         self._fila(p, 9, 'RELLENO_DEFAULT', "Relleno por defecto", v['RELLENO_DEFAULT'])
         self._fila(p, 11, 'CONFIRMACION_OPTIONS', "Confirmación del usuario",
                    _lista_texto(v['CONFIRMACION_OPTIONS']), "Opciones de la Fase 3 (Impresión).")
+        # En una tabla y no separados por comas: un motivo puede llevar comas.
+        self._nota(p, 13, "Motivos que se ofrecen al pulsar «Regresar a Impresión». "
+                          f"«{config.MOTIVO_OTRO}» se añade siempre al final. El estudiante ve el motivo en el portal.")
+        self.tabla_motivos = TablaEditable([
+            {"clave": "motivo", "titulo": "Motivo de reimpresión", "tipo": "texto", "ancho": 380},
+        ], [{"motivo": motivo} for motivo in v['MOTIVOS_REIMPRESION']], COLOR)
+        p.addWidget(self.tabla_motivos, 14, 0, 1, 2)
 
     def _pestana_usos(self, p, v):
         self._nota(p, 0, "Prioridad: menor número = se imprime antes. «Pide detalle» habilita el campo "
@@ -205,16 +212,29 @@ class ConfigWindow(Ventana):
         theme.marcar(casilla, color=COLOR)
         self.campos['USAR_TIPO_IMPRESORA'] = casilla
         p.addWidget(casilla, 0, 0, 1, 2)
-        self._fila(p, 1, 'TIPOS_IMPRESORA', "Tipos de impresora", _lista_texto(v['TIPOS_IMPRESORA']),
-                   f"Separados por comas. En la Revisión se añade la opción «{config.TIPO_IMPRESORA_CUALQUIERA}».")
-        self._nota(p, 3, "«Activa» desmarcada saca la impresora de la Fase 3 y del orden de impresión "
+        self._nota(p, 1, "Tipos (modelos) y sus dimensiones de impresión en milímetros, que se muestran en la "
+                         f"Revisión. Allí se añade la opción «{config.TIPO_IMPRESORA_CUALQUIERA}».")
+        filas = []
+        for tipo in v['TIPOS_IMPRESORA']:
+            x, y, z = v['DIMENSIONES_IMPRESORA'].get(tipo) or ("", "", "")
+            filas.append({"tipo": tipo, "x": x, "y": y, "z": z})
+        medida = {"tipo": "entero", "ancho": 90, "opcional": True}
+        self.tabla_tipos = TablaEditable([
+            {"clave": "tipo", "titulo": "Tipo", "tipo": "texto", "ancho": 200},
+            dict(medida, clave="x", titulo="Ancho (X)"),
+            dict(medida, clave="y", titulo="Fondo (Y)"),
+            dict(medida, clave="z", titulo="Alto (Z)"),
+        ], filas, COLOR)
+        p.addWidget(self.tabla_tipos, 2, 0, 1, 2)
+        p.setRowMinimumHeight(3, 12)
+        self._nota(p, 4, "«Activa» desmarcada saca la impresora de la Fase 3 y del orden de impresión "
                          "(p. ej. si está en mantenimiento).")
         self.tabla_impresoras = TablaEditable([
             {"clave": "numero", "titulo": "Número", "tipo": "entero", "ancho": 80},
             {"clave": "tipo", "titulo": "Tipo", "tipo": "opcion", "ancho": 200, "opciones": self._tipos_escritos},
             {"clave": "activa", "titulo": "Activa", "tipo": "bool", "ancho": 70},
         ], v['IMPRESORAS'], COLOR)
-        p.addWidget(self.tabla_impresoras, 4, 0, 1, 2)
+        p.addWidget(self.tabla_impresoras, 5, 0, 1, 2)
 
     def _pestana_colores(self, p, v):
         self._nota(p, 0, "Colores que se ofrecen en la Recepción según el material. Desmarque «Disponible» "
@@ -231,8 +251,7 @@ class ConfigWindow(Ventana):
 
     # --- Opciones dependientes de otras pestañas ---------------------------
     def _tipos_escritos(self):
-        campo = self.campos.get('TIPOS_IMPRESORA')
-        return _lista_desde_texto(campo.text()) if campo is not None else []
+        return self.tabla_tipos.escritos("tipo")
 
     def _materiales_escritos(self):
         campo = self.campos.get('MATERIAL_OPTIONS')
@@ -268,16 +287,30 @@ class ConfigWindow(Ventana):
                 'RELLENO_DEFAULT': str(int(_numero(c['RELLENO_DEFAULT']))),
                 'CONFIRMACION_OPTIONS': _lista_desde_texto(c['CONFIRMACION_OPTIONS']),
                 'USAR_TIPO_IMPRESORA': bool(c['USAR_TIPO_IMPRESORA']),
-                'TIPOS_IMPRESORA': _lista_desde_texto(c['TIPOS_IMPRESORA']),
             }
         except ValueError:
             raise ValueError("Revise los números: hay un valor numérico que no es válido.") from None
 
         try:
+            valores['MOTIVOS_REIMPRESION'] = [fila['motivo'] for fila in self.tabla_motivos.valores()]
+        except ValueError as error:
+            raise ValueError(f"Opciones — {error}") from None
+        try:
             valores['USOS'] = self.tabla_usos.valores()
         except ValueError as error:
             raise ValueError(f"Usos — {error}") from None
         try:
+            tipos = self.tabla_tipos.valores()
+            valores['TIPOS_IMPRESORA'] = [fila['tipo'] for fila in tipos]
+            valores['DIMENSIONES_IMPRESORA'] = {}
+            for fila in tipos:
+                medidas = [fila[eje] for eje in ("x", "y", "z")]
+                if medidas == [None, None, None]:
+                    continue
+                if any(medida is None or medida <= 0 for medida in medidas):
+                    raise ValueError(f"las dimensiones de «{fila['tipo']}» deben ser tres números mayores que 0 "
+                                     "(o las tres vacías).")
+                valores['DIMENSIONES_IMPRESORA'][fila['tipo']] = medidas
             valores['IMPRESORAS'] = self.tabla_impresoras.valores()
         except ValueError as error:
             raise ValueError(f"Impresoras — {error}") from None

@@ -45,8 +45,8 @@ EDITABLES = [
     'USOS', 'PRIORIDAD_POR_DEFECTO',
     'MATERIAL_OPTIONS', 'COLORES_POR_MATERIAL',
     'RESOLUCION_OPTIONS', 'RESOLUCION_DEFAULT', 'RELLENO_OPTIONS', 'RELLENO_DEFAULT',
-    'CONFIRMACION_OPTIONS',
-    'USAR_TIPO_IMPRESORA', 'TIPOS_IMPRESORA', 'IMPRESORAS',
+    'CONFIRMACION_OPTIONS', 'MOTIVOS_REIMPRESION',
+    'USAR_TIPO_IMPRESORA', 'TIPOS_IMPRESORA', 'DIMENSIONES_IMPRESORA', 'IMPRESORAS',
 ]
 
 # Versión de la lista de colores por defecto. Un JSON guardado con una versión
@@ -122,7 +122,12 @@ _ESTRUCTURA = {
         for material, colores in v.items()),
     'MATERIAL_OPTIONS': lambda v: all(_es_texto(x) for x in v),
     'TIPOS_IMPRESORA': lambda v: all(_es_texto(x) for x in v),
+    'DIMENSIONES_IMPRESORA': lambda v: all(
+        isinstance(tipo, str) and isinstance(medidas, list) and len(medidas) == 3
+        and all(_es_numero(m) and m > 0 for m in medidas)
+        for tipo, medidas in v.items()),
     'CONFIRMACION_OPTIONS': lambda v: all(_es_texto(x) for x in v),
+    'MOTIVOS_REIMPRESION': lambda v: all(_es_texto(x) for x in v),
     'RESOLUCION_OPTIONS': lambda v: all(_es_numero(x) for x in v),
     'RELLENO_OPTIONS': lambda v: all(_es_numero(x) for x in v),
 }
@@ -179,6 +184,12 @@ def validar(valores):
         elif valores.get(defecto, '') not in [str(o) for o in opciones]:
             errores.append(f"La {texto} por defecto debe ser una de las opciones.")
 
+    motivos = valores.get('MOTIVOS_REIMPRESION', [])
+    if duplicados(motivos):
+        errores.append(f"Motivos de reimpresión repetidos: {', '.join(duplicados(motivos))}.")
+    if config.MOTIVO_OTRO in motivos:
+        errores.append(f"«{config.MOTIVO_OTRO}» ya se ofrece siempre como motivo de reimpresión; quítelo de la lista.")
+
     usos = valores.get('USOS', [])
     if not usos:
         errores.append("Debe haber al menos un tipo de uso.")
@@ -191,6 +202,8 @@ def validar(valores):
     if duplicados([i['numero'] for i in impresoras]):
         errores.append("Hay impresoras con el mismo número.")
     tipos = valores.get('TIPOS_IMPRESORA', [])
+    if duplicados(tipos):
+        errores.append(f"Tipos de impresora repetidos: {', '.join(duplicados(tipos))}.")
     if valores.get('USAR_TIPO_IMPRESORA'):
         if not tipos:
             errores.append("Indique al menos un tipo de impresora (o desactive los tipos).")

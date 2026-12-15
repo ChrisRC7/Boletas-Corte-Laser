@@ -5,7 +5,7 @@ Registra el material usado y el tiempo (a mano, o llenados desde el botón
 automáticamente a partir de los gramos de una pieza por la cantidad de piezas
 (la original más las copias de la Recepción). También indica en qué tipo de impresora se debe imprimir
 (si `config.USAR_TIPO_IMPRESORA` está activo; si no, el campo se oculta pero se
-conserva el valor que ya tuviera la boleta).
+conserva el valor que ya tuviera la boleta) y las dimensiones de impresión de cada tipo.
 """
 
 from ... import catalogo, config
@@ -13,6 +13,8 @@ from ...services import PricingService
 from ..componentes import texto
 from ..variables import Variable
 from .base import PhaseSection, PATRON_DECIMAL
+
+AYUDA_DIMENSIONES = "Ancho × fondo × alto"
 
 
 class Phase2Revision(PhaseSection):
@@ -36,11 +38,24 @@ class Phase2Revision(PhaseSection):
 
         if config.USAR_TIPO_IMPRESORA:
             row = self.new_row()
-            self.label(row, 0, "TIPO DE IMPRESORA", "Dónde se debe imprimir")
+            self.label(row, 0, "TIPO DE IMPRESORA", "Dónde se debe imprimir\n" + AYUDA_DIMENSIONES)
             self.radio_group(self.cell(row, 1, colspan=3), 'Tipo_Impresora',
-                             catalogo.opciones_tipo_impresora(), item_width=150)
+                             catalogo.opciones_tipo_impresora(), per_row=3, item_width=240,
+                             labels={tipo: self._tipo_con_dimensiones(tipo) for tipo in config.TIPOS_IMPRESORA})
         else:
             self.vars['Tipo_Impresora'] = Variable()
+            con_medidas = [self._tipo_con_dimensiones(tipo) for tipo in config.TIPOS_IMPRESORA
+                           if catalogo.dimensiones_texto(tipo)]
+            if con_medidas:
+                row = self.new_row()
+                self.label(row, 0, "DIMENSIONES", AYUDA_DIMENSIONES)
+                self.poner(texto("\n".join(con_medidas)), row, 1, colspan=3)
+
+    @staticmethod
+    def _tipo_con_dimensiones(tipo):
+        """'MK4S (250 × 210 × 220 mm)', o solo el tipo si no tiene dimensiones."""
+        medidas = catalogo.dimensiones_texto(tipo)
+        return f"{tipo} ({medidas})" if medidas else tipo
 
     def problemas(self):
         # Valores viejos ya guardados no pasan por la restricción de teclado.

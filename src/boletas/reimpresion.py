@@ -45,6 +45,17 @@ def puede_reimprimir(fase):
     return fase in config.FASES_PUEDEN_REIMPRIMIR
 
 
+def texto_motivo(opcion, detalle=''):
+    """Motivo que se guarda: 'Se quebró al despegarla: la base' (opción + detalle).
+
+    Con `config.MOTIVO_OTRO` es solo lo escrito ('' si falta, que no se acepta).
+    """
+    detalle = detalle.strip()
+    if opcion == config.MOTIVO_OTRO:
+        return detalle
+    return f"{opcion}: {detalle}" if detalle else opcion
+
+
 def nueva_entrada(datos, motivo, operador, fase_origen, ahora=None):
     """Arma la entrada que archiva el intento actual antes de reimprimir.
 

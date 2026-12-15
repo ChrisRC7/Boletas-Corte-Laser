@@ -154,7 +154,8 @@ class _Manejador(BaseHTTPRequestHandler):
     def _get(self, ruta, consulta):
         repo = self.server.repo
         if ruta == protocolo.RUTA_SALUD:
-            return {"version": protocolo.VERSION, "configuracion": True, "semestres": True, "apertura": True}
+            return {"version": protocolo.VERSION, "configuracion": True, "semestres": True, "apertura": True,
+                    "autorizado": True}
         if ruta == protocolo.RUTA_ESTADO:
             return repo.estado()
         if ruta == protocolo.RUTA_SEMESTRES:

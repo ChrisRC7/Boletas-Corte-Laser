@@ -1,6 +1,7 @@
 """Botón «↩ Regresar a Impresión» (Despegado y Entrega).
 
-Abre un diálogo que pide el operador y el **motivo** (obligatorio) y, al
+Abre un diálogo que pide el operador y el **motivo** (obligatorio: uno de
+`config.MOTIVOS_REIMPRESION`, con un detalle opcional, u «Otro») y, al
 confirmar:
 
 1. Archiva el intento actual en la lista de reimpresiones de la fase de
@@ -56,9 +57,11 @@ def _abrir_dialogo(section):
     operador_actual = form.vars.get(f'F{section.index + 1}_Operador')
     registro = pedir_registro(
         form, "Regresar a Impresión", operador_actual.get().strip() if operador_actual else '',
-        "Motivo de la reimpresión", "Queda guardado en la boleta y en el historial; no se puede eliminar.",
+        "Motivo de la reimpresión", "Queda guardado en la boleta y en el historial; no se puede eliminar.\n"
+        "El estudiante lo ve en el portal.",
         "Regresar a Impresión", "peligro",
-        falta_texto="Escriba el motivo de la reimpresión.", falta_operador="Indique el operador.")
+        falta_texto="Escriba el motivo de la reimpresión.", falta_operador="Indique el operador.",
+        opciones=config.MOTIVOS_REIMPRESION)
     if registro is None:
         return
     operador, motivo = registro

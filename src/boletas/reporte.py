@@ -49,7 +49,7 @@ FORMATO_FECHA = 'DD/MM/YYYY'
 ETIQUETAS = {
     'ID Boleta': 'Boleta', 'Fase Actual': 'Fase actual', 'Carrera': 'Carrera',
     'Uso_Detalle': 'Curso / Evento', 'Observaciones_Usuario': 'Observaciones del usuario',
-    'Material_Otro_Detalle': 'Otro material', 'Autoriza_Recoger': 'Autoriza a recoger',
+    'Material_Otro_Detalle': 'Otro material',
     'Precio': 'Precio (₡)', 'Confirmacion_Usuario': 'Confirmación del usuario',
     'F3_Envio_Correo': 'Correo de inicio enviado', 'Fallo_Lista': 'N.º de fallos',
     'Reimpresiones': 'N.º de reimpresiones',

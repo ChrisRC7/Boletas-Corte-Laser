@@ -22,9 +22,9 @@ _Última revisión: 2026-12-15._
 
 | # | Fase | Campos clave |
 |---|------|--------------|
-| 1 | Recepción | operador, fecha/hora, nombre del usuario, cuenta, carrera, carné, teléfono, uso (+detalle), pieza, **color del filamento**, observaciones, copias, material, resolución, relleno |
-| 2 | Revisión y Preparación | gramos de material, tiempo de impresión, **precio** (= g de una pieza × `PRECIO_POR_GRAMO` (50 ₡) × piezas, con piezas = copias + 1), **tipo de impresora** (MK4S / Core One Plus / Cualquiera) |
-| 3 | Impresión | confirmación del usuario (botón ✉ solicitar autorización), impresora (solo del tipo pedido), envío de correo (botón ✉ inicio), **lista de fallos** con fecha/hora/operador (solo se agregan, no se eliminan; JSON en `Fallo_Lista`), **notas de impresión**, **reimpresiones** (solo lectura; JSON en `Reimpresiones`) |
+| 1 | Recepción | operador, fecha/hora, nombre del usuario, cuenta, carrera, carné, teléfono, uso (+detalle), pieza, **color del filamento**, observaciones, copias, material, resolución, relleno, persona autorizada a recoger (identificación y nombre) |
+| 2 | Revisión y Preparación | gramos de material, tiempo de impresión, **precio** (= g de una pieza × `PRECIO_POR_GRAMO` (50 ₡) × piezas, con piezas = copias + 1), **tipo de impresora** (MK4S / Core One Plus / XL / Cualquiera) con sus dimensiones |
+| 3 | Impresión | **filamento** (material y color de la Recepción, solo lectura), confirmación del usuario (botón ✉ solicitar autorización), impresora (solo del tipo pedido), envío de correo (botón ✉ inicio), **lista de fallos** con fecha/hora/operador (solo se agregan, no se eliminan; JSON en `Fallo_Lista`), **notas de impresión**, **reimpresiones** (solo lectura; JSON en `Reimpresiones`) |
 | 4 | Despegado de Piezas | observaciones, ¿imprimió bien?, **verificar la cantidad de piezas** (`F4_Piezas_Verificadas`; el texto dice cuántas: original + copias), correo (botón ✉ finalización), botón ↩ Regresar a Impresión |
 | 5 | Entrega de Piezas | verificación de cobro, recibido conforme, botón ↩ Regresar a Impresión |
 | 6 | Cancelación | motivo de cancelación |
@@ -66,7 +66,7 @@ _Última revisión: 2026-12-15._
   máx(fase más avanzada alcanzada, fase detectada por operadores), así volver
   atrás no retrocede la boleta. Al abrir se respeta la `Fase Actual` guardada
   si las fases previas están completas.
-- Tiempo de impresión (Revisión): dos campos (horas/minutos) que se guardan
+- Tiempo de impresión (Revisión): tres campos (días/horas/minutos) que se guardan
   juntos en `Tiempo_Impresion_HHMM` como `H:MM` (`PhaseSection.duration_field`).
 - Columnas nuevas de `config.COLUMNAS`: el repositorio las añade a la tabla al
   arrancar (`ALTER TABLE`), así una base de datos vieja sigue sirviendo.
@@ -257,7 +257,7 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
 - Módulo `src/boletas/prusaslicer.py` (sin UI) y botón en
   `ui/importar_slicer.py`. El botón solo está en la Recepción y llena material
   (`filament_type`), resolución (`layer_height`) y relleno (`fill_density`),
-  más los gramos y el tiempo de la Revisión (variables compartidas del
+  más los gramos, el tiempo y el tipo de impresora (`printer_model`) de la Revisión (variables compartidas del
   formulario). La Revisión ya no tiene botón propio.
 - La conversión a opciones de la boleta está en `catalogo.material_desde_slicer`
   (FLEX → «Flex (TPU)» por coincidir con una palabra; desconocido → «Otro» con
@@ -530,6 +530,27 @@ Chris eligió qué corregir de la lista de hallazgos. **Hecho:**
 arranca con `--detras-de-proxy` sin tener proxy, así que el límite de consultas
 se evita falseando `X-Forwarded-For`; permisos de `datos/`; SSH con contraseña;
 registro de cada `/estado`; aislamiento en systemd; respaldos fuera de la Jetson.
+
+## Cambios pedidos por audio (2026-12-15)
+
+- **Autorizado a recoger:** `Autoriza_Recoger` es ahora solo el nombre y la columna
+  nueva `Autoriza_Identificacion` guarda el carné o la cédula. No se migraron las
+  boletas viejas (tienen los dos datos juntos): la búsqueda «Autorizado»
+  (`config.COLUMNAS_AUTORIZADO`) mira las dos columnas e ignora guiones. La
+  identificación es opcional. El autocompletado nunca pisa un nombre escrito a mano.
+- **Motivos de reimpresión:** `config.MOTIVOS_REIMPRESION` (compartido, editable) +
+  `MOTIVO_OTRO`; se guardan como texto («motivo: detalle») en el mismo JSON.
+- **Servidor anterior:** `/salud` trae `"autorizado"`. Sin él, `RepositorioRemoto`
+  no guarda una boleta con identificación (el servidor la descartaría sin avisar)
+  y no envía los motivos ni las dimensiones. **Actualizar primero la Jetson.**
+- **Dimensiones de impresión:** `config.DIMENSIONES_IMPRESORA` (tipo → [X, Y, Z] en mm,
+  compartido), por tipo y no por máquina. Se editan junto a los tipos y se muestran
+  en la Revisión (`catalogo.dimensiones_texto`). Solo informan: no se comprueba que
+  la pieza quepa.
+- **Tipo de impresora desde PrusaSlicer:** `catalogo.tipo_desde_slicer(printer_model)`.
+  La Core One y la Core One+ son ambas `COREONE`; las XL (`XL5IS`, `XLP2T`...) van a
+  «XL»; `COREONEL` e INDX no corresponden a ningún tipo. No cuentan «Prusa» ni lo
+  escrito entre paréntesis en el nombre del tipo.
 
 ## Notas de diseño para lo que viene
 

@@ -1,6 +1,8 @@
 """Fase 3: Impresión.
 
-Muestra en qué tipo de impresora hay que imprimir (lo decide la Revisión) y
+Muestra el material y el color elegidos en la Recepción (solo lectura, para
+comprobar el filamento sin devolverse) y en qué tipo de impresora hay que
+imprimir (lo decide la Revisión), y
 solo deja elegir impresoras activas de ese tipo. Registra la impresora usada, una lista de fallos de impresión (guardada como
 JSON en la columna `Fallo_Lista`) y notas libres sobre la impresión.
 
@@ -54,6 +56,15 @@ class Phase3Impresion(PhaseSection):
         confirmacion.poner(boton_correo(self, correos.AUTORIZACION, "✉  Solicitar autorización",
                                         al_abrir=self._marcar_confirmacion_por_correo),
                            columna=len(config.CONFIRMACION_OPTIONS))
+
+        # Filamento elegido en la Recepción (solo lectura): se confunden colores
+        # parecidos, como Silver y Silver Silk, si no se tiene a la vista.
+        row = self.new_row()
+        self.label(row, 0, "FILAMENTO", "Material y color\n(se eligen en la Recepción)")
+        self.filamento_label = self.poner(texto("", "destacado"), row, 1, colspan=3, estirar=False)
+        for clave in ('Material', 'Material_Otro_Detalle', 'Color_Filamento'):
+            self.vars[clave].observar(self._actualizar_filamento)
+        self._actualizar_filamento()
 
         # Tipo de impresora pedido en la Revisión (solo lectura).
         row = self.new_row()
@@ -122,6 +133,11 @@ class Phase3Impresion(PhaseSection):
             self._refrescar_lista_fallos()
         self.reimpresiones = reimpresion.leer(boleta_data.get('Reimpresiones', ''))
         self._refrescar_reimpresiones()
+
+    # --- Filamento --------------------------------------------------------
+    def _actualizar_filamento(self):
+        datos = {clave: self.vars[clave].get() for clave in ('Material', 'Material_Otro_Detalle', 'Color_Filamento')}
+        self.filamento_label.setText(" · ".join(catalogo.filamento_de(datos)))
 
     # --- Tipo de impresora ------------------------------------------------
     def _actualizar_tipo(self):
