@@ -15,11 +15,11 @@ RESOLUCION = 300
 # Medidas en milímetros. Los márgenes son los mínimos habituales de una impresora.
 MARGEN_X, MARGEN_Y = 8, 7
 ALTO_TITULO, ALTO_ENCABEZADO = 7.5, 6
-ANCHO_NUMERO = 42
+ANCHO_NUMERO = 18
 
 
-def generar(ruta, hojas, codigos):
-    """Escribe el PDF con las páginas de `hoja_firmas.paginas` y sus `hoja_firmas.codigos`. Lanza OSError si no puede."""
+def generar(ruta, hojas):
+    """Escribe el PDF con las páginas de `hoja_firmas.paginas`. Lanza OSError si no puede."""
     pdf = QPdfWriter(ruta)
     pdf.setResolution(RESOLUCION)
     pdf.setPageLayout(QPageLayout(QPageSize(QPageSize.Letter), QPageLayout.Portrait, QMarginsF(0, 0, 0, 0)))
@@ -31,12 +31,12 @@ def generar(ruta, hojas, codigos):
         for indice, boletas in enumerate(hojas):
             if indice:
                 pdf.newPage()
-            _dibujar_pagina(pintor, pdf, boletas, codigos)
+            _dibujar_pagina(pintor, pdf, boletas)
     finally:
         pintor.end()
 
 
-def _dibujar_pagina(pintor, pdf, boletas, codigos):
+def _dibujar_pagina(pintor, pdf, boletas):
     mm = RESOLUCION / 25.4
     ancho, alto = pdf.width() / mm, pdf.height() / mm
 
@@ -59,11 +59,11 @@ def _dibujar_pagina(pintor, pdf, boletas, codigos):
     pintor.setPen(QColor("black"))
     titulo = zona(izquierda, MARGEN_Y, ancho_tabla, ALTO_TITULO - 1.5)
     escribir(titulo, "LAIMI · Hoja de firmas", 13, True, Qt.AlignLeft)
-    escribir(titulo, f"Boletas {boletas[0]} a {boletas[-1]}", 11, True, Qt.AlignRight)
+    escribir(titulo, f"Boletas {boletas[0]:03d} a {boletas[-1]:03d}", 11, True, Qt.AlignRight)
 
     pintor.fillRect(zona(izquierda, tope, ancho_tabla, ALTO_ENCABEZADO), QColor("#E3E7EC"))
     filas = [(hoja_firmas.COLUMNAS, tope, ALTO_ENCABEZADO, 10)]
-    filas += [((codigos[boleta], "", ""), tope + ALTO_ENCABEZADO + i * alto_fila, alto_fila, 10.5)
+    filas += [((f"{boleta:03d}", "", ""), tope + ALTO_ENCABEZADO + i * alto_fila, alto_fila, 12)
               for i, boleta in enumerate(boletas)]
     pintor.setPen(QPen(QColor("black"), 0.2 * mm))
     for textos, y, alto_celda, tamano in filas:

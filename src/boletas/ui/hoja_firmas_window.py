@@ -19,9 +19,8 @@ class HojaFirmasWindow(Ventana):
 
     def __init__(self, parent_app):
         super().__init__(parent_app, TITULO, 560, 330, min_ancho=500, min_alto=300)
-        self.repo = parent_app.repo
         try:
-            siguiente = self.repo.get_next_id()
+            siguiente = parent_app.repo.get_next_id()
         except ErrorDatos:
             siguiente = 1  # Solo es la sugerencia inicial: la hoja no necesita los datos.
         self._construir(hoja_firmas.inicio_sugerido(siguiente))
@@ -94,12 +93,7 @@ class HojaFirmasWindow(Ventana):
         if not ruta:
             return
         try:
-            boletas = self.repo.all()
-        except ErrorDatos as error:
-            boletas = []
-            dialogos.aviso(self, TITULO, f"{error}\n\nLa hoja saldrá con el carné en blanco en todas las boletas.")
-        try:
-            hoja_firmas_pdf.generar(ruta, paginas, hoja_firmas.codigos(paginas, boletas))
+            hoja_firmas_pdf.generar(ruta, paginas)
         except OSError as error:
             dialogos.error(self, TITULO, f"No se pudo generar el PDF: {error}.")
             return
