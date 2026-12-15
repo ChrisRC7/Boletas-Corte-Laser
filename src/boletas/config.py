@@ -53,6 +53,9 @@ PRECIO_POR_GRAMO = 50
 # Gramos de material que trae un rollo de filamento (para el orden de impresión).
 GRAMOS_POR_ROLLO = 1000
 
+# Filas de cada página de la hoja de firmas (PDF tamaño carta; con 50, unos 5 mm cada una).
+BOLETAS_POR_HOJA_FIRMAS = 50
+
 # --- Portal web de seguimiento (estudiantes) -------------------------------
 # Página donde cada estudiante consulta, con su carné, el estado y el historial
 # de sus impresiones desde el teléfono o la computadora (ver `boletas/web/`).

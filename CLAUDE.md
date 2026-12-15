@@ -121,6 +121,8 @@ src/boletas/web/estatico/   → index.html, estilos.css, app.js (vanilla, todo c
 src/boletas/ui/main_window.py → App: ventana principal (controlador)
 src/boletas/ui/listado.py   → ListadoBoletas: búsqueda, filtro por fase, tabla y actualización automática (semestre actual o cerrado)
 src/boletas/ui/semestres_window.py · consulta_semestre.py → cerrar el semestre (con contraseña) y consultar los anteriores
+src/boletas/hoja_firmas.py  → rango y reparto en páginas de la hoja de firmas (sin UI)
+src/boletas/ui/hoja_firmas_window.py · hoja_firmas_pdf.py → elegir el rango de boletas y dibujar el PDF (QPdfWriter)
 src/boletas/ui/exportar.py  → exportar_reporte(): guardar como + reporte.generar, para cualquier repositorio
 src/boletas/ui/menu_boton.py → botón «Texto ▾» que agrupa acciones (Herramientas, Vista) y menús de clic derecho
 src/boletas/ui/componentes.py → piezas comunes: Ventana (secundaria, no modal), encabezado, barra de botones, boton(), texto(), tamaño según la pantalla

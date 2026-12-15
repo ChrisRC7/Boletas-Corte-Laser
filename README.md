@@ -91,6 +91,12 @@ desplazarse a las columnas de la derecha.
   el filtro y la boleta elegida. Si se pierde la conexión, lo dice la barra
   inferior y se reintenta sola. (El tiempo es `SEGUNDOS_ACTUALIZACION` en
   `config.py`.)
+- **Herramientas ▾ → 📄 Hoja de firmas (PDF)**: hoja tamaño carta para firmar a
+  mano, con tres columnas: **n.º de boleta**, **firma de autorización
+  (correo)** —la autorización también puede darse por correo— y **firma de
+  recibido**. Se elige desde qué boleta hasta cuál (pueden ser números que aún
+  no se han usado; se sugiere la página de la próxima boleta) y se genera un PDF
+  con las páginas necesarias, de 50 boletas cada una.
 - **Semestres** (ver [🎓 Semestres](#-semestres)): guardar las boletas con un
   nombre, empezar de cero y consultar o exportar las anteriores.
 - **↩ Regresar a Impresión** (en el Despegado y la Entrega): devuelve la pieza
@@ -402,6 +408,7 @@ Boletas Corte Laser/
     │   ├── repositorio_base.py # Interfaz común de los repositorios y consultas derivadas
     │   ├── repositorio_remoto.py # Repositorio que habla con el servidor de la Jetson (HTTP)
     │   ├── repositorio_archivado.py # Boletas de un semestre cerrado (solo lectura)
+    │   ├── hoja_firmas.py     # Páginas de la hoja de firmas (50 boletas cada una)
     │   ├── semestres.py       # Semestres cerrados: copia verificada de las boletas en semestres/
     │   ├── servidor.py        # Servidor de boletas (corre en la Jetson; dueño de la base SQLite)
     │   ├── protocolo.py       # Rutas y versión del protocolo servidor <-> app
@@ -439,6 +446,8 @@ Boletas Corte Laser/
     │       ├── listado.py     # Listado de boletas: búsqueda, filtros, tabla y actualización automática
     │       ├── semestres_window.py # Cerrar el semestre y elegir uno anterior
     │       ├── consulta_semestre.py # Consulta de un semestre cerrado (solo lectura)
+    │       ├── hoja_firmas_window.py # Elegir el rango de boletas de la hoja de firmas
+    │       ├── hoja_firmas_pdf.py # Dibuja la hoja de firmas en PDF
     │       ├── exportar.py    # Guardar el reporte de Excel de cualquier semestre
     │       ├── boleta_form.py # Orquestador del formulario (arma secciones, navega, guarda)
     │       ├── config_window.py # Ventana de Configuración

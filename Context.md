@@ -469,6 +469,16 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
   el semestre actual; el autocompletado con boletas anteriores empieza vacío
   cada semestre (queda el AD). No hay opción de reabrir un semestre.
 
+## Hoja de firmas en PDF (2026-12-15, v1.2.0)
+
+- **Pedido de Chris:** Herramientas ▾ → 📄 Hoja de firmas. Tres columnas (n.º
+  de boleta, «Firma de autorización (correo)» porque también puede darse por
+  correo, y recibido), 50 boletas por página carta
+  (`config.BOLETAS_POR_HOJA_FIRMAS`) y rango «desde/hasta» libre.
+- `hoja_firmas.py` reparte los números; `ui/hoja_firmas_pdf.py` dibuja con
+  `QPdfWriter` (sin dependencias nuevas). No lee boletas: solo sugiere la
+  página de la próxima. Máximo 2000 boletas por PDF.
+
 ## Notas de diseño para lo que viene
 
 - **Repositorios:** la interfaz pública está en `repositorio_base.RepositorioBase`

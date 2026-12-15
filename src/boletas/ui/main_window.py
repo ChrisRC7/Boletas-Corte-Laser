@@ -5,7 +5,7 @@ el acceso a datos en el repositorio, el listado en `ListadoBoletas` (búsqueda,
 filtros y actualización automática) y la edición en `BoletaForm`. No conoce
 detalles de la base de datos. También abre la Configuración, el Orden de
 impresión del día, el Historial de impresiones y demanda de material, los
-Semestres, y exporta el reporte en Excel.
+Semestres y la Hoja de firmas, y exporta el reporte en Excel.
 
 `ejecutar()` crea la aplicación de Qt, aplica el tema y muestra esta ventana.
 """
@@ -28,6 +28,7 @@ from .componentes import Ventana, ajustar_a_pantalla, barra_botones, boton, sepa
 from .config_window import ConfigWindow
 from .exportar import exportar_reporte
 from .historial_window import HistorialWindow
+from .hoja_firmas_window import HojaFirmasWindow
 from .listado import ListadoBoletas
 from .menu_boton import MenuBoton
 from .plan_window import PlanWindow
@@ -143,6 +144,7 @@ class App(QMainWindow):
         herramientas = MenuBoton("Herramientas", [
             ("📋  Orden de impresión del día", self.open_plan_window),
             ("🕘  Historial y demanda de material", self.open_historial_window),
+            ("📄  Hoja de firmas (PDF)…", self.open_hoja_firmas_window),
             ("📊  Exportar reporte a Excel…", lambda: exportar_reporte(self, self.repo)),
             None,
             ("🎓  Semestres: cerrar y consultar anteriores…", self.open_semestres_window),
@@ -229,6 +231,9 @@ class App(QMainWindow):
 
     def open_plan_window(self):
         PlanWindow(self, PlanificadorService(self.repo)).mostrar()
+
+    def open_hoja_firmas_window(self):
+        HojaFirmasWindow(self).mostrar()
 
     def open_semestres_window(self):
         SemestresWindow(self).mostrar()

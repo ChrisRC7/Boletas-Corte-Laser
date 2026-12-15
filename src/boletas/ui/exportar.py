@@ -38,11 +38,16 @@ def exportar_reporte(padre, repo, nombre=None):
     except OSError as error:
         dialogos.error(padre, "Reporte", f"No se pudo guardar el reporte: {error}")
         return
-    if sys.platform == "win32" and dialogos.confirmar(
-            padre, "Reporte", f"Reporte guardado en:\n{ruta}\n\n¿Abrirlo ahora?"):
+    ofrecer_abrir(padre, "Reporte", "Reporte guardado", ruta)
+
+
+def ofrecer_abrir(padre, titulo, guardado, ruta):
+    """Avisa dónde quedó un archivo recién creado y, en Windows, ofrece abrirlo."""
+    mensaje = f"{guardado} en:\n{ruta}"
+    if sys.platform != "win32":
+        dialogos.info(padre, titulo, mensaje)
+    elif dialogos.confirmar(padre, titulo, f"{mensaje}\n\n¿Abrir el archivo ahora?"):
         try:
             os.startfile(ruta)
         except OSError as error:
-            dialogos.error(padre, "Reporte", f"No se pudo abrir el reporte: {error}")
-    elif sys.platform != "win32":
-        dialogos.info(padre, "Reporte", f"Reporte guardado en:\n{ruta}")
+            dialogos.error(padre, titulo, f"No se pudo abrir el archivo: {error}")
