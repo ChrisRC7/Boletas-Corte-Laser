@@ -1,8 +1,8 @@
 """Dibuja la hoja de firmas en un PDF tamaño carta (Qt, sin dependencias nuevas).
 
-Cada página lleva título, rango de boletas, la tabla de tres columnas
-(`hoja_firmas.COLUMNAS`) y el número de página. Las páginas van siempre
-completas y las filas se reparten todo el alto libre, para que quepan las firmas.
+Cada página lleva título, rango de boletas y la tabla de tres columnas
+(`hoja_firmas.COLUMNAS`). No lleva número de página: las hojas se imprimen en
+tandas y se confundirían; las ordena el rango. Las páginas van siempre completas y las filas se reparten todo el alto libre, para que quepan las firmas.
 """
 
 from PySide6.QtCore import QMarginsF, QRectF, Qt
@@ -28,15 +28,15 @@ def generar(ruta, hojas):
     if not pintor.begin(pdf):
         raise OSError(f"no se pudo escribir '{ruta}'. Si ese PDF está abierto, ciérrelo y vuelva a intentarlo")
     try:
-        for numero, boletas in enumerate(hojas, 1):
-            if numero > 1:
+        for indice, boletas in enumerate(hojas):
+            if indice:
                 pdf.newPage()
-            _dibujar_pagina(pintor, pdf, boletas, f"Página {numero} de {len(hojas)}")
+            _dibujar_pagina(pintor, pdf, boletas)
     finally:
         pintor.end()
 
 
-def _dibujar_pagina(pintor, pdf, boletas, pagina):
+def _dibujar_pagina(pintor, pdf, boletas):
     mm = RESOLUCION / 25.4
     ancho, alto = pdf.width() / mm, pdf.height() / mm
 
@@ -59,8 +59,7 @@ def _dibujar_pagina(pintor, pdf, boletas, pagina):
     pintor.setPen(QColor("black"))
     titulo = zona(izquierda, MARGEN_Y, ancho_tabla, ALTO_TITULO - 1.5)
     escribir(titulo, "LAIMI · Hoja de firmas", 13, True, Qt.AlignLeft)
-    escribir(titulo, f"Boletas {boletas[0]} a {boletas[-1]}", 11, True)
-    escribir(titulo, pagina, 9, alineacion=Qt.AlignRight)
+    escribir(titulo, f"Boletas {boletas[0]} a {boletas[-1]}", 11, True, Qt.AlignRight)
 
     pintor.fillRect(zona(izquierda, tope, ancho_tabla, ALTO_ENCABEZADO), QColor("#E3E7EC"))
     filas = [(hoja_firmas.COLUMNAS, tope, ALTO_ENCABEZADO, 10)]
