@@ -484,8 +484,12 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
   correo, y recibido). Al principio, 50 boletas por página y rango libre; desde el
   2026-12-15 (pedido de Chris) **30 por página** (`config.BOLETAS_POR_HOJA_FIRMAS`),
   filas de ~8 mm y solo páginas completas: se elige la primera boleta y cuántas hojas.
+- **Código NNN-carné-NN** (pedido de Chris, 2026-12-15): `repositorio_base.nombre_pieza`
+  lo usan el nombre del archivo y la hoja de firmas. Al crear una boleta lo genera el
+  servidor, así que la Jetson también debe tener esta versión. Las boletas ya
+  guardadas conservan su nombre de archivo.
 - `hoja_firmas.py` reparte los números; `ui/hoja_firmas_pdf.py` dibuja con
-  `QPdfWriter` (sin dependencias nuevas). No lee boletas: solo sugiere la
+  `QPdfWriter` (sin dependencias nuevas). Lee las boletas solo para el código; sugiere la
   página de la próxima. Máximo 20 hojas por PDF (`hoja_firmas.MAXIMO_HOJAS`).
 
 ## Velocidad con el servidor de la Jetson (2026-12-15, v1.2.1)

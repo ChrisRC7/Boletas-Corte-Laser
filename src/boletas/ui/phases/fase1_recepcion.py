@@ -20,6 +20,7 @@ Registra los datos del usuario y de la pieza. Tiene lógica propia:
 
 from ... import catalogo, config, cursos
 from ...directorio_ad import es_carne, es_correo, es_cuenta, normalizar_cuenta
+from ...repositorio_base import nombre_pieza
 from ..componentes import texto
 from ..desplegable import DesplegableFiltrable
 from ..enlaces import al_perder_foco, enlazar_combo
@@ -360,12 +361,12 @@ class Phase1Recepcion(PhaseSection):
 
     # --- Nombre del archivo ------------------------------------------------
     def _nombre_archivo(self, boleta_id):
-        """'<boleta>-<carné>-<n.º de impresión del usuario>', o None sin carné."""
+        """'NNN-carné-NN' (ver `nombre_pieza`), o None sin carné."""
         carne = self.vars['Carné'].get().strip()
         if not carne:
             return None
         numero = self.form.parent_app.numero_impresion(carne, boleta_id)
-        return f"{boleta_id}-{carne}-{numero}"
+        return nombre_pieza(boleta_id, carne, numero)
 
     def _update_part_name(self, forzar=False):
         """Genera el nombre del archivo cuando cambia el carné (o está vacío).

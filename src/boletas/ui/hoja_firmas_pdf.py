@@ -15,11 +15,11 @@ RESOLUCION = 300
 # Medidas en milímetros. Los márgenes son los mínimos habituales de una impresora.
 MARGEN_X, MARGEN_Y = 8, 7
 ALTO_TITULO, ALTO_ENCABEZADO = 7.5, 6
-ANCHO_NUMERO = 18
+ANCHO_NUMERO = 42
 
 
-def generar(ruta, hojas):
-    """Escribe el PDF con las páginas de `hoja_firmas.paginas`. Lanza OSError si no puede."""
+def generar(ruta, hojas, codigos):
+    """Escribe el PDF con las páginas de `hoja_firmas.paginas` y sus `hoja_firmas.codigos`. Lanza OSError si no puede."""
     pdf = QPdfWriter(ruta)
     pdf.setResolution(RESOLUCION)
     pdf.setPageLayout(QPageLayout(QPageSize(QPageSize.Letter), QPageLayout.Portrait, QMarginsF(0, 0, 0, 0)))
@@ -31,12 +31,12 @@ def generar(ruta, hojas):
         for indice, boletas in enumerate(hojas):
             if indice:
                 pdf.newPage()
-            _dibujar_pagina(pintor, pdf, boletas)
+            _dibujar_pagina(pintor, pdf, boletas, codigos)
     finally:
         pintor.end()
 
 
-def _dibujar_pagina(pintor, pdf, boletas):
+def _dibujar_pagina(pintor, pdf, boletas, codigos):
     mm = RESOLUCION / 25.4
     ancho, alto = pdf.width() / mm, pdf.height() / mm
 
@@ -63,7 +63,7 @@ def _dibujar_pagina(pintor, pdf, boletas):
 
     pintor.fillRect(zona(izquierda, tope, ancho_tabla, ALTO_ENCABEZADO), QColor("#E3E7EC"))
     filas = [(hoja_firmas.COLUMNAS, tope, ALTO_ENCABEZADO, 10)]
-    filas += [((str(boleta), "", ""), tope + ALTO_ENCABEZADO + i * alto_fila, alto_fila, 12)
+    filas += [((codigos[boleta], "", ""), tope + ALTO_ENCABEZADO + i * alto_fila, alto_fila, 10.5)
               for i, boleta in enumerate(boletas)]
     pintor.setPen(QPen(QColor("black"), 0.2 * mm))
     for textos, y, alto_celda, tamano in filas:
