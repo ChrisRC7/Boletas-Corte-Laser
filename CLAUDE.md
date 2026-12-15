@@ -69,6 +69,7 @@ cd src && python -m PyInstaller --onefile --windowed --noupx --icon boletas/ui/r
 
 # Servidor de boletas (en la Jetson, Python 3.6.9): ver README, «Servidor de boletas en la Jetson»
 ~/Desktop/Programas/Boletas-Corte-Laser/jetson/iniciar_servidor.sh
+# Portal de estudiantes (en la Jetson, python3.8): mismo directorio, iniciar_portal.sh
 ```
 
 No hay suite de tests ni linter configurado. `services.py`, `repository.py` y
@@ -96,7 +97,7 @@ src/boletas/repositorio_base.py → RepositorioBase (interfaz común) + consulta
 src/boletas/repositorio_remoto.py → RepositorioRemoto: misma interfaz vía HTTP al servidor de la Jetson (urllib)
 src/boletas/servidor.py     → servidor HTTP de boletas para la Jetson (solo stdlib, Python 3.6), dueño único de la base SQLite
 src/boletas/protocolo.py    → rutas, cabecera de clave y versión compartidas por servidor y cliente
-jetson/                     → iniciar_servidor.sh y boletas-servidor.service (systemd)
+jetson/                     → iniciar_servidor.sh / boletas-servidor.service (boletas, 8765) e iniciar_portal.sh / laimi-portal.service (portal, 8766)
 src/boletas/excel_antiguo.py → lee el Excel de versiones anteriores para importarlo una vez (sin UI)
 src/boletas/metricas.py     → totales y desgloses de las boletas para el reporte (sin UI)
 src/boletas/reporte.py      → reporte en Excel con resumen, gráficos y detalle (openpyxl, sin UI)

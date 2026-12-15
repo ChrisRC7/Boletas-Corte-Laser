@@ -1,0 +1,22 @@
+# Servicio systemd: arranca el portal web de los estudiantes al encender la
+# Jetson y lo reinicia si se cae. Instalar (una vez, con sudo):
+#   sudo cp laimi-portal.service /etc/systemd/system/
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now laimi-portal
+# Ver estado y registro:
+#   systemctl status laimi-portal
+#   journalctl -u laimi-portal -f
+[Unit]
+Description=Portal de seguimiento de impresiones para estudiantes (LAIMI)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=laimi
+ExecStart=/home/laimi/Desktop/Programas/Boletas-Corte-Laser/jetson/iniciar_portal.sh
+Restart=on-failure
+RestartSec=5
+Environment=PYTHONIOENCODING=utf-8
+
+[Install]
+WantedBy=multi-user.target

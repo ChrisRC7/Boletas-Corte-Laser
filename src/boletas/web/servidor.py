@@ -1,7 +1,7 @@
 """Arranque del portal de seguimiento y opciones de la línea de comandos.
 
     python web.py                         # puerto y base de datos de config.py / configuracion.json
-    python web.py --puerto 8000 --db /srv/laimi/control_impresiones.db
+    python web.py --puerto 8000 --db ../datos/control_impresiones.db
     python web.py --detras-de-proxy       # si se publica con un túnel o proxy (Cloudflare, nginx...)
 
 Si `waitress` está instalado se usa como servidor (más robusto); si no, el

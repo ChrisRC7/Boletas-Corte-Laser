@@ -247,7 +247,7 @@ EN CURSO
 
 Se actualiza sola cada minuto mientras está abierta, tiene modo claro y oscuro,
 **Recordar en este dispositivo** guarda el carné en el teléfono y se puede
-agregar a la pantalla de inicio. Un enlace `http://<servidor>:8080/#<carné>`
+agregar a la pantalla de inicio. Un enlace `http://<servidor>:8766/#<carné>`
 abre directamente las impresiones de ese carné.
 
 **Qué estado se muestra** (lo decide `seguimiento.py`):
@@ -274,7 +274,7 @@ abre en **modo de solo lectura**: el portal no puede modificar ni crear nada.
 ```bash
 cd src
 python web.py                                        # base de datos de configuracion.json / config.py
-python web.py --db ../datos/control_impresiones.db --puerto 8080
+python web.py --db ../datos/control_impresiones.db --puerto 8766
 python web.py --help                                 # todas las opciones
 ```
 
@@ -283,12 +283,12 @@ python web.py --help                                 # todas las opciones
   (`python3 -m pip install waitress`, opcional) se usa como servidor, que es más
   robusto; si no, el de la biblioteca estándar.
 - Al arrancar muestra las direcciones donde quedó (p. ej.
-  `http://192.168.1.50:8080/`). `http://<servidor>:8080/api/salud` responde
+  `http://192.168.1.50:8766/`). `http://<servidor>:8766/api/salud` responde
   `{"ok": true}` si puede leer la base de datos.
 - Debe leer **la misma base de datos** que usan las PCs del laboratorio: la del
   [servidor de boletas](#-servidor-de-boletas-en-la-jetson), que está en la
   carpeta `datos/` de la Jetson. Los dos pueden correr a la vez (puertos 8765 y
-  8080): el portal solo lee. Si al arrancar no la encuentra, el portal sigue
+  8766): el portal solo lee. Si al arrancar no la encuentra, el portal sigue
   funcionando y responde «no disponible» hasta que se pueda leer.
 - `configuracion.json` (la de ⚙ Configuración) se lee del directorio desde
   donde se ejecuta, o de la ruta de `--configuracion`. Puerto, límite de
@@ -300,24 +300,12 @@ python web.py --help                                 # todas las opciones
 > boletas pero no para el portal: use `python3.8`, que ya está instalado (si
 > faltara, `sudo apt install python3.8`).
 
-```ini
-# /etc/systemd/system/laimi-portal.service
-[Unit]
-Description=Portal de seguimiento de impresiones (LAIMI)
-After=network-online.target
-Wants=network-online.target
-
-[Service]
-User=laimi
-WorkingDirectory=/home/laimi/Desktop/Programas/Boletas-Corte-Laser/src
-ExecStart=/usr/bin/python3.8 web.py --db /home/laimi/Desktop/Programas/Boletas-Corte-Laser/datos/control_impresiones.db
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
-```
+`jetson/iniciar_portal.sh` lo arranca a mano y `jetson/laimi-portal.service` lo
+deja como servicio. Instalarlo (una vez, con sudo):
 
 ```bash
+cd ~/Desktop/Programas/Boletas-Corte-Laser/jetson
+sudo cp laimi-portal.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now laimi-portal     # arranca ahora y en cada encendido
 journalctl -u laimi-portal -f                # ver la bitácora
@@ -326,16 +314,16 @@ journalctl -u laimi-portal -f                # ver la bitácora
 ### Acceso desde cualquier lugar
 
 - **En la misma red (laboratorio / campus):** abrir `http://<IP de la
-  Jetson>:8080/` desde cualquier teléfono o computadora conectada a esa red.
+  Jetson>:8766/` desde cualquier teléfono o computadora conectada a esa red.
   Conviene fijar la IP de la Jetson en el router y, si tiene cortafuegos,
-  permitir el puerto (`sudo ufw allow 8080/tcp`).
+  permitir el puerto (`sudo ufw allow 8766/tcp`).
 - **Desde fuera (datos móviles, casa):** las redes de la universidad no suelen
   dejar entrar conexiones. Lo más simple y seguro es un **túnel** que sale desde
   la Jetson (sin abrir puertos en el router) y da una dirección `https://`:
   - **Cloudflare Tunnel** (`cloudflared`, tiene versión ARM64):
-    `cloudflared tunnel --url http://localhost:8080` da una dirección de prueba;
+    `cloudflared tunnel --url http://localhost:8766` da una dirección de prueba;
     con un dominio propio se configura un nombre fijo.
-  - **Tailscale Funnel**: `tailscale funnel 8080`.
+  - **Tailscale Funnel**: `tailscale funnel 8766`.
 
   Detrás de un túnel o proxy, arranque el portal con `--detras-de-proxy` para
   que el límite de consultas use la IP de cada estudiante y no la del túnel.
@@ -352,7 +340,7 @@ archivo tiene una única responsabilidad y las capas no se mezclan.
 Boletas Corte Laser/
 ├── README.md                  # Este archivo
 ├── requirements.txt           # Dependencias de Python
-├── jetson/                    # Arranque del servidor en la Jetson (script + servicio systemd)
+├── jetson/                    # Arranque del servidor y del portal en la Jetson (scripts + servicios systemd)
 └── src/
     ├── main.py                # Punto de entrada (arranca la app)
     ├── web.py                 # Punto de entrada del portal web para estudiantes (solo lectura)

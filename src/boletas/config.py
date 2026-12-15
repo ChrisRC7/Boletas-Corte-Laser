@@ -57,7 +57,8 @@ GRAMOS_POR_ROLLO = 1000
 # Solo lee la base de datos. Se arranca con `python web.py` (p. ej. en la
 # Jetson); las opciones de la línea de comandos tienen prioridad sobre estas.
 PORTAL_HOST = "0.0.0.0"          # 0.0.0.0 = aceptar conexiones de toda la red
-PORTAL_PUERTO = 8080
+# 8766: junto al 8765 de las boletas. En la Jetson, 5000, 8080 y 8090 ya los usan otros programas.
+PORTAL_PUERTO = 8766
 # Consultas permitidas por dirección IP y minuto (frena a quien pruebe carnés al azar).
 PORTAL_CONSULTAS_POR_MINUTO = 20
 # Cada cuánto la página abierta vuelve a pedir el estado (0 = no se actualiza sola).

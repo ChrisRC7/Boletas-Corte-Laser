@@ -392,12 +392,14 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
   y una tarjeta por boleta con el estado en palabras, una barra de avance por
   fases y, desplegable, las fechas de cada fase, filamento, material y tiempo
   estimados, costo, impresora, fin estimado y reimpresiones con su motivo.
-- **Arranque:** `cd src && python web.py [--db …] [--puerto 8080]
+- **Arranque:** `cd src && python web.py [--db …] [--puerto 8766]
   [--detras-de-proxy]`. Solo biblioteca estándar y **Python ≥ 3.8** (probado
   con 3.8 y 3.13): no importa `ui/` ni openpyxl, así que corre en la Jetson sin
   PySide6 (con `python3.8`, ya instalado allí: su `python3` es 3.6.9). Usa
   `waitress` si está instalado; si no, `wsgiref` con un hilo por petición.
-  Instrucciones de systemd y de acceso externo en el README.
+  Instrucciones de systemd y de acceso externo en el README. En la Jetson:
+  `jetson/iniciar_portal.sh` y el servicio `laimi-portal`, puerto **8766** (allí
+  5000, 8080 —panel LAIMI Admin— y 8090 están ocupados).
 - **Capas:** `seguimiento.py` (sin UI) decide qué se muestra y redacta los
   textos; `web/app.py` (WSGI) sirve la página y la API; `web/limite.py` limita
   las consultas; `web/estatico/` es la página (HTML/CSS/JS sin librerías).
