@@ -42,6 +42,7 @@ class RepositorioRemoto(RepositorioBase):
         self.comparte_configuracion = False  # Lo dice el servidor en /salud (load).
         self.tiene_semestres = False         # Ídem.
         self._tiene_apertura = False         # Ídem.
+        self._tiene_autorizado = False       # Ídem.
 
     # --- Comunicación -------------------------------------------------------
     def _pedir(self, metodo, ruta, datos=None, parametros=None):
@@ -103,6 +104,7 @@ class RepositorioRemoto(RepositorioBase):
         self.comparte_configuracion = bool(salud.get('configuracion'))
         self.tiene_semestres = bool(salud.get('semestres'))
         self._tiene_apertura = bool(salud.get('apertura'))
+        self._tiene_autorizado = bool(salud.get('autorizado'))
 
     def all(self):
         self._ultima_lista = self._pedir('GET', protocolo.RUTA_BOLETAS)
@@ -141,13 +143,23 @@ class RepositorioRemoto(RepositorioBase):
                                 parametros=self._del_semestre(semestre))
         return bool(respuesta.get('liberada'))
 
+    def _exigir_autorizado(self, registro):
+        """Un servidor anterior descartaría la identificación sin avisar: mejor no guardar."""
+        if not self._tiene_autorizado and str(registro.get('Autoriza_Identificacion') or '').strip():
+            raise ErrorDatos("El servidor de boletas es de una versión anterior, que no guarda la identificación "
+                             "de la persona autorizada a recoger. No se guardó la boleta.\n\n"
+                             "Actualice el servidor de la Jetson y vuelva a abrir la aplicación. Mientras tanto, "
+                             "escriba la identificación junto al nombre y deje vacío su campo.")
+
     def add(self, record, semestre=None):
+        self._exigir_autorizado(record)
         respuesta = self._pedir('POST', protocolo.RUTA_BOLETAS, datos=dict(record),
                                 parametros=self._del_semestre(semestre))
         record.update(respuesta.get('registro') or {})
         return int(respuesta['id'])
 
     def update(self, boleta_id, form_data, semestre=None, huella=None):
+        self._exigir_autorizado(form_data)
         parametros = self._del_semestre(semestre) or {}
         if huella:
             parametros['huella'] = huella
@@ -200,6 +212,9 @@ class RepositorioRemoto(RepositorioBase):
         return (valores if isinstance(valores, dict) else {}), bool(respuesta.get('con_contrasena'))
 
     def guardar_configuracion(self, valores, contrasena, contrasena_nueva=None):
+        if valores is not None and not self._tiene_autorizado:
+            # Un servidor anterior rechazaría todo el guardado: los motivos quedan solo en esta PC.
+            valores = {nombre: valor for nombre, valor in valores.items() if nombre != 'MOTIVOS_REIMPRESION'}
         datos = {'valores': valores, 'contrasena': contrasena}
         if contrasena_nueva:
             datos['contrasena_nueva'] = contrasena_nueva

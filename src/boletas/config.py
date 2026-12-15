@@ -158,6 +158,7 @@ COLUMNAS = [
     'F1_Operador', 'F1_Fecha', 'F1_Hora', 'Nombre_Usuario', 'Cuenta', 'Carrera', 'Carné', 'Teléfono',
     'Uso', 'Uso_Detalle', 'Nombre_Pieza', 'Observaciones_Usuario', 'Cantidad_Copias',
     'Material', 'Material_Otro_Detalle', 'Color_Filamento', 'Resolucion', 'Relleno', 'Autoriza_Recoger',
+    'Autoriza_Identificacion',
     # Fase 2
     'F2_Operador', 'F2_Fecha', 'F2_Hora', 'Uso_Material_g', 'Tiempo_Impresion_HHMM', 'Precio',
     'Tipo_Impresora',
@@ -174,10 +175,13 @@ COLUMNAS = [
 ]
 
 # Campos por los que se puede buscar desde la ventana principal.
-CAMPOS_BUSQUEDA = ["ID Boleta", "Carné", "Operador", "Cuenta"]
+CAMPOS_BUSQUEDA = ["ID Boleta", "Carné", "Operador", "Cuenta", "Autorizado"]
 
 # Columnas de operador de cada fase (para búsquedas por "Operador").
 COLUMNAS_OPERADOR = [f'F{n}_Operador' for n in range(1, len(FASES) + 1)]
+# Columnas de la persona autorizada a recoger (para búsquedas por "Autorizado"). Las boletas
+# anteriores tienen el nombre y la identificación juntos en la primera.
+COLUMNAS_AUTORIZADO = ['Autoriza_Recoger', 'Autoriza_Identificacion']
 
 
 # --- Etiquetas legibles de los campos (para mensajes de validación) -------
@@ -187,6 +191,8 @@ FIELD_NAMES = {
     'F1_Fecha': 'Fecha (Recepción)', 'F1_Hora': 'Hora (Recepción)',
     'Teléfono': 'Teléfono', 'Cantidad_Copias': 'Cantidad de Copias',
     'Resolucion': 'Resolución', 'Relleno': 'Relleno', 'Color_Filamento': 'Color del Filamento',
+    'Autoriza_Recoger': 'Autoriza a Recoger (nombre)',
+    'Autoriza_Identificacion': 'Autoriza a Recoger (carné o cédula)',
 
     'F2_Operador': 'Operador (Revisión)', 'Uso_Material_g': 'Uso de Material (g)',
     'F2_Fecha': 'Fecha (Revisión)', 'F2_Hora': 'Hora (Revisión)',
@@ -227,6 +233,13 @@ REQUIRED_FIELDS = {
 # las notas y la confirmación del usuario se conservan.
 FASE_REIMPRESION = "3. Impresión"
 FASES_PUEDEN_REIMPRIMIR = ["4. Despegado de Piezas", "5. Entrega de Piezas"]
+# Motivos que se ofrecen al reimprimir (editables). El estudiante los ve en el portal.
+# `MOTIVO_OTRO` siempre se ofrece al final y pide escribir el motivo.
+MOTIVOS_REIMPRESION = [
+    "Se despegó de la cama", "Se quebró al despegarla", "Material o color equivocado",
+    "Falla de la impresora", "Mala calidad de impresión",
+]
+MOTIVO_OTRO = "Otro"
 CAMPOS_REINICIO_REIMPRESION = [
     'F3_Operador', 'F3_Fecha', 'F3_Hora', 'Impresora_Num', 'F3_Envio_Correo',
     'F4_Operador', 'F4_Fecha', 'F4_Hora', 'Observaciones_Despegado', 'F4_Imprimio_Correctamente',

@@ -185,6 +185,13 @@ class ConfigWindow(Ventana):
         self._fila(p, 9, 'RELLENO_DEFAULT', "Relleno por defecto", v['RELLENO_DEFAULT'])
         self._fila(p, 11, 'CONFIRMACION_OPTIONS', "Confirmación del usuario",
                    _lista_texto(v['CONFIRMACION_OPTIONS']), "Opciones de la Fase 3 (Impresión).")
+        # En una tabla y no separados por comas: un motivo puede llevar comas.
+        self._nota(p, 13, "Motivos que se ofrecen al pulsar «Regresar a Impresión». "
+                          f"«{config.MOTIVO_OTRO}» se añade siempre al final. El estudiante ve el motivo en el portal.")
+        self.tabla_motivos = TablaEditable([
+            {"clave": "motivo", "titulo": "Motivo de reimpresión", "tipo": "texto", "ancho": 380},
+        ], [{"motivo": motivo} for motivo in v['MOTIVOS_REIMPRESION']], COLOR)
+        p.addWidget(self.tabla_motivos, 14, 0, 1, 2)
 
     def _pestana_usos(self, p, v):
         self._nota(p, 0, "Prioridad: menor número = se imprime antes. «Pide detalle» habilita el campo "
@@ -273,6 +280,10 @@ class ConfigWindow(Ventana):
         except ValueError:
             raise ValueError("Revise los números: hay un valor numérico que no es válido.") from None
 
+        try:
+            valores['MOTIVOS_REIMPRESION'] = [fila['motivo'] for fila in self.tabla_motivos.valores()]
+        except ValueError as error:
+            raise ValueError(f"Opciones — {error}") from None
         try:
             valores['USOS'] = self.tabla_usos.valores()
         except ValueError as error:

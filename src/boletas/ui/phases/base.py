@@ -49,7 +49,8 @@ ANCHO_ETIQUETA = 190  # Igual en todas las fases, para que los campos queden ali
 # valores a medio escribir.
 PATRON_FECHA = r"[\d/]{0,10}"                                      # dd/mm/aaaa
 PATRON_HORA = r"[\d:]{0,5}|\d{1,2}:\d{2}(\s?[aApP]\.?\s?[mM]?\.?|\s)"  # hh:mm am/pm (am/pm tras hh:mm)
-PATRON_HORAS = r"\d{0,3}"                                          # tiempo: horas
+PATRON_DIAS = r"\d{0,2}"                                           # tiempo: días
+PATRON_HORAS = r"\d{0,3}"                                          # tiempo: horas (30 -> 1 d 6 h)
 PATRON_MINUTOS = r"\d{0,4}"                                        # tiempo: minutos (90 -> 1 h 30)
 PATRON_ENTERO = r"\d{0,4}"                                         # cantidades (copias)
 PATRON_DECIMAL = r"\d{0,6}([.,]\d{0,2})?"                          # gramos (12.5 o 12,5)
@@ -377,36 +378,43 @@ class PhaseSection:
             self.vars[key].set(normalizado)
 
     def duration_field(self, row, col, key, text):
-        """Etiqueta + dos campos (horas y minutos) que se guardan juntos como "H:MM" en `vars[key]`.
+        """Etiqueta + tres campos (días, horas y minutos) que se guardan juntos como "H:MM" en `vars[key]`.
 
-        Al teclear solo se aceptan números. Si las horas o los minutos no son números
+        Los días (como los muestra PrusaSlicer) solo son de la pantalla: 1 d 2 h 5 min se
+        guarda "26:05", igual que siempre, y un "26:05" guardado se muestra con su día.
+
+
+        Al teclear solo se aceptan números. Si alguno no es un número
         (p. ej. un valor viejo ya guardado), `vars[key]` queda vacío (y la
         validación de obligatorios lo marca). Los minutos de más se pasan a
-        horas (0 h 90 min -> "1:30").
+        horas (0 h 90 min -> "1:30"). Al salir del campo se reparten en la pantalla (30 h -> 1 d 6 h).
         """
-        self.label(row, col, text, "Horas y minutos")
+        self.label(row, col, text, "Días, horas y minutos")
         celda = self.cell(row, col + 1, sticky="ew")
         var = self.vars[key] = Variable()
-        horas, minutos = Variable(), Variable()
+        dias, horas, minutos = Variable(), Variable(), Variable()
         sincronizando = [False]
 
-        for parte, unidad, patron in ((horas, "h", PATRON_HORAS), (minutos, "min", PATRON_MINUTOS)):
+        for parte, unidad, patron in ((dias, "d", PATRON_DIAS), (horas, "h", PATRON_HORAS),
+                                     (minutos, "min", PATRON_MINUTOS)):
             campo = enlazar_texto(QLineEdit(), parte)
-            campo.setFixedWidth(64)
+            campo.setFixedWidth(48)
             campo.setAlignment(Qt.AlignCenter)
             celda.poner(self.restringir(campo, patron))
+            al_perder_foco(campo, lambda: repartir())
             celda.poner(texto(unidad))
 
         def desde_campos():
             if sincronizando[0]:
                 return
-            h, m = horas.get().strip(), minutos.get().strip()
+            partes = [parte.get().strip() for parte in (dias, horas, minutos)]
             sincronizando[0] = True
             try:
-                if not h and not m:
+                if not any(partes):
                     var.set('')
-                elif (h or "0").isdigit() and (m or "0").isdigit():
-                    total = int(h or 0) * 60 + int(m or 0)
+                elif all((parte or "0").isdigit() for parte in partes):
+                    d, h, m = (int(parte or 0) for parte in partes)
+                    total = (d * 24 + h) * 60 + m
                     var.set(f"{total // 60}:{total % 60:02d}" if total else '')
                 else:
                     var.set('')
@@ -419,15 +427,37 @@ class PhaseSection:
             sincronizando[0] = True
             try:
                 partes = var.get().strip().split(":")
-                if len(partes) == 2:
+                if len(partes) == 2 and all(parte.strip().isdigit() for parte in partes):
+                    total = int(partes[0]) * 60 + int(partes[1])
+                    d, h, m = total // 1440, total % 1440 // 60, total % 60
+                    dias.set(str(d) if d else '')
+                    horas.set(str(h))
+                    minutos.set(f"{m:02d}")
+                elif len(partes) == 2:
+                    dias.set('')
                     horas.set(partes[0].strip())
                     minutos.set(partes[1].strip())
                 else:
+                    dias.set('')
                     horas.set(var.get().strip())
                     minutos.set('')
             finally:
                 sincronizando[0] = False
 
+        def repartir():
+            # Solo si sobran horas o minutos: no se toca lo que se está escribiendo en los demás campos.
+            h, m = horas.get().strip(), minutos.get().strip()
+            if not var.get() or not (h or "0").isdigit() or not (m or "0").isdigit():
+                return  # Vacío, o un valor viejo que no es un número.
+            if int(h or 0) < 24 and int(m or 0) < 60:
+                return
+            desde_variable()
+            if not m:
+                sincronizando[0] = True
+                minutos.set('')  # Seguía sin escribirse.
+                sincronizando[0] = False
+
+        dias.observar(desde_campos)
         horas.observar(desde_campos)
         minutos.observar(desde_campos)
         var.observar(desde_variable)

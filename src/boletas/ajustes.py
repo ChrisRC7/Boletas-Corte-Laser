@@ -45,7 +45,7 @@ EDITABLES = [
     'USOS', 'PRIORIDAD_POR_DEFECTO',
     'MATERIAL_OPTIONS', 'COLORES_POR_MATERIAL',
     'RESOLUCION_OPTIONS', 'RESOLUCION_DEFAULT', 'RELLENO_OPTIONS', 'RELLENO_DEFAULT',
-    'CONFIRMACION_OPTIONS',
+    'CONFIRMACION_OPTIONS', 'MOTIVOS_REIMPRESION',
     'USAR_TIPO_IMPRESORA', 'TIPOS_IMPRESORA', 'IMPRESORAS',
 ]
 
@@ -123,6 +123,7 @@ _ESTRUCTURA = {
     'MATERIAL_OPTIONS': lambda v: all(_es_texto(x) for x in v),
     'TIPOS_IMPRESORA': lambda v: all(_es_texto(x) for x in v),
     'CONFIRMACION_OPTIONS': lambda v: all(_es_texto(x) for x in v),
+    'MOTIVOS_REIMPRESION': lambda v: all(_es_texto(x) for x in v),
     'RESOLUCION_OPTIONS': lambda v: all(_es_numero(x) for x in v),
     'RELLENO_OPTIONS': lambda v: all(_es_numero(x) for x in v),
 }
@@ -178,6 +179,12 @@ def validar(valores):
             errores.append(f"Debe haber al menos una opción de {texto}.")
         elif valores.get(defecto, '') not in [str(o) for o in opciones]:
             errores.append(f"La {texto} por defecto debe ser una de las opciones.")
+
+    motivos = valores.get('MOTIVOS_REIMPRESION', [])
+    if duplicados(motivos):
+        errores.append(f"Motivos de reimpresión repetidos: {', '.join(duplicados(motivos))}.")
+    if config.MOTIVO_OTRO in motivos:
+        errores.append(f"«{config.MOTIVO_OTRO}» ya se ofrece siempre como motivo de reimpresión; quítelo de la lista.")
 
     usos = valores.get('USOS', [])
     if not usos:

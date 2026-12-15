@@ -7,6 +7,8 @@ Registra los datos del usuario y de la pieza. Tiene lógica propia:
   o el carné: se pasan a su campo, se autocompleta todo y el nombre se
   sustituye por el nombre real del estudiante.
 - Autocompleta el nombre de la pieza con el carné.
+- Persona autorizada a recoger: nombre e identificación (carné o cédula) aparte.
+  Con un carné, el nombre se busca igual que el del usuario (boletas anteriores o AD).
 - Habilita campos de detalle según el "Uso" y el "Material" seleccionados.
 - Ofrece los colores disponibles del material elegido (`config.COLORES_POR_MATERIAL`).
 - Material, resolución y relleno se pueden tomar de PrusaSlicer (botón
@@ -42,6 +44,9 @@ class Phase1Recepcion(PhaseSection):
         # nueva solo se recalcula si el operador no lo cambió a mano.
         self._carne_del_nombre = None
         self._nombre_generado = None
+        # Identificación ya buscada y nombre que puso esa búsqueda (ver `_on_autorizado_changed`).
+        self._autorizado_buscado = ''
+        self._autorizado_autollenado = None
 
         self.operator_row()
 
@@ -120,7 +125,11 @@ class Phase1Recepcion(PhaseSection):
         fila_prusaslicer(self, 'Uso_Material_g', 'Tiempo_Impresion_HHMM', parametros=True)
 
         row = self.new_row()
-        self.field(row, 0, 'Autoriza_Recoger', "AUTORIZA A RECOGER", "Nombre y # identificación", colspan=3)
+        identificacion = self.field(row, 0, 'Autoriza_Identificacion', "AUTORIZA A RECOGER",
+                                    "Carné o cédula (con el carné\nse busca el nombre)")
+        al_perder_foco(identificacion, self._on_autorizado_changed)
+        identificacion.returnPressed.connect(self._on_autorizado_changed)
+        self.field(row, 2, 'Autoriza_Recoger', "NOMBRE DEL\nAUTORIZADO")
 
     def on_populate(self, boleta_data):
         # Restaura el estado (habilitado/deshabilitado) de los campos de detalle
@@ -137,6 +146,8 @@ class Phase1Recepcion(PhaseSection):
         # El nombre del archivo guardado se respeta mientras no cambie el carné.
         self._carne_del_nombre = self.vars['Carné'].get().strip()
         self._nombre_generado = None
+        self._autorizado_buscado = self.vars['Autoriza_Identificacion'].get().strip()
+        self._autorizado_autollenado = None
 
     def on_valores_externos(self, claves):
         # El material llegó desde PrusaSlicer: igual que si se hubiera elegido a mano.
@@ -311,6 +322,38 @@ class Phase1Recepcion(PhaseSection):
         if self._es_nombre_provisional():
             self.vars['Nombre_Usuario'].set('')
         self._nombre_provisional = None
+
+    # --- Persona autorizada a recoger ---------------------------------------
+    def _on_autorizado_changed(self):
+        """Con un carné, pone el nombre del autorizado (boletas anteriores o AD).
+
+        Una cédula con guiones no se busca; sin guiones puede parecer un carné,
+        y si no existe no pasa nada. Nunca se pisa un nombre escrito a mano.
+        """
+        identificacion = self.vars['Autoriza_Identificacion'].get().strip()
+        if identificacion == self._autorizado_buscado:
+            return
+        self._autorizado_buscado = identificacion
+        nombre = self.vars['Autoriza_Recoger']
+        if self._autorizado_autollenado and nombre.get() == self._autorizado_autollenado:
+            nombre.set('')  # Era el nombre de la identificación anterior.
+        self._autorizado_autollenado = None
+        if not es_carne(identificacion):
+            return
+
+        def aplicar(datos):
+            # Se descarta si mientras tanto se cambió la identificación o se escribió el nombre.
+            if (datos and datos.get('Nombre_Usuario') and not nombre.get().strip()
+                    and self.vars['Autoriza_Identificacion'].get().strip() == identificacion):
+                self._autorizado_autollenado = datos['Nombre_Usuario']
+                nombre.set(datos['Nombre_Usuario'])
+
+        usuarios = self.form.parent_app.usuarios
+        datos = usuarios.datos_desde_historial('Carné', identificacion)
+        if datos and datos.get('Nombre_Usuario'):
+            aplicar(datos)
+        else:
+            self.form.en_segundo_plano(lambda: usuarios.datos_desde_directorio('Carné', identificacion), aplicar)
 
     # --- Nombre del archivo ------------------------------------------------
     def _nombre_archivo(self, boleta_id):

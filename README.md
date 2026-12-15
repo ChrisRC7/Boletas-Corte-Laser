@@ -77,7 +77,8 @@ desplazarse a las columnas de la derecha.
 - En el **Despegado**, la casilla **«Verificar la cantidad de piezas»** dice
   cuántas piezas contar (p. ej. 2 copias = 3 piezas: la original y las 2
   copias) para asegurarse de que se imprimieron todas.
-- Permite **buscar** (por ID, carné, operador o cuenta) y **filtrar por fase**.
+- Permite **buscar** (por ID, carné, operador, cuenta o persona **autorizada** a
+  recoger: su nombre o su identificación, con o sin guiones) y **filtrar por fase**.
 - En las fases de Revisión e Impresión ordena por **prioridad de impresión**
   (Curso y Evento → Asistencia → Personal; a igual prioridad, por fecha de recepción).
 - Registra una lista de **fallos de impresión** con fecha, hora y operador. Una
@@ -100,8 +101,9 @@ desplazarse a las columnas de la derecha.
 - **Semestres** (ver [🎓 Semestres](#-semestres)): guardar las boletas con un
   nombre, empezar de cero y consultar o exportar las anteriores.
 - **↩ Regresar a Impresión** (en el Despegado y la Entrega): devuelve la pieza
-  a la Impresión para volver a imprimirla. Hay que escribir el **motivo** (y el
-  operador). El intento anterior (impresora, operador, fecha, filamento,
+  a la Impresión para volver a imprimirla. Hay que elegir el **motivo** de una lista
+  (editable en ⚙ Configuración → Opciones; con «Otro» se escribe) e indicar el
+  operador; se puede añadir un detalle. El estudiante ve el motivo en el portal. El intento anterior (impresora, operador, fecha, filamento,
   gramos, tiempo y datos del despegado/entrega) queda archivado en la boleta
   —se ve en la Fase 3, en «Reimpresiones»— y en el historial de impresiones;
   se vacían los datos de Impresión, Despegado y Entrega para registrar la
@@ -117,6 +119,10 @@ desplazarse a las columnas de la derecha.
     pasan a su campo, se autocompleta todo y el nombre se sustituye por el real.
   - Si se cambia el carné o la cuenta por los de **otra persona**, sus datos
     reemplazan a los anteriores (no hace falta borrar los campos a mano).
+- **Autoriza a recoger**: la identificación (carné o cédula) y el nombre van en campos
+  separados. Con un carné, el nombre se llena solo (boletas anteriores o AD); con
+  una cédula se escribe a mano. Las boletas viejas conservan los dos datos juntos
+  en el nombre y también se encuentran al buscar por «Autorizado».
 - **Nombre del archivo** automático: `boleta-carné-n.º de impresión del usuario`
   (1 si es su primera boleta, 2 la segunda...).
 - **⧉ Nueva boleta con estos datos** (barra inferior o clic derecho): crea una
@@ -129,7 +135,7 @@ desplazarse a las columnas de la derecha.
   de PETG y de TPU (ASA no tiene: el color se escribe a mano). Al instalar la
   v1.1.0, una configuración guardada antes pasa una vez a esta lista.
 - **Tipo de impresora** (MK4S, Core One Plus o Cualquiera) en la Revisión; la
-  Impresión muestra dónde imprimir y solo deja elegir impresoras de ese tipo.
+  Impresión muestra el **material y color** elegidos, dónde imprimir y solo deja elegir impresoras de ese tipo.
   Se puede desactivar desde la Configuración.
 - **Herramientas ▾ → ⚙ Configuración**: edita precio, materiales, colores, resoluciones,
   rellenos, usos/prioridades, impresoras y tipos **sin recompilar**. Sin
@@ -208,8 +214,8 @@ gramos/tiempo aparecen en "Sin programar".
   incompletas; la **Cancelación** solo exige la Recepción completa.
 - Volver a una fase anterior para corregir algo no retrocede la boleta: al
   guardar, queda en la fase más avanzada a la que se llegó.
-- El **tiempo de impresión** se escribe en dos campos (horas y minutos) y se
-  guarda como `H:MM`. Esos campos solo aceptan números.
+- El **tiempo de impresión** se escribe en tres campos (días, horas y minutos) y se
+  guarda como `H:MM` (1 d 2 h 5 min = `26:05`). Esos campos solo aceptan números.
 - Los campos de **fecha** y **hora** de todas las fases solo aceptan números y
   los separadores del formato (`/` en la fecha; `:` y am/pm en la hora).
 - El encabezado dice el número de boleta y si es nueva (o copia de otra).
@@ -694,7 +700,7 @@ coinciden.
 
 Con servidor, los ajustes marcados con 🔒 en ⚙ Configuración (precio por
 gramo, gramos por rollo, dominio de correos, densidad, materiales, colores,
-resoluciones, rellenos, confirmación, usos y prioridades, impresoras y tipos)
+resoluciones, rellenos, confirmación, motivos de reimpresión, usos y prioridades, impresoras y tipos)
 son los de la Jetson para **todas las PCs**. Cada PC los lee al arrancar, al
 abrir una boleta y al abrir la Configuración. Mientras la Jetson no tenga
 ninguno guardado, cada PC usa los suyos; la primera vez que alguien guarda un
@@ -718,7 +724,9 @@ cambio compartido, se suben todos los de esa PC.
 Un servidor de una versión anterior no tiene configuración compartida: la app
 lo detecta y sigue usando la de cada PC. **Actualice el servidor antes de
 instalar la app nueva en las PCs**: el servidor anterior tampoco guarda la
-casilla nueva «Verificar la cantidad de piezas» al editar una boleta.
+casilla nueva «Verificar la cantidad de piezas» al editar una boleta. Con un
+servidor sin la identificación del autorizado, la app no guarda una boleta que
+la tenga (lo explica) y los motivos de reimpresión quedan solo en cada PC.
 
 ---
 
