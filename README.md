@@ -95,9 +95,10 @@ desplazarse a las columnas de la derecha.
 - **Herramientas ▾ → 📄 Hoja de firmas (PDF)**: hoja tamaño carta para firmar a
   mano, con tres columnas: **n.º de boleta**, **firma de autorización
   (correo)** —la autorización también puede darse por correo— y **firma de
-  recibido**. Se elige desde qué boleta hasta cuál (pueden ser números que aún
-  no se han usado; se sugiere la página de la próxima boleta) y se genera un PDF
-  con las páginas necesarias, de 50 boletas cada una.
+  recibido**. Se elige la primera boleta (pueden ser números que aún no se han
+  usado; se sugiere la página de la próxima boleta) y cuántas hojas. Cada hoja
+  lleva **siempre 30 boletas**, con filas altas que ocupan toda la página: no se
+  puede generar una hoja a medias.
 - **Semestres** (ver [🎓 Semestres](#-semestres)): guardar las boletas con un
   nombre, empezar de cero y consultar o exportar las anteriores.
 - **↩ Regresar a Impresión** (en el Despegado y la Entrega): devuelve la pieza
@@ -128,6 +129,13 @@ desplazarse a las columnas de la derecha.
 - **⧉ Nueva boleta con estos datos** (barra inferior o clic derecho): crea una
   boleta nueva con toda la Recepción de la boleta seleccionada (para usuarios que traen varias impresiones), con el siguiente
   número de boleta, el siguiente número de impresión y la fecha/hora actual.
+- **Curso** en la Recepción: con el uso «1. Curso», INDICAR muestra los cursos de la
+  carrera del estudiante (la carrera viene del Active Directory; los cursos, de
+  los planes de estudio públicos del TEC, porque el AD no los tiene). Si la
+  carrera está vacía o no se reconoce, salen los de todas.
+- **Listas que se filtran al escribir** (curso, color y las de la Configuración): no
+  distinguen mayúsculas ni tildes y aceptan un valor que no esté en la lista. La
+  **rueda del ratón** no cambia ninguna lista desplegable.
 - **Color del filamento** en la Recepción: lista con los colores disponibles del
   material elegido (se pueden marcar como agotados en la Configuración). Por
   defecto trae solo la lista del proveedor, con los nombres en inglés: 19
@@ -426,7 +434,7 @@ Boletas Corte Laser/
     │   ├── repositorio_base.py # Interfaz común de los repositorios y consultas derivadas
     │   ├── repositorio_remoto.py # Repositorio que habla con el servidor de la Jetson (HTTP)
     │   ├── repositorio_archivado.py # Boletas de un semestre cerrado (solo lectura)
-    │   ├── hoja_firmas.py     # Páginas de la hoja de firmas (50 boletas cada una)
+    │   ├── hoja_firmas.py     # Páginas de la hoja de firmas (30 boletas cada una)
     │   ├── semestres.py       # Semestres cerrados: copia verificada de las boletas en semestres/
     │   ├── conexion_http.py   # Cliente HTTP que reutiliza las conexiones con el servidor
     │   ├── conexion_segura.py # HTTPS con la Jetson: reconoce su certificado por la huella
@@ -441,6 +449,9 @@ Boletas Corte Laser/
     │   ├── reimpresion.py     # Regresar una pieza a Impresión: archiva el intento y su motivo
     │   ├── historial.py       # Historial de impresiones (impresora, filamento...) desde las boletas
     │   ├── demanda.py         # Demanda de filamento por material y color
+    │   ├── cursos.py          # Cursos que se ofrecen según la carrera del estudiante
+    │   ├── cursos_tec.py      # Datos: cursos de cada carrera (generado, no editar a mano)
+    │   ├── textos.py          # Filtrar y comparar sin distinguir mayúsculas ni tildes
     │   ├── directorio_ad.py   # Consultas al Active Directory (solo lectura)
     │   ├── prusaslicer.py     # Gramos y tiempo desde G-code/3MF de PrusaSlicer
     │   ├── correos.py         # Plantillas de los correos al usuario (autorización, inicio, finalización)
@@ -457,6 +468,7 @@ Boletas Corte Laser/
     │       ├── theme.py       # Colores de cada fase, fuentes, hoja de estilos (QSS) e icono de la app
     │       ├── recursos/icono.ico # Icono de la app (ventanas, barra de tareas y .exe)
     │       ├── variables.py   # Variable/VariableBool: el valor de cada campo (observable, sin widgets)
+    │       ├── desplegable.py # Listas desplegables: sin rueda del ratón y con filtro al escribir
     │       ├── enlaces.py     # Une widgets y variables; restricción de lo que se escribe; foco
     │       ├── segundo_plano.py # Tareas lentas (AD, Outlook, PrusaSlicer) en un hilo
     │       ├── dialogos.py    # Mensajes Sí/No/Aceptar y selectores de archivo en español
@@ -468,7 +480,7 @@ Boletas Corte Laser/
     │       ├── listado.py     # Listado de boletas: búsqueda, filtros, tabla y actualización automática
     │       ├── semestres_window.py # Cerrar el semestre y elegir uno anterior
     │       ├── consulta_semestre.py # Consulta de un semestre cerrado (solo lectura)
-    │       ├── hoja_firmas_window.py # Elegir el rango de boletas de la hoja de firmas
+    │       ├── hoja_firmas_window.py # Elegir la primera boleta y cuántas hojas de firmas
     │       ├── hoja_firmas_pdf.py # Dibuja la hoja de firmas en PDF
     │       ├── exportar.py    # Guardar el reporte de Excel de cualquier semestre
     │       ├── boleta_form.py # Orquestador del formulario (arma secciones, navega, guarda)
@@ -800,6 +812,7 @@ siguiente arranque).
 | Añadir/renombrar una fase                 | `config.py` → `FASES` (y `REQUIRED_FIELDS`)         |
 | Cambiar precio, materiales, colores, usos/prioridades, impresoras... | **⚙ Configuración** en la app (sin recompilar). Los valores por defecto están en `config.py` (`PRECIO_POR_GRAMO`, `MATERIAL_OPTIONS`, `COLORES_POR_MATERIAL`, `USOS`, `IMPRESORAS`, `TIPOS_IMPRESORA`...) |
 | Hacer editable un valor nuevo de `config.py` | Añadirlo a `ajustes.EDITABLES` y a `ui/config_window.py` |
+| Actualizar los cursos de cada carrera     | `python herramientas/actualizar_cursos.py` (los descarga de tec.ac.cr y regenera `cursos_tec.py`) |
 | Cambiar el algoritmo del orden de impresión | `planificador.py`                                |
 | Cambiar qué campos son obligatorios       | `config.py` → `REQUIRED_FIELDS`                     |
 | Cambiar cómo se guardan/leen los datos    | `repository.py`                                     |

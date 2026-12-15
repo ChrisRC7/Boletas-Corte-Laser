@@ -10,18 +10,19 @@ Registra los datos del usuario y de la pieza. Tiene lógica propia:
 - Persona autorizada a recoger: nombre e identificación (carné o cédula) aparte.
   Con un carné, el nombre se busca igual que el del usuario (boletas anteriores o AD).
 - Habilita campos de detalle según el "Uso" y el "Material" seleccionados.
+- Con el uso «Curso», ofrece los cursos de la carrera del usuario (`cursos.py`).
 - Ofrece los colores disponibles del material elegido (`config.COLORES_POR_MATERIAL`).
+  El curso y el color se pueden escribir aunque no estén en la lista.
 - Material, resolución y relleno se pueden tomar de PrusaSlicer (botón
   «Desde PrusaSlicer…», ver `ui/importar_slicer.py`). El mismo botón llena
   también los gramos, el tiempo y el tipo de impresora de la Revisión a partir del G-code.
 """
 
-from PySide6.QtWidgets import QComboBox
-
-from ... import catalogo, config
+from ... import catalogo, config, cursos
 from ...directorio_ad import es_carne, es_correo, es_cuenta, normalizar_cuenta
 from ..componentes import texto
-from ..enlaces import abrir_lista_al_pulsar, al_perder_foco, enlazar_combo
+from ..desplegable import DesplegableFiltrable
+from ..enlaces import al_perder_foco, enlazar_combo
 from ..importar_slicer import fila_prusaslicer
 from ..variables import Variable
 from .base import PhaseSection, PATRON_ENTERO, PATRON_TELEFONO
@@ -74,7 +75,11 @@ class Phase1Recepcion(PhaseSection):
         self.radio_group(opciones, 'Uso', catalogo.opciones_uso(), per_row=1,
                          command=self._on_uso_selected, item_width=220)
         self.label(row, 2, "INDICAR", "Curso / Evento")
-        self.uso_detalle_entry = self.poner(self.entry('Uso_Detalle', estado='disabled'), row, 3)
+        self.vars['Uso_Detalle'] = Variable()
+        self.uso_detalle_combo = self.poner(DesplegableFiltrable(), row, 3)
+        enlazar_combo(self.uso_detalle_combo, self.vars['Uso_Detalle'])
+        self.vars['Carrera'].observar(self._actualizar_cursos)
+        self._on_uso_selected()
 
         row = self.new_row()
         self.field(row, 0, 'Nombre_Pieza', "ARCHIVO", "Boleta-carné-n.º de impresión")
@@ -99,13 +104,9 @@ class Phase1Recepcion(PhaseSection):
         row = self.new_row()
         self.label(row, 0, "COLOR DEL\nFILAMENTO", "Según el material")
         self.vars['Color_Filamento'] = Variable()
-        # Editable para poder mostrar un color guardado que ya no está en la lista;
-        # cuando el material tiene colores, el texto es de solo lectura (se elige de la lista).
-        self.color_combo = QComboBox()
-        self.color_combo.setEditable(True)
-        self.color_combo.setInsertPolicy(QComboBox.NoInsert)
+        self.color_combo = DesplegableFiltrable()
         self.color_combo.setFixedWidth(220)
-        abrir_lista_al_pulsar(enlazar_combo(self.color_combo, self.vars['Color_Filamento']))
+        enlazar_combo(self.color_combo, self.vars['Color_Filamento'])
         self._estado_color('disabled')
         self.poner(self.color_combo, row, 1, estirar=False)
         # Aviso cuando el material elegido no tiene ningún color disponible.
@@ -156,8 +157,15 @@ class Phase1Recepcion(PhaseSection):
 
     # --- Callbacks propios de la fase -------------------------------------
     def _on_uso_selected(self):
-        self._set_enabled(self.uso_detalle_entry, 'Uso_Detalle',
+        self._set_enabled(self.uso_detalle_combo, 'Uso_Detalle',
                           self.vars['Uso'].get() in catalogo.usos_con_detalle())
+        self._actualizar_cursos()
+
+    def _actualizar_cursos(self):
+        """En INDICAR, los cursos de la carrera si el uso es un curso; si no, se escribe a mano."""
+        es_curso = self.uso_detalle_combo.isEnabled() and catalogo.es_uso_curso(self.vars['Uso'].get())
+        self.uso_detalle_combo.poner_opciones(cursos.cursos_de(self.vars['Carrera'].get()) if es_curso else [])
+        self.uso_detalle_combo.lineEdit().setPlaceholderText("Elija o escriba el curso" if es_curso else "")
 
     def _on_material_selected(self):
         self._set_enabled(self.material_detalle_entry, 'Material_Otro_Detalle',
@@ -181,27 +189,22 @@ class Phase1Recepcion(PhaseSection):
             self._estado_color('normal')
             return
         colores = catalogo.colores_disponibles(material)
-        self._estado_color('readonly', colores)
+        self._estado_color('normal', colores)
         if limpiar and color.get() not in colores:
             color.set(colores[0] if len(colores) == 1 else '')
         if not colores:
             # Sin este aviso la lista queda vacía y no se entiende por qué no se puede avanzar.
             self.color_aviso.setText(
-                f"No hay colores disponibles de {material}. Elija otro material o "
-                "marque un color como disponible en ⚙ Configuración > Colores.")
+                f"No hay colores disponibles de {material}. Elija otro material, escriba el color o "
+                "marque uno como disponible en ⚙ Configuración > Colores.")
 
     def _estado_color(self, estado, colores=()):
-        """'disabled' (sin material), 'normal' (se escribe a mano) o 'readonly' (se elige de `colores`)."""
-        actual = self.vars['Color_Filamento'].get()
-        self.color_combo.blockSignals(True)  # Cambiar la lista no debe tocar el color elegido.
-        self.color_combo.clear()
-        self.color_combo.addItems([str(c) for c in colores])
-        self.color_combo.setEditText(actual)
-        self.color_combo.blockSignals(False)
+        """'disabled' (sin material) o 'normal' (se elige de `colores` o se escribe a mano)."""
+        self.color_combo.poner_opciones(colores)
         self.color_combo.setEnabled(estado != 'disabled')
-        self.color_combo.lineEdit().setReadOnly(estado == 'readonly')
         self.color_combo.lineEdit().setPlaceholderText(
-            {'disabled': "Elija el material", 'normal': "Escriba el color", 'readonly': "Elija un color"}[estado])
+            "Elija el material" if estado == 'disabled'
+            else "Elija o escriba el color" if colores else "Escriba el color")
 
     def _set_enabled(self, entry, key, enabled):
         if not enabled:

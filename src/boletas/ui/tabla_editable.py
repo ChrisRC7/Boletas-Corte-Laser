@@ -16,6 +16,7 @@ from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QVBo
 
 from . import theme
 from .componentes import boton, texto
+from .desplegable import DesplegableFiltrable
 
 
 class TablaEditable(QWidget):
@@ -67,10 +68,7 @@ class TablaEditable(QWidget):
                 widget.setChecked(bool(valores.get(clave, columna.get("defecto", True))))
                 theme.marcar(widget, color=self.color)
             elif tipo == "opcion":
-                widget = QComboBox()
-                widget.setEditable(True)
-                widget.setInsertPolicy(QComboBox.NoInsert)
-                widget.addItems([str(o) for o in columna["opciones"]()])
+                widget = DesplegableFiltrable(columna["opciones"]())
                 widget.setEditText(str(valores.get(clave, columna.get("defecto", ""))))
             else:
                 widget = QLineEdit(str(valores.get(clave, columna.get("defecto", ""))))
@@ -97,11 +95,7 @@ class TablaEditable(QWidget):
         for _marco, widgets in self.filas:
             for columna in self.columnas:
                 if columna["tipo"] == "opcion":
-                    combo = widgets[columna["clave"]]
-                    actual = combo.currentText()
-                    combo.clear()
-                    combo.addItems([str(o) for o in columna["opciones"]()])
-                    combo.setEditText(actual)
+                    widgets[columna["clave"]].poner_opciones(columna["opciones"]())
 
     # --- Lectura ------------------------------------------------------------
     @staticmethod

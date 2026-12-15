@@ -12,12 +12,13 @@ Los datos se leen al abrir y con «🔄 Actualizar». Las columnas se pueden
 ordenar con un clic en su título.
 """
 
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QTabWidget, QVBoxLayout, QWidget
 
 from .. import demanda, historial
 from ..repositorio_base import ErrorDatos
 from . import dialogos, theme
 from .componentes import Ventana, barra_botones, boton, encabezado, texto
+from .desplegable import Desplegable
 from .tabla import Tabla
 
 COLOR = theme.color_fase(2)
@@ -89,7 +90,7 @@ class HistorialWindow(Ventana):
         for clave, titulo, ancho in (('impresora', "Impresora", 110), ('material', "Material", 130),
                                      ('color', "Color", 140)):
             filtros.addWidget(texto(titulo, "etiquetaCampo"))
-            menu = QComboBox()
+            menu = Desplegable()
             menu.addItem(TODOS)
             menu.setFixedWidth(ancho)
             menu.activated.connect(lambda _i: self._mostrar_historial())

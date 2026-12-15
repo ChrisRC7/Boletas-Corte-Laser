@@ -44,6 +44,7 @@ from .. import catalogo, config, fechas
 from ..services import PhaseDetector
 from . import dialogos, theme
 from .componentes import Ventana, boton, separador_vertical, texto
+from .desplegable import Desplegable
 from .menu_boton import MenuBoton
 from .phases import build_phases
 from .segundo_plano import en_segundo_plano
@@ -229,7 +230,7 @@ class BoletaForm(Ventana):
         fila.addSpacing(6)
         self.prev_button = boton("◀  Anterior", self._previous_phase, ancho=100)
         fila.addWidget(self.prev_button)
-        self.fase_menu = QComboBox()
+        self.fase_menu = Desplegable()
         self.fase_menu.addItems(config.FASES)
         self.fase_menu.setFixedWidth(240)
         theme.marcar(self.fase_menu, selector=True, color=theme.color_fase(0))

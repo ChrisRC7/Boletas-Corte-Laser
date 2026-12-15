@@ -231,7 +231,7 @@ QLineEdit:disabled, QPlainTextEdit:disabled, QComboBox:disabled {{
 QLineEdit[readOnly="true"] {{ background: #F7F8FA; color: {TEXT}; }}
 QComboBox::drop-down {{ border: none; width: 24px; }}
 QComboBox::down-arrow {{ image: url({iconos["flecha"]}); width: 12px; height: 12px; }}
-QComboBox QAbstractItemView {{
+QComboBox QAbstractItemView, QListView#listaDesplegable {{
     background: {PAPER}; border: 1px solid {BORDER}; selection-background-color: {INK};
     selection-color: white; outline: none; padding: 4px;
 }}

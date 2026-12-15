@@ -6,11 +6,12 @@ ambos obligatorios. Con `opciones` (reimpresiones) el motivo se elige de una
 lista y el texto es un detalle opcional, salvo con «Otro».
 """
 
-from PySide6.QtWidgets import QComboBox, QDialog, QLineEdit, QPlainTextEdit, QVBoxLayout
+from PySide6.QtWidgets import QDialog, QLineEdit, QPlainTextEdit, QVBoxLayout
 
 from .. import config, reimpresion
 from . import dialogos
 from .componentes import barra_botones, boton, texto
+from .desplegable import Desplegable
 
 
 def pedir_registro(padre, titulo, operador, etiqueta, ayuda, accion, color, falta_texto, falta_operador,
@@ -41,7 +42,7 @@ def pedir_registro(padre, titulo, operador, etiqueta, ayuda, accion, color, falt
     contenido.addWidget(texto(ayuda, "ayuda"))
     combo = None
     if opciones:
-        combo = QComboBox()
+        combo = Desplegable()
         combo.addItems([*opciones, config.MOTIVO_OTRO])
         combo.setCurrentIndex(-1)  # Nada elegido: el operador debe escoger.
         combo.setPlaceholderText("Elija el motivo")
