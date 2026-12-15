@@ -6,6 +6,8 @@ y avisen igual (botones «Aceptar», «Sí», «No»).
 
 from PySide6.QtWidgets import QFileDialog, QInputDialog, QLineEdit, QMessageBox
 
+from ..configuracion_compartida import LARGO_MINIMO_CONTRASENA
+
 
 def _mensaje(padre, icono, titulo, texto):
     caja = QMessageBox(icono, titulo, texto, QMessageBox.NoButton, padre)
@@ -39,10 +41,34 @@ def confirmar(padre, titulo, texto, advertencia=False):
 
 def contrasena(padre, titulo, texto):
     """Pide una contraseña (se escribe oculta). Devuelve el texto, o None si se canceló."""
+    return pedir_texto(padre, titulo, texto, oculto=True)
+
+
+def contrasena_nueva(padre, titulo, texto):
+    """Pide una contraseña nueva dos veces. Devuelve el texto, o None si se canceló."""
+    while True:
+        nueva = contrasena(padre, titulo, texto)
+        if nueva is None:
+            return None
+        if len(nueva) < LARGO_MINIMO_CONTRASENA:
+            aviso(padre, titulo, f"Debe tener al menos {LARGO_MINIMO_CONTRASENA} caracteres.")
+            continue
+        repetida = contrasena(padre, titulo, "Repítala:")
+        if repetida is None:
+            return None
+        if repetida == nueva:
+            return nueva
+        aviso(padre, titulo, "Las contraseñas no coinciden.")
+
+
+def pedir_texto(padre, titulo, texto, inicial="", oculto=False):
+    """Pide una línea de texto. Devuelve lo escrito, o None si se canceló."""
     dialogo = QInputDialog(padre)
     dialogo.setWindowTitle(titulo)
     dialogo.setLabelText(texto)
-    dialogo.setTextEchoMode(QLineEdit.EchoMode.Password)
+    dialogo.setTextValue(inicial)
+    if oculto:
+        dialogo.setTextEchoMode(QLineEdit.EchoMode.Password)
     dialogo.setOkButtonText("Aceptar")
     dialogo.setCancelButtonText("Cancelar")
     if not dialogo.exec():

@@ -1,24 +1,22 @@
-"""Ventana principal: listado, búsqueda, filtros y acciones sobre boletas.
+"""Ventana principal: el listado de boletas y las acciones sobre ellas.
 
 Esta clase es el "controlador" de la interfaz: reacciona a los botones y delega
-el acceso a datos en `BoletaRepository` y la edición en `BoletaForm`. No conoce
+el acceso a datos en el repositorio, el listado en `ListadoBoletas` (búsqueda,
+filtros y actualización automática) y la edición en `BoletaForm`. No conoce
 detalles de la base de datos. También abre la Configuración, el Orden de
-impresión del día, el Historial de impresiones y demanda de material, y exporta
-el reporte en Excel.
+impresión del día, el Historial de impresiones y demanda de material, los
+Semestres y la Hoja de firmas, y exporta el reporte en Excel.
 
 `ejecutar()` crea la aplicación de Qt, aplica el tema y muestra esta ventana.
 """
 
-import os
 import sys
-from datetime import datetime
 
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import (QApplication, QComboBox, QFrame, QHBoxLayout, QLineEdit, QMainWindow,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QMainWindow, QVBoxLayout, QWidget
 
-from .. import actualizaciones, ajustes, config, reporte
+from .. import actualizaciones, ajustes
 from ..directorio_ad import DirectorioAD
 from ..planificador import PlanificadorService
 from .. import repository
@@ -26,12 +24,15 @@ from ..repositorio_base import ErrorDatos
 from ..services import UsuarioService
 from . import dialogos, theme
 from .boleta_form import BoletaForm
-from .componentes import Ventana, ajustar_a_pantalla, barra_botones, boton, separador_vertical, tarjeta, texto
+from .componentes import Ventana, ajustar_a_pantalla, barra_botones, boton, separador_vertical, texto
 from .config_window import ConfigWindow
+from .exportar import exportar_reporte
 from .historial_window import HistorialWindow
+from .hoja_firmas_window import HojaFirmasWindow
+from .listado import ListadoBoletas
 from .menu_boton import MenuBoton
 from .plan_window import PlanWindow
-from .tabla import Tabla
+from .semestres_window import SemestresWindow
 
 
 def ejecutar():
@@ -48,7 +49,6 @@ def ejecutar():
 class App(QMainWindow):
     """Ventana principal de la aplicación de Control de Impresiones."""
 
-    FILTRO_TODOS = "Todos"
     # Si el servidor ya tiene contraseña de la configuración compartida.
     config_con_contrasena = False
 
@@ -77,6 +77,7 @@ class App(QMainWindow):
 
         self.create_widgets()
         self.show_all_boletas()
+        self.listado.activar_actualizacion()
         if error_ajustes:
             QTimer.singleShot(300, lambda: dialogos.aviso(self, "Configuración", error_ajustes))
         if self.repo.importadas is not None:
@@ -102,9 +103,7 @@ class App(QMainWindow):
     # --- Construcción de la interfaz --------------------------------------
     # Distribución (de arriba abajo):
     #   encabezado   -> LAIMI · [Herramientas ▾] [✚ Nueva boleta]  (única acción principal)
-    #   búsqueda     -> campo + texto + Buscar / ✕
-    #   filtros      -> una "pastilla" por fase con su cantidad de boletas
-    #   tabla        -> las boletas (doble clic, Enter o clic derecho para actuar)
+    #   listado      -> búsqueda, filtros por fase y tabla (`ListadoBoletas`)
     #   barra inferior -> qué boleta está seleccionada y qué se puede hacer con ella
     def create_widgets(self):
         central = QWidget()
@@ -115,18 +114,19 @@ class App(QMainWindow):
         layout.setSpacing(0)
 
         layout.addWidget(self._build_encabezado())
-        cuerpo = QVBoxLayout()
-        cuerpo.setContentsMargins(16, 14, 16, 12)
-        cuerpo.setSpacing(10)
-        cuerpo.addLayout(self._build_busqueda())
-        cuerpo.addLayout(self._build_filtros())
-        cuerpo.addWidget(self._build_tabla(), 1)
-        layout.addLayout(cuerpo, 1)
+        self.listado = ListadoBoletas(
+            self.repo, vacio="Todavía no hay boletas.\nPulse «✚ Nueva boleta» para registrar la primera.",
+            menu=[("Abrir boleta", self.abrir_seleccionada),
+                  ("Nueva boleta con los datos de esta…", self.copy_selected_boleta)])
+        layout.addWidget(self.listado, 1)
         layout.addWidget(self._build_barra_seleccion())
+        self.listado.activada.connect(lambda numero: self._abrir_formulario(boleta_id=numero))
+        self.listado.seleccion_cambiada.connect(self._actualizar_seleccion)
+        self.listado.contenido_cambiado.connect(lambda: self.total_label.setText(self.listado.resumen()))
 
         # Atajos de teclado para las acciones más usadas (Qt no distingue Bloq Mayús).
         QShortcut(QKeySequence("Ctrl+N"), self, activated=self.open_new_boleta_window)
-        QShortcut(QKeySequence("Ctrl+F"), self, activated=self._enfocar_busqueda)
+        QShortcut(QKeySequence("Ctrl+F"), self, activated=self.listado.enfocar_busqueda)
 
     def _build_encabezado(self):
         banner = QFrame()
@@ -144,8 +144,10 @@ class App(QMainWindow):
         herramientas = MenuBoton("Herramientas", [
             ("📋  Orden de impresión del día", self.open_plan_window),
             ("🕘  Historial y demanda de material", self.open_historial_window),
-            ("📊  Exportar reporte a Excel…", self.exportar_reporte),
+            ("📄  Hoja de firmas (PDF)…", self.open_hoja_firmas_window),
+            ("📊  Exportar reporte a Excel…", lambda: exportar_reporte(self, self.repo)),
             None,
+            ("🎓  Semestres: cerrar, consultar y reabrir…", self.open_semestres_window),
             ("⚙  Configuración…", self.open_config_window),
         ])
         theme.marcar(herramientas, variante="secundario")
@@ -155,67 +157,6 @@ class App(QMainWindow):
         nueva.setToolTip("Registrar una boleta nueva (Ctrl+N)")
         fila.addWidget(nueva)
         return banner
-
-    def _build_busqueda(self):
-        fila = QHBoxLayout()
-        fila.setSpacing(8)
-        fila.addWidget(texto("Buscar por", "etiquetaCampo"))
-
-        self.search_field = QComboBox()
-        self.search_field.addItems(config.CAMPOS_BUSQUEDA)
-        self.search_field.setMinimumWidth(140)
-        self.search_field.currentTextChanged.connect(lambda _t: self._actualizar_ayuda_busqueda())
-        fila.addWidget(self.search_field)
-
-        self.search_entry = QLineEdit()
-        self.search_entry.setClearButtonEnabled(True)
-        self.search_entry.returnPressed.connect(self._search_boletas)
-        QShortcut(QKeySequence(Qt.Key_Escape), self.search_entry, activated=self.show_all_boletas,
-                  context=Qt.WidgetShortcut)
-        self._actualizar_ayuda_busqueda()
-        fila.addWidget(self.search_entry, 1)
-
-        fila.addWidget(boton("Buscar", self._search_boletas, "primario", "tinta", ancho=90))
-        fila.addWidget(boton("✕  Quitar búsqueda", self.show_all_boletas))
-        return fila
-
-    def _build_filtros(self):
-        fila = QHBoxLayout()
-        fila.setSpacing(6)
-        fila.addWidget(texto("Ver fase", "etiquetaCampo"))
-        fila.addSpacing(4)
-        # El filtro activo se ve con su color completo; los demás, atenuados.
-        # Cada pastilla muestra cuántas boletas hay en esa fase.
-        self.filter_buttons = {}
-        self._conteos = {}
-        opciones = [(self.FILTRO_TODOS, "neutro")] + [(fase, theme.color_fase(i))
-                                                     for i, fase in enumerate(config.FASES)]
-        for fase, color in opciones:
-            if fase == self.FILTRO_TODOS:
-                accion = self.show_all_boletas
-            else:
-                accion = lambda f=fase: self.filter_boletas(f)
-            pastilla = boton(fase, accion)
-            theme.marcar(pastilla, variante="", chip=True, color=color, activo=False)
-            fila.addWidget(pastilla)
-            self.filter_buttons[fase] = pastilla
-        fila.addStretch(1)
-        return fila
-
-    def _build_tabla(self):
-        marco, layout = tarjeta(margen=1)
-        # El ID va siempre primero: las acciones lo leen de la columna 0.
-        self.tree = Tabla([("Boleta", 80, "center"), ("Usuario", 250, "w"), ("Cuenta", 160, "w"),
-                           ("Recibida", 110, "center"), ("Fase actual", 200, "w"), ("Tipo de uso", 190, "w")],
-                          alternar=False, alto_fila=34)
-        self.tree.activada.connect(lambda _fila: self.abrir_seleccionada())
-        self.tree.seleccion_cambiada.connect(self._actualizar_seleccion)
-        self.tree.menu_contextual([
-            ("Abrir boleta", self.abrir_seleccionada),
-            ("Nueva boleta con los datos de esta…", self.copy_selected_boleta),
-        ])
-        layout.addWidget(self.tree)
-        return marco
 
     def _build_barra_seleccion(self):
         """Barra inferior: qué boleta está elegida y las acciones que se pueden hacer con ella."""
@@ -233,86 +174,20 @@ class App(QMainWindow):
         fila.addWidget(self.abrir_button)
         return barra
 
-    def refresh_treeview(self, boletas, vacio="No hay boletas."):
-        """Llena la tabla; si no hay filas, muestra `vacio` en su lugar."""
-        filas, fondos = [], []
-        tintes = {fase: theme.lighten(color, 0.84) for fase, color in zip(config.FASES, theme.PHASE_COLORS)}
-        for row in boletas:
-            fase = str(row.get('Fase Actual', ''))
-            filas.append((row.get('ID Boleta', ''), row.get('Nombre_Usuario', ''), row.get('Cuenta', ''),
-                          row.get('F1_Fecha', ''), fase, row.get('Uso', '')))
-            # Cada fila lleva un tinte suave del color de su fase.
-            fondos.append(tintes.get(fase))
-        self.tree.mostrar(filas, fondos=fondos, vacio=vacio)
-        cantidad = len(boletas)
-        self.total_label.setText(f"{cantidad} boleta{'s' if cantidad != 1 else ''} en la lista. "
-                                 "Doble clic en una fila para abrirla.")
-        self._actualizar_seleccion()
-
-    # --- Acciones de listado / búsqueda -----------------------------------
-    def _enfocar_busqueda(self):
-        self.search_entry.setFocus()
-        self.search_entry.selectAll()
-
-    def _search_boletas(self):
-        field = self.search_field.currentText()
-        term = self.search_entry.text().strip()
-        if not term:
-            # Buscar sin texto equivale a ver todas (sin ventana de aviso).
-            self.show_all_boletas()
-            return
-        self._set_active_filter(None)
-        self.refresh_treeview(self._consultar(lambda: self.repo.search(field, term)),
-                              vacio=f"Ninguna boleta coincide con «{term}» en {field}.\n"
-                                    "Revise el texto o elija otro campo en «Buscar por».")
-
     def show_all_boletas(self):
-        self.search_entry.clear()
-        boletas = self._consultar(self.repo.all)
-        self._actualizar_conteos(boletas)
-        self._set_active_filter(self.FILTRO_TODOS)
-        self.refresh_treeview(boletas, vacio="Todavía no hay boletas.\n"
-                                             "Pulse «✚ Nueva boleta» para registrar la primera.")
-
-    def _actualizar_ayuda_busqueda(self):
-        """El texto de ayuda del cuadro de búsqueda dice qué se espera según el campo elegido."""
-        self.search_entry.setPlaceholderText(
-            f"Escriba lo que busca en «{self.search_field.currentText()}» y pulse Enter")
-
-    def filter_boletas(self, fase):
-        self._set_active_filter(fase)
-        self.refresh_treeview(self._consultar(lambda: self.repo.filter_by_phase(fase)),
-                              vacio=f"No hay boletas en «{fase}».")
-
-    def _actualizar_conteos(self, boletas):
-        """Cuántas boletas hay en cada fase (se muestra en las pastillas del filtro)."""
-        self._conteos = {fase: 0 for fase in config.FASES}
-        for boleta in boletas:
-            fase = str(boleta.get('Fase Actual', ''))
-            if fase in self._conteos:
-                self._conteos[fase] += 1
-        self._conteos[self.FILTRO_TODOS] = len(boletas)
-
-    def _consultar(self, consulta):
-        """Ejecuta una consulta de boletas; si la base de datos falla, avisa y devuelve []."""
-        try:
-            return consulta()
-        except ErrorDatos as error:
-            dialogos.error(self, "Base de datos", str(error))
-            return []
-
-    def _set_active_filter(self, fase):
-        """Resalta el botón del filtro activo (None = ninguno, p. ej. tras una búsqueda)."""
-        for nombre, pastilla in self.filter_buttons.items():
-            activo = nombre == fase
-            pastilla.setText(f"{'✔  ' if activo else ''}{nombre}   {self._conteos.get(nombre, 0)}")
-            theme.marcar(pastilla, activo=activo)
+        self.listado.mostrar_todas()
 
     # --- Acciones sobre una boleta ----------------------------------------
     def _abrir_formulario(self, boleta_id=None, copiar_de=None):
         """Abre una boleta (nueva, existente o copia). No se muestra si la boleta no existe."""
         self.sincronizar_configuracion()  # Por si otra PC cambió el precio o las opciones.
-        formulario = BoletaForm(self, boleta_id=boleta_id, copiar_de=copiar_de)
+        try:
+            # Antes de leer o reservar: al guardar se comprueba que siga siendo el mismo semestre.
+            semestre = self.repo.semestre_actual()
+        except ErrorDatos as error:
+            dialogos.error(self, "Base de datos", str(error))
+            return
+        formulario = BoletaForm(self, boleta_id=boleta_id, copiar_de=copiar_de, semestre=semestre)
         if formulario.cargada:
             formulario.mostrar()
         else:
@@ -321,36 +196,28 @@ class App(QMainWindow):
     def open_new_boleta_window(self):
         self._abrir_formulario()
 
-    def _id_seleccionado(self):
-        """ID de la boleta elegida en la tabla (o None)."""
-        valor = self.tree.valor_elegido(0)
-        try:
-            return int(valor) if valor not in (None, '') else None
-        except (TypeError, ValueError):
-            return None
-
     def _actualizar_seleccion(self):
         """Habilita las acciones de la barra inferior solo si hay una boleta elegida."""
-        boleta_id = self._id_seleccionado()
+        boleta_id = self.listado.id_elegido()
         self.abrir_button.setEnabled(boleta_id is not None)
         self.copiar_button.setEnabled(boleta_id is not None)
         if boleta_id is None:
             self.seleccion_label.setObjectName("nota")
             self.seleccion_label.setText("Elija una boleta de la lista")
         else:
-            nombre = self.tree.valor_elegido(1)
+            nombre = self.listado.nombre_elegido()
             self.seleccion_label.setObjectName("etiquetaCampo")
             self.seleccion_label.setText(f"Boleta {boleta_id}" + (f":  {nombre}" if nombre else ""))
         theme.repintar(self.seleccion_label)  # El nombre de objeto decide el estilo.
 
     def abrir_seleccionada(self):
-        boleta_id = self._id_seleccionado()
+        boleta_id = self.listado.id_elegido()
         if boleta_id is not None:
             self._abrir_formulario(boleta_id=boleta_id)
 
     def copy_selected_boleta(self):
         """Nueva boleta con la Recepción de la seleccionada (usuario con varias impresiones)."""
-        boleta_id = self._id_seleccionado()
+        boleta_id = self.listado.id_elegido()
         if boleta_id is None:
             dialogos.aviso(self, "Sin selección", "Elija en la lista la boleta cuyos datos quiere copiar.")
             return
@@ -365,34 +232,11 @@ class App(QMainWindow):
     def open_plan_window(self):
         PlanWindow(self, PlanificadorService(self.repo)).mostrar()
 
-    def exportar_reporte(self):
-        """Genera el reporte en Excel (resumen, gráficos y detalle) donde elija el operador."""
-        ahora = datetime.now()
-        ruta = dialogos.guardar_archivo(self, "Guardar reporte",
-                                        f"Reporte_impresiones_{ahora.strftime('%Y-%m-%d')}.xlsx",
-                                        [("Libro de Excel", "*.xlsx")])
-        if not ruta:
-            return
-        try:
-            reporte.generar(self.repo.registros(), ruta, generado=ahora)
-        except ErrorDatos as error:
-            dialogos.error(self, "Reporte", str(error))
-            return
-        except PermissionError:
-            dialogos.error(self, "Reporte", f"No se pudo escribir '{ruta}'.\n"
-                                            "Si ese archivo está abierto en Excel, ciérrelo y vuelva a intentarlo.")
-            return
-        except OSError as error:
-            dialogos.error(self, "Reporte", f"No se pudo guardar el reporte: {error}")
-            return
-        if sys.platform == "win32" and dialogos.confirmar(
-                self, "Reporte", f"Reporte guardado en:\n{ruta}\n\n¿Abrirlo ahora?"):
-            try:
-                os.startfile(ruta)
-            except OSError as error:
-                dialogos.error(self, "Reporte", f"No se pudo abrir el reporte: {error}")
-        elif sys.platform != "win32":
-            dialogos.info(self, "Reporte", f"Reporte guardado en:\n{ruta}")
+    def open_hoja_firmas_window(self):
+        HojaFirmasWindow(self).mostrar()
+
+    def open_semestres_window(self):
+        SemestresWindow(self).mostrar()
 
     # --- Configuración compartida -----------------------------------------
     def sincronizar_configuracion(self):
@@ -417,14 +261,14 @@ class App(QMainWindow):
                            f"No se pudo reservar el número de la boleta nueva.\n\n{error}")
             return None
 
-    def liberar_numero(self, numero):
+    def liberar_numero(self, numero, semestre=None):
         """Libera el número de una boleta nueva que se cerró sin guardar.
 
         Si no se puede (p. ej. se perdió la conexión), el número solo queda sin
         usar: no hace falta avisar.
         """
         try:
-            self.repo.liberar_numero(numero)
+            self.repo.liberar_numero(numero, semestre=semestre)
         except ErrorDatos:
             pass
 
@@ -434,7 +278,7 @@ class App(QMainWindow):
     def get_boleta_by_id(self, boleta_id):
         return self.repo.get_by_id(boleta_id)
 
-    def add_new_record(self, record_dict, parent=None):
+    def add_new_record(self, record_dict, parent=None, semestre=None):
         """Añade y guarda una boleta. Devuelve su número, o None si no se guardó.
 
         `record_dict['ID Boleta']` es el número reservado al abrir el formulario
@@ -442,17 +286,17 @@ class App(QMainWindow):
         anterior libre; `record_dict` queda con el número y el nombre definitivos.
         """
         try:
-            numero = self.repo.add(record_dict)
+            numero = self.repo.add(record_dict, semestre=semestre)
         except Exception as error:
             self._avisar_error_guardado(error, parent)
             return None
         self.show_all_boletas()
         return numero
 
-    def update_record(self, boleta_id, form_data, parent=None):
+    def update_record(self, boleta_id, form_data, parent=None, semestre=None):
         """Actualiza y guarda una boleta. Devuelve True si quedó guardada."""
         try:
-            encontrada = self.repo.update(boleta_id, form_data)
+            encontrada = self.repo.update(boleta_id, form_data, semestre=semestre)
         except Exception as error:
             self._avisar_error_guardado(error, parent)
             return False

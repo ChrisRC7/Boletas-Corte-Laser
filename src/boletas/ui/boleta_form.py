@@ -29,13 +29,17 @@ operador del cambio.
 La ventana se arma completa antes de mostrarse (`cargada` dice si la boleta
 existía, o si se pudo reservar el número de una nueva); quien la crea la
 muestra con `mostrar()`.
+
+Con `solo_lectura` (boletas de un semestre cerrado) se ven todas las fases pero
+no se puede escribir, avanzar ni guardar.
 """
 
 from datetime import datetime
 
-from PySide6.QtCore import QEasingCurve, QPropertyAnimation, QTimer
+from PySide6.QtCore import QEasingCurve, QPropertyAnimation, Qt, QTimer
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QComboBox, QFrame, QHBoxLayout, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QAbstractButton, QComboBox, QFrame, QHBoxLayout, QLineEdit, QPlainTextEdit,
+                               QScrollArea, QVBoxLayout, QWidget)
 
 from .. import catalogo, config, fechas
 from ..services import PhaseDetector
@@ -52,9 +56,15 @@ DURACION_DESPLAZAMIENTO_MS = 260
 class BoletaForm(Ventana):
     """Ventana para crear o editar una boleta."""
 
-    def __init__(self, parent_app, boleta_id=None, copiar_de=None):
-        """`copiar_de`: ID de una boleta cuya Recepción se copia en esta (nueva)."""
-        if boleta_id:
+    def __init__(self, parent_app, boleta_id=None, copiar_de=None, semestre=None, solo_lectura=False):
+        """`copiar_de`: ID de una boleta cuya Recepción se copia en esta (nueva).
+
+        `semestre`: clave del semestre en curso al abrirla (`repo.semestre_actual`);
+        se envía al guardar, para no pisar una boleta de otro semestre.
+        """
+        if solo_lectura:
+            titulo = f"Boleta #{boleta_id} (solo consulta)"
+        elif boleta_id:
             titulo = f"Editando Boleta #{boleta_id}"
         elif copiar_de:
             titulo = f"Nueva Boleta (copia de la #{copiar_de})"
@@ -63,6 +73,8 @@ class BoletaForm(Ventana):
         super().__init__(parent_app, titulo, 1080, 900, min_ancho=900, min_alto=520)
         self.parent_app = parent_app
         self.boleta_id = boleta_id
+        self.semestre = semestre
+        self.solo_lectura = solo_lectura
         self.vars = {'Fase Actual': Variable(config.FASES[0])}
         # Última fase actual aceptada (para revertir el selector si no se puede avanzar).
         self._fase_confirmada = 0
@@ -86,7 +98,11 @@ class BoletaForm(Ventana):
             return
         # Datos tal como se abrieron: al cerrar con la X se avisa si cambiaron.
         self._datos_iniciales = self._datos_formulario()
-        QShortcut(QKeySequence.Save, self, activated=self.guardar_cambios)
+        if solo_lectura:
+            self._cerrar_sin_preguntar = True
+            self._bloquear_edicion()
+        else:
+            QShortcut(QKeySequence.Save, self, activated=self.guardar_cambios)
 
     def _construir(self, copiar_de):
         """Crea las secciones y carga los datos. Devuelve False si la boleta no existe."""
@@ -124,6 +140,15 @@ class BoletaForm(Ventana):
             self.copiar_recepcion(copiar_de)
         return True
 
+    def _bloquear_edicion(self):
+        """Solo consulta: los textos se pueden leer y copiar; botones y opciones no responden."""
+        for phase in self.phases:
+            for campo in phase.body.findChildren(QLineEdit) + phase.body.findChildren(QPlainTextEdit):
+                campo.setReadOnly(True)
+                campo.setFocusPolicy(Qt.NoFocus)  # Sin foco no se dispara el autocompletado.
+            for control in phase.body.findChildren(QAbstractButton) + phase.body.findChildren(QComboBox):
+                control.setEnabled(False)
+
     @property
     def numero(self):
         """Número de la boleta: el de la boleta editada o el reservado para la nueva."""
@@ -159,7 +184,7 @@ class BoletaForm(Ventana):
         """Si la boleta nueva se cierra sin guardar, devuelve su número reservado."""
         if self.numero_reservado is not None:
             numero, self.numero_reservado = self.numero_reservado, None
-            self.parent_app.liberar_numero(numero)
+            self.parent_app.liberar_numero(numero, semestre=self.semestre)
 
     # --- Construcción de la ventana ---------------------------------------
     def _build_banner(self, copiar_de=None):
@@ -173,7 +198,9 @@ class BoletaForm(Ventana):
         fila.addWidget(separador_vertical())
 
         numero = self.numero
-        if self.boleta_id:
+        if self.solo_lectura:
+            detalle = "Semestre cerrado: esta boleta solo se puede consultar."
+        elif self.boleta_id:
             detalle = "Los cambios se guardan al pulsar «Guardar cambios» (Ctrl+S)."
         elif copiar_de:
             detalle = (f"Nueva, con los datos de la boleta {copiar_de}. El número ya está reservado; se guarda "
@@ -233,6 +260,10 @@ class BoletaForm(Ventana):
         guardar = boton("💾  Guardar cambios", self.guardar_cambios, "primario", "exito", ancho=170)
         guardar.setToolTip("Guardar la boleta (Ctrl+S)")
         fila.addWidget(guardar)
+        if self.solo_lectura:
+            self.fase_menu.setEnabled(False)
+            for control in (self.prev_button, self.next_button, guardar):
+                control.hide()
         return controles
 
     # --- Utilidad compartida con las fases --------------------------------
@@ -290,6 +321,8 @@ class BoletaForm(Ventana):
         Estar en la Cancelación no cuenta como "haber llegado" a las fases
         anteriores: solo cuenta la fase más avanzada del avance normal.
         """
+        if self.solo_lectura:
+            return True  # Solo se mira: ninguna fase está bloqueada.
         if self._sin_orden(index):
             return index == self.current_index() or self.primera_fase_incompleta(index) is None
         if index <= self._fase_maxima:
@@ -312,7 +345,7 @@ class BoletaForm(Ventana):
         Si está más adelante que la actual, pasa a ser la fase actual (como
         pulsar "Siguiente"); la Cancelación solo se despliega.
         """
-        if index > self.current_index() and config.FASES[index] not in config.FASES_SIN_ORDEN:
+        if not self.solo_lectura and index > self.current_index() and config.FASES[index] not in config.FASES_SIN_ORDEN:
             self.phases[self.current_index()].collapse()
             self.set_current_phase(index)
         else:
@@ -550,6 +583,8 @@ class BoletaForm(Ventana):
         recepcion._update_part_name(forzar=True)
 
     def guardar_cambios(self):
+        if self.solo_lectura:
+            return
         # La Recepción siempre debe estar completa (si no, se guardarían boletas
         # vacías); las demás fases, solo si ya tienen operador asignado.
         for i in range(len(config.FASES)):
@@ -575,12 +610,13 @@ class BoletaForm(Ventana):
         # Si no se pudo guardar (p. ej. la base de datos está ocupada), la ventana sigue
         # abierta con los datos para volver a intentarlo.
         if self.boleta_id:
-            if not self.parent_app.update_record(self.boleta_id, form_data, parent=self):
+            if not self.parent_app.update_record(self.boleta_id, form_data, parent=self,
+                                                 semestre=self.semestre):
                 return
             dialogos.info(self, "Éxito", f"Boleta #{self.boleta_id} actualizada correctamente.")
         else:
             reservado = self.numero_reservado
-            numero = self.parent_app.add_new_record(form_data, parent=self)
+            numero = self.parent_app.add_new_record(form_data, parent=self, semestre=self.semestre)
             if numero is None:
                 return
             self.numero_reservado = None  # Ya se guardó: no hay que liberarlo al cerrar.

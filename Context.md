@@ -3,7 +3,7 @@
 Contexto del proyecto para retomar el trabajo entre sesiones. Las reglas de
 trabajo están en [CLAUDE.md](CLAUDE.md).
 
-_Última revisión: 2026-12-10._
+_Última revisión: 2026-12-15._
 
 ---
 
@@ -431,12 +431,67 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
     (Cloudflare Tunnel / Tailscale Funnel) para verlo desde fuera; consultar
     con TI de la universidad.
 
+## Semestres y actualización automática (2026-12-15, v1.2.0)
+
+- **Pedido de Chris:** las boletas se manejan por semestre. Herramientas ▾ →
+  🎓 Semestres guarda las actuales con un nombre, empieza de cero (numeración
+  desde 1) y permite consultar y exportar las anteriores. Pide la contraseña
+  de la configuración (la misma; sin servidor, su hash queda junto a la base).
+- **Cierre** (`BoletaRepository.cerrar_semestre`): bajo `BEGIN IMMEDIATE`,
+  `semestres.ArchivoSemestres.guardar` copia la tabla a
+  `semestres/semestre-<fecha>-<hora>.db`, la relee y compara; solo entonces se
+  vacían `boletas` y `numeros_libres`, `numeracion` vuelve a 0 y cambia la clave
+  de la tabla `semestre`. Si algo falla: ROLLBACK y se descarta la copia. El
+  nombre va dentro del archivo (en la Jetson, Python 3.6 bajo systemd no
+  acepta tildes en nombres de archivo).
+- **Boletas abiertas durante un cierre:** como los números se repiten, una
+  boleta 5 vieja podría pisar la 5 nueva. `BoletaForm` guarda la clave del
+  semestre al abrirse y la envía (`?semestre=`); si cambió, no se guarda.
+  La v1.1.0 no la envía: a esa solo la frena `add` (número reservado mayor que
+  el contador), así que **todas las PCs deben tener la v1.2.0 antes del primer
+  cierre**.
+- **Servidor:** `/estado` y `/semestres` sin subir `protocolo.VERSION`;
+  `/salud` trae `"semestres": true`. Con un servidor anterior la app funciona
+  y la ventana de semestres pide actualizarlo.
+- **Consulta:** `RepositorioArchivado` + `ConsultaSemestre` (mismo listado,
+  `BoletaForm(solo_lectura=True)`, historial y reporte).
+- **Actualización automática** (`ui/listado.py`): cada
+  `config.SEGUNDOS_ACTUALIZACION` (10) compara `repo.huella()` (fecha y tamaño
+  del archivo) en segundo plano y solo relee si cambió; conserva filtro,
+  búsqueda, selección y desplazamiento. Sin conexión lo dice en la barra
+  inferior, sin diálogos.
+- **Probado** (scripts temporales, en Windows y en la Jetson con 3.6.9):
+  contraseña mala, nombre repetido, fallo simulado al vaciar, base anterior sin
+  tabla `semestre`, 150 altas simultáneas durante un cierre (ninguna perdida ni
+  repetida), boleta vieja rechazada, consulta, exportación y caída de conexión.
+- **A tener en cuenta:** las boletas sin terminar también se archivan (se avisa
+  cuántas son) y ya no se pueden avanzar; el portal de estudiantes solo muestra
+  el semestre actual; el autocompletado con boletas anteriores empieza vacío
+  cada semestre (queda el AD).
+- **Reabrir** (`reabrir_semestre`, pedido de Chris): un semestre cerrado vuelve a
+  ser el actual de todas las PCs. En la misma transacción se archiva lo que haya
+  en curso (con nombre) y se recuperan sus boletas; la numeración sigue desde la
+  mayor y cambia la clave. Su archivo se renombra a `.db.reabierto-<fecha>`
+  (respaldo, fuera de la lista). La columna `nombre` de la tabla `semestre`
+  guarda cuál es, para mostrarlo en la barra inferior y sugerirlo al cerrarlo.
+
+## Hoja de firmas en PDF (2026-12-15, v1.2.0)
+
+- **Pedido de Chris:** Herramientas ▾ → 📄 Hoja de firmas. Tres columnas (n.º
+  de boleta, «Firma de autorización (correo)» porque también puede darse por
+  correo, y recibido), 50 boletas por página carta
+  (`config.BOLETAS_POR_HOJA_FIRMAS`) y rango «desde/hasta» libre.
+- `hoja_firmas.py` reparte los números; `ui/hoja_firmas_pdf.py` dibuja con
+  `QPdfWriter` (sin dependencias nuevas). No lee boletas: solo sugiere la
+  página de la próxima. Máximo 2000 boletas por PDF.
+
 ## Notas de diseño para lo que viene
 
 - **Repositorios:** la interfaz pública está en `repositorio_base.RepositorioBase`
   (`load`, `all`, `search`, `filter_by_phase`, `get_next_id`, `get_by_id`,
   `numero_impresion`, `buscar_datos_usuario`, `reservar_numero`,
-  `liberar_numero`, `add` → ID, `update`).
+  `liberar_numero`, `add` → ID, `update`, `huella`, `semestre_actual`,
+  `semestres`, `boletas_de_semestre`, `cerrar_semestre`).
   Una operación nueva hay que añadirla al SQLite, al servidor y al remoto.
   `por_carne` es la excepción: solo existe en el SQLite, porque el portal corre
   en la Jetson y lee el archivo directamente (en modo de solo lectura).

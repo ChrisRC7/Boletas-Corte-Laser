@@ -95,6 +95,8 @@ src/boletas/planificador.py → orden óptimo de impresión del día (sin UI)
 src/boletas/repository.py   → BoletaRepository (alta/edición sobre SQLite, sin borrado; el número se reserva al abrir la boleta nueva, tabla `numeracion`); crear() elige local o servidor; `solo_lectura=True` y `por_carne()` para el portal
 src/boletas/repositorio_base.py → RepositorioBase (interfaz común) + consultas derivadas (búsqueda, orden por prioridad), ErrorDatos
 src/boletas/repositorio_remoto.py → RepositorioRemoto: misma interfaz vía HTTP al servidor de la Jetson (urllib)
+src/boletas/repositorio_archivado.py → RepositorioArchivado: boletas de un semestre cerrado, solo lectura (en memoria)
+src/boletas/semestres.py    → semestres cerrados: copia verificada de las boletas en `semestres/` junto a la base (sin UI, Python 3.6)
 src/boletas/servidor.py     → servidor HTTP de boletas para la Jetson (solo stdlib, Python 3.6), dueño único de la base SQLite
 src/boletas/protocolo.py    → rutas, cabecera de clave y versión compartidas por servidor y cliente
 jetson/                     → iniciar_servidor.sh / boletas-servidor.service (boletas, 8765) e iniciar_portal.sh / laimi-portal.service (portal, 8766)
@@ -116,7 +118,12 @@ src/boletas/web/app.py      → PortalApp (WSGI): página, POST /api/consulta, G
 src/boletas/web/limite.py   → LimiteConsultas: consultas por IP y minuto (frena la prueba de carnés al azar)
 src/boletas/web/servidor.py → opciones de línea de comandos; waitress si está instalado, si no wsgiref con hilos
 src/boletas/web/estatico/   → index.html, estilos.css, app.js (vanilla, todo con textContent), icono y manifiesto
-src/boletas/ui/main_window.py → App: listado, búsqueda, filtro por fase (controlador)
+src/boletas/ui/main_window.py → App: ventana principal (controlador)
+src/boletas/ui/listado.py   → ListadoBoletas: búsqueda, filtro por fase, tabla y actualización automática (semestre actual o cerrado)
+src/boletas/ui/semestres_window.py · consulta_semestre.py → cerrar y reabrir semestres (con contraseña) y consultar los anteriores
+src/boletas/hoja_firmas.py  → rango y reparto en páginas de la hoja de firmas (sin UI)
+src/boletas/ui/hoja_firmas_window.py · hoja_firmas_pdf.py → elegir el rango de boletas y dibujar el PDF (QPdfWriter)
+src/boletas/ui/exportar.py  → exportar_reporte(): guardar como + reporte.generar, para cualquier repositorio
 src/boletas/ui/menu_boton.py → botón «Texto ▾» que agrupa acciones (Herramientas, Vista) y menús de clic derecho
 src/boletas/ui/componentes.py → piezas comunes: Ventana (secundaria, no modal), encabezado, barra de botones, boton(), texto(), tamaño según la pantalla
 src/boletas/ui/variables.py → Variable/VariableBool: valor observable de cada campo (sin widgets)
@@ -168,7 +175,7 @@ presentación: usa `seguimiento.py` y el repositorio, y **nunca** importa `ui/`
   existentes.
 - Los módulos que importa el servidor (`servidor`, `protocolo`, `repository`,
   `repositorio_base`, `config`, `catalogo`, `fechas`, `excel_antiguo`,
-  `configuracion_compartida`) deben
+  `configuracion_compartida`, `semestres`) deben
   seguir funcionando en **Python 3.6** (la Jetson): nada de `:=`,
   `dataclasses`, `ThreadingHTTPServer`, `removeprefix`, `dict | dict`...
 - Errores de datos: el repositorio lanza `ErrorDatos` (mensaje legible), la UI

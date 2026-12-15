@@ -33,6 +33,8 @@ SERVIDOR_URL = ""
 SERVIDOR_CLAVE = ""
 # Segundos máximos que se espera una respuesta del servidor.
 SERVIDOR_TIMEOUT_SEGUNDOS = 10
+# Cada cuántos segundos la lista de boletas revisa si hay cambios (de esta u otra PC).
+SEGUNDOS_ACTUALIZACION = 10
 # Puerto en el que escucha el servidor si no se indica otro.
 SERVIDOR_PUERTO = 8765
 
@@ -50,6 +52,9 @@ PRECIO_POR_GRAMO = 50
 
 # Gramos de material que trae un rollo de filamento (para el orden de impresión).
 GRAMOS_POR_ROLLO = 1000
+
+# Filas de cada página de la hoja de firmas (PDF tamaño carta; con 50, unos 5 mm cada una).
+BOLETAS_POR_HOJA_FIRMAS = 50
 
 # --- Portal web de seguimiento (estudiantes) -------------------------------
 # Página donde cada estudiante consulta, con su carné, el estado y el historial
@@ -79,7 +84,7 @@ DENSIDAD_FILAMENTO = 1.24
 # Versión de esta aplicación. Antes de compilar un .exe para publicarlo, súbala
 # y cree en GitHub un release con la etiqueta "v" + VERSION_APP (p. ej. v1.1.0)
 # con el .exe adjunto. No es editable desde la Configuración.
-VERSION_APP = "1.1.0"
+VERSION_APP = "1.2.0"
 # Repositorio de GitHub ("dueño/nombre") donde se publican los releases.
 GITHUB_REPO = "ChrisRC7/Boletas-Corte-Laser"
 # Segundos máximos de espera al consultar o descargar una actualización.

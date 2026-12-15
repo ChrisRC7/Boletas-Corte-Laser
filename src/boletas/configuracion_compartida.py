@@ -15,6 +15,10 @@ cambia en la Jetson con:
 
     python3 -m boletas.servidor --db <base de datos> --definir-contrasena-config
 
+La misma contraseña protege el cierre del semestre
+(`repository.BoletaRepository.cerrar_semestre`), también sin servidor: en ese
+caso el hash queda junto a la base de datos de la PC.
+
 Compatible con Python 3.6 (lo importa el servidor de la Jetson).
 """
 
@@ -111,17 +115,14 @@ class AlmacenConfiguracion:
             return archivo.read().strip()
 
     def definir_contrasena(self, nueva):
-        """Cambia la contraseña sin pedir la anterior (solo desde la Jetson, por la consola)."""
+        """Guarda la contraseña nueva sin comprobar la anterior (ver `comprobar_contrasena`)."""
         revisar_contrasena_nueva(nueva)
         self._escribir(self.ruta_contrasena, hash_contrasena(nueva) + "\n")
 
-    def guardar(self, valores, contrasena, contrasena_nueva=None):
-        """Guarda `valores` (solo los compartidos) y/o cambia la contraseña.
+    def comprobar_contrasena(self, contrasena, contrasena_nueva=None):
+        """Lanza `ContrasenaIncorrecta` si no se puede hacer un cambio protegido (no escribe nada).
 
-        Si todavía no hay contraseña, `contrasena_nueva` es obligatoria y la
-        define. Si ya hay, `contrasena` debe coincidir (si no, lanza
-        `ContrasenaIncorrecta`). `valores` puede ser None para solo cambiar la
-        contraseña. Devuelve los valores guardados.
+        Si todavía no hay contraseña, hace falta `contrasena_nueva` para definirla.
         """
         guardado = self._hash_guardado()
         if guardado:
@@ -132,6 +133,15 @@ class AlmacenConfiguracion:
         if contrasena_nueva:
             revisar_contrasena_nueva(contrasena_nueva)
 
+    def guardar(self, valores, contrasena, contrasena_nueva=None):
+        """Guarda `valores` (solo los compartidos) y/o cambia la contraseña.
+
+        Si todavía no hay contraseña, `contrasena_nueva` es obligatoria y la
+        define. Si ya hay, `contrasena` debe coincidir (si no, lanza
+        `ContrasenaIncorrecta`). `valores` puede ser None para solo cambiar la
+        contraseña. Devuelve los valores guardados.
+        """
+        self.comprobar_contrasena(contrasena, contrasena_nueva)
         actuales = self.leer()
         if valores is not None:
             if not isinstance(valores, dict):
@@ -142,7 +152,7 @@ class AlmacenConfiguracion:
             actuales.update(valores)
             self._escribir(self.ruta_valores, json.dumps(actuales, ensure_ascii=False, indent=2))
         if contrasena_nueva:
-            self._escribir(self.ruta_contrasena, hash_contrasena(contrasena_nueva) + "\n")
+            self.definir_contrasena(contrasena_nueva)
         return actuales
 
     @staticmethod

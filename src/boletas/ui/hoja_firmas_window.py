@@ -1,0 +1,97 @@
+"""Ventana «Hoja de firmas»: elegir desde qué boleta hasta cuál y generar el PDF para imprimir."""
+
+from PySide6.QtWidgets import QGridLayout, QLineEdit, QWidget
+
+from .. import config, hoja_firmas
+from ..repositorio_base import ErrorDatos
+from . import dialogos, hoja_firmas_pdf, theme
+from .componentes import Ventana, barra_botones, boton, encabezado, texto
+from .enlaces import restringir
+from .exportar import ofrecer_abrir
+
+COLOR = theme.color_fase(4)
+TITULO = "Hoja de firmas"
+PATRON_NUMERO = r"\d{0,6}"
+
+
+class HojaFirmasWindow(Ventana):
+
+    def __init__(self, parent_app):
+        super().__init__(parent_app, TITULO, 560, 330, min_ancho=500, min_alto=300)
+        try:
+            siguiente = parent_app.repo.get_next_id()
+        except ErrorDatos:
+            siguiente = 1  # Solo es la sugerencia inicial: la hoja no necesita los datos.
+        desde, hasta = hoja_firmas.rango_sugerido(siguiente)
+        self._construir(desde, hasta)
+        self._actualizar_resumen()
+
+    def _construir(self, desde, hasta):
+        cabecera, _fila = encabezado("HOJA DE FIRMAS", COLOR)
+        self.layout_principal.addWidget(cabecera)
+
+        contenido = QWidget()
+        contenido.setObjectName("fondo")
+        grid = QGridLayout(contenido)
+        grid.setContentsMargins(18, 14, 18, 12)
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(10)
+        grid.setColumnStretch(2, 1)
+        grid.addWidget(texto(
+            f"Genera un PDF tamaño carta con {config.BOLETAS_POR_HOJA_FIRMAS} boletas por página para firmar a "
+            "mano la autorización y el recibido. Puede incluir números que todavía no se han usado.",
+            "nota", ajustar=True), 0, 0, 1, 3)
+        self.desde = self._campo(grid, 1, "Desde la boleta", desde)
+        self.hasta = self._campo(grid, 2, "Hasta la boleta", hasta)
+        self.resumen = texto("", "nota", ajustar=True)
+        grid.addWidget(self.resumen, 3, 0, 1, 3)
+        grid.setRowStretch(4, 1)
+        self.layout_principal.addWidget(contenido, 1)
+
+        barra, botones = barra_botones()
+        botones.addStretch(1)
+        botones.addWidget(boton("Cerrar", self.close, ancho=100))
+        self.generar_button = boton("📄  Generar PDF…", self._generar, "primario", "tinta", ancho=150)
+        botones.addWidget(self.generar_button)
+        self.layout_principal.addWidget(barra)
+
+    def _campo(self, grid, fila, titulo, valor):
+        campo = restringir(QLineEdit(str(valor)), PATRON_NUMERO)
+        campo.setFixedWidth(110)
+        campo.textChanged.connect(lambda _t: self._actualizar_resumen())
+        campo.returnPressed.connect(self._generar)
+        grid.addWidget(texto(titulo, "etiquetaCampo"), fila, 0)
+        grid.addWidget(campo, fila, 1)
+        return campo
+
+    def _rango(self):
+        return hoja_firmas.revisar_rango(self.desde.text(), self.hasta.text())
+
+    def _actualizar_resumen(self):
+        """Dice cuántas páginas saldrán, o qué hay que corregir."""
+        try:
+            desde, hasta = self._rango()
+        except ValueError as error:
+            self.resumen.setText(str(error))
+            self.generar_button.setEnabled(False)
+            return
+        boletas, hojas = hasta - desde + 1, len(hoja_firmas.paginas(desde, hasta))
+        self.resumen.setText(f"{boletas} boleta{'s' if boletas != 1 else ''} en "
+                             f"{hojas} página{'s' if hojas != 1 else ''}.")
+        self.generar_button.setEnabled(True)
+
+    def _generar(self):
+        try:
+            desde, hasta = self._rango()
+        except ValueError:
+            return  # El resumen ya dice qué corregir.
+        ruta = dialogos.guardar_archivo(self, "Guardar hoja de firmas", f"Hoja_de_firmas_{desde}-{hasta}.pdf",
+                                        [("Documento PDF", "*.pdf")])
+        if not ruta:
+            return
+        try:
+            hoja_firmas_pdf.generar(ruta, desde, hasta)
+        except OSError as error:
+            dialogos.error(self, TITULO, f"No se pudo generar el PDF: {error}.")
+            return
+        ofrecer_abrir(self, TITULO, "Hoja de firmas guardada", ruta)

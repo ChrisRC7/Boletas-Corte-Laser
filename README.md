@@ -86,6 +86,19 @@ desplazarse a las columnas de la derecha.
 - **Las boletas no se pueden borrar** desde la aplicación: así no se pierde
   ninguna ni su historial de impresiones. Una boleta que no sigue se pasa a la
   fase de Cancelación con su motivo.
+- La lista **se actualiza sola** cada 10 segundos: las boletas nuevas o
+  cambiadas desde otra PC aparecen sin hacer nada, y se conservan la búsqueda,
+  el filtro y la boleta elegida. Si se pierde la conexión, lo dice la barra
+  inferior y se reintenta sola. (El tiempo es `SEGUNDOS_ACTUALIZACION` en
+  `config.py`.)
+- **Herramientas ▾ → 📄 Hoja de firmas (PDF)**: hoja tamaño carta para firmar a
+  mano, con tres columnas: **n.º de boleta**, **firma de autorización
+  (correo)** —la autorización también puede darse por correo— y **firma de
+  recibido**. Se elige desde qué boleta hasta cuál (pueden ser números que aún
+  no se han usado; se sugiere la página de la próxima boleta) y se genera un PDF
+  con las páginas necesarias, de 50 boletas cada una.
+- **Semestres** (ver [🎓 Semestres](#-semestres)): guardar las boletas con un
+  nombre, empezar de cero y consultar o exportar las anteriores.
 - **↩ Regresar a Impresión** (en el Despegado y la Entrega): devuelve la pieza
   a la Impresión para volver a imprimirla. Hay que escribir el **motivo** (y el
   operador). El intento anterior (impresora, operador, fecha, filamento,
@@ -215,6 +228,51 @@ gramos/tiempo aparecen en "Sin programar".
 4. Despegado de Piezas
 5. Entrega de Piezas
 6. Cancelación
+
+---
+
+## 🎓 Semestres
+
+**Herramientas ▾ → 🎓 Semestres** sirve para empezar cada semestre de cero sin
+perder lo anterior.
+
+**Cerrar el semestre** — «🔒 Guardar semestre y empezar de cero…»:
+
+1. Cierre las boletas abiertas en todas las PCs.
+2. Escriba el nombre (p. ej. «II Semestre 2026»; se sugiere uno).
+3. La app dice cuántas boletas se guardan y cuántas están **sin terminar**
+   (ni entregadas ni canceladas): esas también se archivan y después ya no se
+   pueden cambiar de fase, así que conviene terminarlas o cancelarlas antes.
+4. Escriba la **contraseña de la configuración** (la misma que protege los
+   ajustes compartidos). Si todavía no hay, se define en ese momento.
+
+La lista queda vacía en todas las PCs y la próxima boleta es la número 1. Los
+ajustes (precio, colores, impresoras...) no cambian. Primero se guarda y se
+comprueba la copia, y solo después se vacía la lista: si algo falla, no cambia
+nada. Si en otra PC quedó abierta una boleta del semestre anterior, al guardarla
+la app avisa y no la mezcla con las nuevas.
+
+**Consultar los anteriores** — elija uno y pulse **Ver boletas**: se abre el
+mismo listado (búsqueda, filtros por fase, historial) en **solo lectura**; cada
+boleta se puede abrir, pero no cambiar. **Exportar a Excel…** genera el mismo
+reporte de siempre con las boletas de ese semestre.
+
+**Reabrir uno anterior** — para corregir o terminar boletas viejas, elíjalo y
+pulse **🔓 Reabrir…** (pide la misma contraseña). Ese semestre pasa a ser el
+actual **en todas las PCs** y la barra inferior lo indica. Si hay boletas en
+curso, la app pide un nombre y las guarda antes. Para volver: cierre el
+semestre reabierto (se sugiere su mismo nombre) y reabra el que guardó.
+Mientras tanto, las boletas nuevas y el portal corresponden al semestre
+reabierto.
+
+Cada semestre es un archivo en la carpeta `semestres/`, junto a la base de
+datos (en la Jetson, `datos/semestres/`): inclúyala en los respaldos. El portal de estudiantes muestra solo
+el semestre actual.
+
+> **Al instalar la v1.2.0:** actualice primero el servidor de la Jetson y
+> después **todas** las PCs, antes de cerrar el primer semestre. Una PC con la
+> versión anterior no reconoce el cambio de semestre y, si tuviera una boleta
+> vieja abierta, podría guardarla encima de una nueva con el mismo número.
 
 ---
 
@@ -356,6 +414,9 @@ Boletas Corte Laser/
     │   ├── repository.py      # Acceso a datos (SQLite)       [patrón Repository]
     │   ├── repositorio_base.py # Interfaz común de los repositorios y consultas derivadas
     │   ├── repositorio_remoto.py # Repositorio que habla con el servidor de la Jetson (HTTP)
+    │   ├── repositorio_archivado.py # Boletas de un semestre cerrado (solo lectura)
+    │   ├── hoja_firmas.py     # Páginas de la hoja de firmas (50 boletas cada una)
+    │   ├── semestres.py       # Semestres cerrados: copia verificada de las boletas en semestres/
     │   ├── servidor.py        # Servidor de boletas (corre en la Jetson; dueño de la base SQLite)
     │   ├── protocolo.py       # Rutas y versión del protocolo servidor <-> app
     │   ├── excel_antiguo.py   # Lee el Excel de versiones anteriores para importarlo (una vez)
@@ -388,7 +449,13 @@ Boletas Corte Laser/
     │       ├── menu_boton.py  # Botón «Texto ▾» que agrupa acciones y menús de clic derecho
     │       ├── componentes.py # Ventana secundaria, encabezado, barra de botones, botones, tamaño según la pantalla
     │       ├── dialogo_registro.py # Diálogo «operador + texto» (fallos y reimpresiones)
-    │       ├── main_window.py # Ventana principal (listado, búsqueda, filtros)
+    │       ├── main_window.py # Ventana principal (controlador)
+    │       ├── listado.py     # Listado de boletas: búsqueda, filtros, tabla y actualización automática
+    │       ├── semestres_window.py # Cerrar el semestre y elegir uno anterior
+    │       ├── consulta_semestre.py # Consulta de un semestre cerrado (solo lectura)
+    │       ├── hoja_firmas_window.py # Elegir el rango de boletas de la hoja de firmas
+    │       ├── hoja_firmas_pdf.py # Dibuja la hoja de firmas en PDF
+    │       ├── exportar.py    # Guardar el reporte de Excel de cualquier semestre
     │       ├── boleta_form.py # Orquestador del formulario (arma secciones, navega, guarda)
     │       ├── config_window.py # Ventana de Configuración
     │       ├── plan_window.py # Ventana del orden de impresión
@@ -555,7 +622,8 @@ no hay que instalar nada.
 - **Actualizar:** copiar de nuevo la carpeta `src/` y reiniciar
   (`sudo systemctl restart boletas-servidor`). La app comprueba la versión del
   protocolo al arrancar y avisa si el servidor es de otra versión.
-- **Respaldo:** basta copiar `datos/control_impresiones.db` con el servidor
+- **Semestres cerrados:** `datos/semestres/` (un archivo por semestre).
+- **Respaldo:** copie también `datos/semestres/`. Para la base actual basta copiar `datos/control_impresiones.db` con el servidor
   detenido (o con `sqlite3 control_impresiones.db ".backup respaldo.db"`).
 
 Cómo se evita que dos boletas reciban el mismo número: al pulsar **✚ Nueva
