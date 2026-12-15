@@ -49,13 +49,16 @@ también [Context.md](Context.md). La documentación de usuario está en
 App de escritorio en **Python + PySide6 (Qt 6)** para gestionar las boletas de
 impresión 3D / corte láser del LAIMI. Cada boleta avanza por 6 fases y se
 guarda en la base de datos SQLite `control_impresiones.db`. El reporte en
-Excel se genera con openpyxl.
+Excel se genera con openpyxl. Además, un **portal web de solo lectura**
+(`src/web.py`, solo biblioteca estándar) deja que cada estudiante consulte con
+su carné el estado y el historial de sus impresiones (pensado para la Jetson).
 
 ## Comandos
 
 ```bash
 pip install -r requirements.txt          # dependencias (PySide6, openpyxl)
 cd src && python main.py                 # ejecutar (la base de datos se crea en el cwd)
+cd src && python web.py                  # portal web de estudiantes (solo lectura; --help para opciones)
 
 # Empaquetar (.exe en src/dist/). PyInstaller incluye Qt por su cuenta; no
 # compilar con un main.spec viejo de la versión con CustomTkinter.
@@ -66,10 +69,14 @@ cd src && python -m PyInstaller --onefile --windowed --noupx --icon boletas/ui/r
 
 # Servidor de boletas (en la Jetson, Python 3.6.9): ver README, «Servidor de boletas en la Jetson»
 ~/Desktop/Programas/Boletas-Corte-Laser/jetson/iniciar_servidor.sh
+# Portal de estudiantes (en la Jetson, python3.8): mismo directorio, iniciar_portal.sh
 ```
 
-No hay suite de tests ni linter configurado. `services.py` y `repository.py`
-se pueden probar sin abrir ventanas. La interfaz también, sin mostrar ventanas
+No hay suite de tests ni linter configurado. `services.py`, `repository.py` y
+`seguimiento.py` se pueden probar sin abrir ventanas; el portal, arrancando
+`web.py --db <prueba.db>` y consultando `POST /api/consulta` (o con Playwright).
+El portal debe seguir funcionando con Python 3.8 (en la Jetson, `python3.8`; su
+`python3` es 3.6.9). La interfaz también se puede probar, sin mostrar ventanas
 (`QT_QPA_PLATFORM=offscreen`, o `WA_DontShowOnScreen` para capturas con las
 fuentes reales), ejecutando desde otra carpeta: la base de datos y
 `configuracion.json` se crean en el cwd.
@@ -85,12 +92,12 @@ src/boletas/configuracion_compartida.py → ajustes compartidos entre PCs (en la
 src/boletas/catalogo.py     → consultas sobre opciones (usos/prioridad, colores, impresoras, obligatorios)
 src/boletas/fechas.py       → normaliza y lee fechas/horas escritas a mano (sin UI)
 src/boletas/planificador.py → orden óptimo de impresión del día (sin UI)
-src/boletas/repository.py   → BoletaRepository (alta/edición sobre SQLite, sin borrado; el número se reserva al abrir la boleta nueva, tabla `numeracion`); crear() elige local o servidor
+src/boletas/repository.py   → BoletaRepository (alta/edición sobre SQLite, sin borrado; el número se reserva al abrir la boleta nueva, tabla `numeracion`); crear() elige local o servidor; `solo_lectura=True` y `por_carne()` para el portal
 src/boletas/repositorio_base.py → RepositorioBase (interfaz común) + consultas derivadas (búsqueda, orden por prioridad), ErrorDatos
 src/boletas/repositorio_remoto.py → RepositorioRemoto: misma interfaz vía HTTP al servidor de la Jetson (urllib)
 src/boletas/servidor.py     → servidor HTTP de boletas para la Jetson (solo stdlib, Python 3.6), dueño único de la base SQLite
 src/boletas/protocolo.py    → rutas, cabecera de clave y versión compartidas por servidor y cliente
-jetson/                     → iniciar_servidor.sh y boletas-servidor.service (systemd)
+jetson/                     → iniciar_servidor.sh / boletas-servidor.service (boletas, 8765) e iniciar_portal.sh / laimi-portal.service (portal, 8766)
 src/boletas/excel_antiguo.py → lee el Excel de versiones anteriores para importarlo una vez (sin UI)
 src/boletas/metricas.py     → totales y desgloses de las boletas para el reporte (sin UI)
 src/boletas/reporte.py      → reporte en Excel con resumen, gráficos y detalle (openpyxl, sin UI)
@@ -103,6 +110,12 @@ src/boletas/prusaslicer.py  → gramos y tiempo desde G-code/.bgcode/3MF de Prus
 src/boletas/correos.py      → plantillas de los correos al usuario (autorización, inicio, finalización)
 src/boletas/outlook.py      → abre un correo como borrador en Outlook (COM vía PowerShell, nunca envía solo)
 src/boletas/actualizaciones.py → busca/descarga/instala el último release de GitHub (urllib, sin UI); solo al pulsar el botón
+src/boletas/seguimiento.py  → lo que ve el estudiante de sus boletas en el portal (estado, pasos, detalles; sin datos privados)
+src/web.py                  → boletas.web.servidor.ejecutar(): arranca el portal web (sin Qt)
+src/boletas/web/app.py      → PortalApp (WSGI): página, POST /api/consulta, GET /api/salud, cabeceras de seguridad
+src/boletas/web/limite.py   → LimiteConsultas: consultas por IP y minuto (frena la prueba de carnés al azar)
+src/boletas/web/servidor.py → opciones de línea de comandos; waitress si está instalado, si no wsgiref con hilos
+src/boletas/web/estatico/   → index.html, estilos.css, app.js (vanilla, todo con textContent), icono y manifiesto
 src/boletas/ui/main_window.py → App: listado, búsqueda, filtro por fase (controlador)
 src/boletas/ui/menu_boton.py → botón «Texto ▾» que agrupa acciones (Herramientas, Vista) y menús de clic derecho
 src/boletas/ui/componentes.py → piezas comunes: Ventana (secundaria, no modal), encabezado, barra de botones, boton(), texto(), tamaño según la pantalla
@@ -124,7 +137,9 @@ src/boletas/ui/theme.py     → colores de cada fase, fuentes y la hoja de estil
 ```
 
 Dependencias apuntan hacia adentro: UI → services/config → repository. La capa
-de datos no importa nada de la UI.
+de datos no importa nada de la UI. El portal web (`boletas/web/`) es otra capa de
+presentación: usa `seguimiento.py` y el repositorio, y **nunca** importa `ui/`
+(en la Jetson no hay PySide6) ni escribe en la base de datos.
 
 ### Añadir o cambiar una fase
 

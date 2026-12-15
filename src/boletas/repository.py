@@ -31,11 +31,16 @@ entre este repositorio y el servidor de la Jetson según la configuración.
 
 Compatible con Python 3.6: el servidor de la Jetson (`servidor.py`) lo usa
 para guardar las boletas.
+
+Con `solo_lectura=True` (lo usa el portal web de los estudiantes) la conexión se
+abre en modo de solo lectura: SQLite rechaza cualquier escritura y nunca crea
+el archivo si no existe.
 """
 
 import os
 import sqlite3
 from contextlib import closing
+from pathlib import Path
 
 from . import config, excel_antiguo
 from .repositorio_base import ID, ErrorDatos, RepositorioBase, nombre_pieza, numero_de
@@ -57,17 +62,24 @@ def _q(nombre):
 class BoletaRepository(RepositorioBase):
     """Boletas en un archivo SQLite (en esta PC, en una carpeta compartida o en el servidor)."""
 
-    def __init__(self, db_file=None, excel_file=None):
+    def __init__(self, db_file=None, excel_file=None, solo_lectura=False):
         # Se leen aquí (no como valor por defecto del parámetro) para respetar
         # las rutas cambiadas desde la Configuración.
         self.db_file = db_file or config.DB_FILE
         self.excel_file = excel_file or config.EXCEL_FILE
         self.ubicacion = self.db_file
+        # True = solo consultas (portal web): `load` y todo lo que escribe falla con ErrorDatos.
+        self.solo_lectura = solo_lectura
+        # Boletas importadas del Excel anterior en este arranque (None = no hubo importación).
         self.importadas = None
 
     # --- Conexión -----------------------------------------------------------
     def _conectar(self):
-        conexion = sqlite3.connect(self.db_file, timeout=ESPERA_BLOQUEO, isolation_level=None)
+        if self.solo_lectura:
+            uri = Path(os.path.abspath(self.db_file)).as_uri() + "?mode=ro"
+            conexion = sqlite3.connect(uri, uri=True, timeout=ESPERA_BLOQUEO, isolation_level=None)
+        else:
+            conexion = sqlite3.connect(self.db_file, timeout=ESPERA_BLOQUEO, isolation_level=None)
         conexion.row_factory = sqlite3.Row
         return conexion
 
@@ -77,6 +89,8 @@ class BoletaRepository(RepositorioBase):
                               "Espere un momento y vuelva a intentarlo.")
         if isinstance(error, sqlite3.OperationalError) and 'readonly' in str(error).lower():
             return ErrorDatos(f"No hay permiso para escribir en '{self.db_file}'.")
+        if self.solo_lectura and 'unable to open' in str(error).lower():
+            return ErrorDatos(f"No se encontró o no se puede abrir la base de datos '{self.db_file}'.")
         return ErrorDatos(f"Error en la base de datos '{self.db_file}': {error}")
 
     def _leer(self, sql, parametros=()):
@@ -230,6 +244,13 @@ class BoletaRepository(RepositorioBase):
                 return self._ultimo(conexion) + 1
         except sqlite3.Error as error:
             raise self._error(error) from None
+
+    def por_carne(self, carne):
+        """Boletas de un carné (el número exacto, sin espacios alrededor), por número de boleta."""
+        carne = str(carne).strip()
+        if not carne:
+            return []
+        return self._leer(f'SELECT * FROM {TABLA} WHERE TRIM("Carné") = ? ORDER BY {_q(ID)}', (carne,))
 
     def numero_impresion(self, carne, boleta_id):
         """Cuenta las boletas del mismo carné con un ID menor que `boleta_id` (+1)."""

@@ -192,7 +192,8 @@ _Última revisión: 2026-12-10._
 
 1. ~~Base de datos en una **Jetson Nano** en red local~~ ✅ Hecho: servidor
    de boletas (ver "Servidor en la Jetson"); falta activar el servicio y
-   configurar las PCs.
+   configurar las PCs. El portal web de estudiantes está listo para correr
+   ahí (ver "Portal web de seguimiento"); falta instalarlo.
 2. ~~Que **dos PCs** puedan escribir sin conflictos~~ ✅ Hecho con SQLite
    (ver "Persistencia actual" y sus limitaciones).
 3. Apartado para **notas tipo post-it**.
@@ -384,6 +385,52 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
   etiqueta ya existe no publica nada: hay que subir `VERSION_APP` antes del
   merge. v1.0.0 y v1.0.1 se publicaron a mano desde `Chris-Development`.
 
+## Portal web de seguimiento para estudiantes (2026-12-02)
+
+- **Qué es:** página web (teléfono o computadora) donde el estudiante escribe su
+  carné y ve un resumen (en curso, listas para retirar, entregadas, canceladas)
+  y una tarjeta por boleta con el estado en palabras, una barra de avance por
+  fases y, desplegable, las fechas de cada fase, filamento, material y tiempo
+  estimados, costo, impresora, fin estimado y reimpresiones con su motivo.
+- **Arranque:** `cd src && python web.py [--db …] [--puerto 8766]
+  [--detras-de-proxy]`. Solo biblioteca estándar y **Python ≥ 3.8** (probado
+  con 3.8 y 3.13): no importa `ui/` ni openpyxl, así que corre en la Jetson sin
+  PySide6 (con `python3.8`, ya instalado allí: su `python3` es 3.6.9). Usa
+  `waitress` si está instalado; si no, `wsgiref` con un hilo por petición.
+  Instrucciones de systemd y de acceso externo en el README. En la Jetson:
+  `jetson/iniciar_portal.sh` y el servicio `laimi-portal`, puerto **8766** (allí
+  5000, 8080 —panel LAIMI Admin— y 8090 están ocupados).
+- **Capas:** `seguimiento.py` (sin UI) decide qué se muestra y redacta los
+  textos; `web/app.py` (WSGI) sirve la página y la API; `web/limite.py` limita
+  las consultas; `web/estatico/` es la página (HTML/CSS/JS sin librerías).
+- **Interpretación de las fases** (`seguimiento._estado`): el operador/fecha de
+  una fase se llenan al terminarla, salvo en la Impresión, donde marcan el
+  inicio. Por eso Revisión con operador = «Revisada» (espera impresión),
+  Despegado con operador = «Lista para retirar» (ahí se manda el correo de
+  finalización) y Entrega con operador = «Entregada».
+- **Datos que NO se muestran:** nombre, cuenta, teléfono, carrera, operadores,
+  notas, observaciones, fallos. Basta el carné para consultar, así que conocer
+  un carné ajeno no revela de quién es.
+- **Seguridad:** la base de datos se abre en modo `?mode=ro`
+  (`BoletaRepository(solo_lectura=True)`): no se puede escribir ni crear el
+  archivo. Carné por POST JSON (no queda en la bitácora). Límite de
+  `PORTAL_CONSULTAS_POR_MINUTO` por IP (con `--detras-de-proxy` se toma la IP
+  que agregó el proxy, la última de `X-Forwarded-For`). CSP estricta, sin HTML
+  armado con datos (todo con `textContent`).
+- **Probado** (scripts temporales, no versionados): base de prueba con una
+  boleta en cada estado, API y errores (400/405/413/415/429/503), límite de
+  consultas con y sin proxy, capturas en teléfono (claro/oscuro) y computadora,
+  recordar carné, enlace `/#carné`, actualización automática y caída del
+  servidor.
+- **Pendiente / por confirmar con Aguirre:**
+  - ¿Basta el carné o se quiere algo más (p. ej. carné + número de boleta)?
+  - ¿Qué datos mostrar? (se eligió un mínimo; el costo sí se muestra).
+  - Poner el enlace del portal en los correos (`correos.py`), p. ej.
+    `http://<servidor>/#<carné>`, cuando tenga dirección fija.
+  - Dónde se publica: solo en la red del laboratorio, o con un túnel
+    (Cloudflare Tunnel / Tailscale Funnel) para verlo desde fuera; consultar
+    con TI de la universidad.
+
 ## Notas de diseño para lo que viene
 
 - **Repositorios:** la interfaz pública está en `repositorio_base.RepositorioBase`
@@ -391,6 +438,8 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
   `numero_impresion`, `buscar_datos_usuario`, `reservar_numero`,
   `liberar_numero`, `add` → ID, `update`).
   Una operación nueva hay que añadirla al SQLite, al servidor y al remoto.
+  `por_carne` es la excepción: solo existe en el SQLite, porque el portal corre
+  en la Jetson y lee el archivo directamente (en modo de solo lectura).
 - **Opciones editables:** `config.py` tiene los valores por defecto;
   `ajustes.cargar()` (al arrancar `App`) aplica `configuracion.json` encima y,
   con servidor, `ajustes.sincronizar` aplica encima los compartidos de la Jetson.
