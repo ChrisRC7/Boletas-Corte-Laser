@@ -2,7 +2,8 @@
 
 Lee y escribe la variable `Bandejas` (JSON, ver `boletas/bandejas.py`), que
 también cambian «Desde PrusaSlicer…» y la fase de Impresión. Sin bandejas solo
-se ve un botón para dividir la impresión.
+se ve un botón para dividir la impresión. Cada bandeja se puede llenar con su
+G-code («PrusaSlicer…») o a mano.
 """
 
 from PySide6.QtCore import Signal
@@ -11,25 +12,31 @@ from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, 
 from .. import bandejas
 from . import theme
 from .componentes import boton, texto
-from .enlaces import al_perder_foco, restringir
+from .duracion import CampoDuracion
+from .enlaces import restringir
+from .variables import Variable
 
 PATRON_GRAMOS = r"\d{0,6}([.,]\d{0,2})?"
-PATRON_TIEMPO = r"\d{0,3}(:\d{0,2})?"
-# (clave, título, ancho, texto de ayuda, patrón)
-_CAMPOS = (("contenido", "Contenido", 330, "Qué piezas lleva", None),
-           ("gramos", "Gramos", 90, "g", PATRON_GRAMOS),
-           ("tiempo", "Tiempo (h:mm)", 110, "h:mm", PATRON_TIEMPO))
+# (clave, título, ancho mínimo, texto de ayuda, patrón). El tiempo va aparte (`CampoDuracion`).
+_CAMPOS = (("contenido", "Contenido", 110, "Qué piezas lleva", None),
+           ("gramos", "Gramos", 76, "g", PATRON_GRAMOS))
+COLUMNA_TIEMPO, COLUMNA_IMPORTAR, COLUMNA_QUITAR = 3, 4, 5
 
 
 class EditorBandejas(QWidget):
 
     editado = Signal()  # Cambio hecho por el operador (no por el programa).
 
-    def __init__(self, var, primera, padre=None):
-        """`primera()` devuelve la bandeja con la que se empieza a dividir una boleta normal."""
+    def __init__(self, var, primera, boton_importar, padre=None):
+        """`primera()` devuelve la bandeja con la que se empieza a dividir una boleta normal.
+
+        `boton_importar(indice)` crea el botón que llena esa bandeja desde PrusaSlicer.
+        """
         super().__init__(padre)
         self.var = var
         self.primera = primera
+        self.boton_importar = boton_importar
+        self._tiempos = []      # [Variable "H:MM"] por bandeja
         self._campos = []       # [{clave: QLineEdit}] por bandeja
         self._forma = None      # Con qué se dibujó: si cambia, se vuelve a dibujar.
         self._escribiendo = False
@@ -71,14 +78,10 @@ class EditorBandejas(QWidget):
         finally:
             self._escribiendo = False
 
-    def _ordenar_tiempo(self, indice):
-        """Al salir del campo: '5' -> '5:00', '1:90' -> '2:30'."""
-        lista = bandejas.leer(self.var.get())
-        if indice < len(lista):
-            minutos = bandejas.minutos_de(lista[indice])
-            if minutos and bandejas.hhmm(minutos) != lista[indice]["tiempo"]:
-                lista[indice]["tiempo"] = bandejas.hhmm(minutos)
-                self._guardar(lista)
+    def _escribir_tiempo(self, indice, valor):
+        # La variable también avisa cuando el programa pone el valor que ya está guardado.
+        if bandejas.leer(self.var.get())[indice]["tiempo"] != valor:
+            self._escribir(indice, "tiempo", valor)
 
     def _guardar(self, lista):
         self.var.set(bandejas.a_texto(lista))
@@ -95,10 +98,13 @@ class EditorBandejas(QWidget):
                 for clave, campo in campos.items():
                     if campo.text() != bandeja[clave]:
                         campo.setText(bandeja[clave])
+            for tiempo, bandeja in zip(self._tiempos, lista):
+                if tiempo.get() != bandeja["tiempo"]:
+                    tiempo.set(bandeja["tiempo"])
         if lista:
             self.boton_agregar.setText("+  Agregar bandeja")
-            self.ayuda.setText("Escriba el peso y el tiempo de cada G-code completo, con todas las piezas y copias "
-                               "que trae.")
+            self.ayuda.setText("Llene cada bandeja con su G-code («PrusaSlicer…») o escriba el peso y el tiempo completos, "
+                               "con todas las piezas y copias que trae.")
         else:
             self.boton_agregar.setText("Dividir en bandejas…")
             self.ayuda.setText("Solo si las piezas no caben en una sola impresión.")
@@ -109,7 +115,7 @@ class EditorBandejas(QWidget):
             self._tabla.hide()
             self._tabla.deleteLater()
             self._tabla = None
-        self._campos = []
+        self._campos, self._tiempos = [], []
         if not lista:
             return
         self._tabla = QWidget()
@@ -117,22 +123,30 @@ class EditorBandejas(QWidget):
         grid.setContentsMargins(0, 0, 0, 0)
         grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(4)
-        grid.setColumnStretch(len(_CAMPOS) + 2, 1)
+        grid.setColumnStretch(1, 1)  # El contenido ocupa lo que sobra.
         for columna, (_clave, titulo, _ancho, _ayuda, _patron) in enumerate(_CAMPOS, 1):
             grid.addWidget(texto(titulo, "etiquetaCampo"), 0, columna)
+        grid.addWidget(texto("Tiempo de impresión", "etiquetaCampo"), 0, COLUMNA_TIEMPO)
         for indice, bandeja in enumerate(lista):
             grid.addWidget(texto(f"Bandeja {indice + 1}", "etiquetaCampo"), indice + 1, 0)
             campos = {}
             for columna, (clave, _titulo, ancho, ayuda, patron) in enumerate(_CAMPOS, 1):
                 campo = QLineEdit(bandeja[clave])
-                campo.setFixedWidth(ancho)
+                if clave == "contenido":
+                    campo.setMinimumWidth(ancho)
+                else:
+                    campo.setFixedWidth(ancho)
                 campo.setPlaceholderText(ayuda)
                 if patron:
                     restringir(campo, patron)
                 campo.textEdited.connect(lambda valor, i=indice, c=clave: self._escribir(i, c, valor))
                 grid.addWidget(campo, indice + 1, columna)
                 campos[clave] = campo
-            al_perder_foco(campos["tiempo"], lambda i=indice: self._ordenar_tiempo(i))
+            tiempo = Variable(bandeja["tiempo"])
+            grid.addWidget(CampoDuracion(tiempo, espacio=5), indice + 1, COLUMNA_TIEMPO)
+            tiempo.observar(lambda i=indice, v=tiempo: self._escribir_tiempo(i, v.get()))
+            self._tiempos.append(tiempo)
+            grid.addWidget(self.boton_importar(indice), indice + 1, COLUMNA_IMPORTAR)
             self._campos.append(campos)
             quitar = boton("✕", lambda i=indice: self._quitar(i), "delicado")
             theme.marcar(quitar, compacto=True)
@@ -140,5 +154,5 @@ class EditorBandejas(QWidget):
             quitar.setEnabled(forma[indice])
             quitar.setToolTip("Quitar esta bandeja" if forma[indice] else
                               "No se puede quitar: esta bandeja (o una posterior) ya se puso a imprimir")
-            grid.addWidget(quitar, indice + 1, len(_CAMPOS) + 1)
+            grid.addWidget(quitar, indice + 1, COLUMNA_QUITAR)
         self._zona.addWidget(self._tabla)

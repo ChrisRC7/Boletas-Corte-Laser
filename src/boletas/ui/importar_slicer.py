@@ -26,7 +26,7 @@ import os
 import shiboken6
 
 from .. import bandejas, catalogo, config, prusaslicer
-from . import dialogos
+from . import componentes, dialogos, theme
 from .componentes import texto
 
 TEXTO_BOTON = "Desde PrusaSlicer…"
@@ -55,6 +55,34 @@ def fila_prusaslicer(section, gramos_key=None, tiempo_key=None, parametros=False
     return row
 
 
+def _leer(form, boton, rutas, al_terminar):
+    """Lee los archivos en segundo plano y llama a `al_terminar(resultados)`; si uno falla, lo avisa."""
+    titulo = boton.text()
+    boton.setEnabled(False)
+    boton.setText("Leyendo…")
+
+    def tarea():
+        resultados = []
+        for ruta in rutas:
+            try:
+                resultados.append(prusaslicer.leer_trabajo(ruta))
+            except prusaslicer.ErrorSlicer as error:
+                nombre = f"«{os.path.basename(ruta)}»: " if len(rutas) > 1 else ""
+                return prusaslicer.ErrorSlicer(f"{nombre}{error}")
+        return resultados
+
+    def terminar(resultado):
+        if shiboken6.isValid(boton):
+            boton.setEnabled(True)
+            boton.setText(titulo)
+        if isinstance(resultado, Exception) or resultado is None:
+            dialogos.error(form, "PrusaSlicer", str(resultado or "No se pudo leer el archivo."))
+        else:
+            al_terminar(resultado)
+
+    form.en_segundo_plano(tarea, terminar)
+
+
 def boton_prusaslicer(section, gramos_key=None, tiempo_key=None, parametros=False):
     """Crea (sin ubicar) el botón de importar desde PrusaSlicer."""
     boton = section.boton_fase(TEXTO_BOTON)
@@ -64,28 +92,9 @@ def boton_prusaslicer(section, gramos_key=None, tiempo_key=None, parametros=Fals
                                         _TIPOS_ARCHIVO)
         if not rutas:
             return
-        boton.setEnabled(False)
-        boton.setText("Leyendo…")
-
-        def tarea():
-            resultados = []
-            for ruta in rutas:
-                try:
-                    resultados.append(prusaslicer.leer_trabajo(ruta))
-                except prusaslicer.ErrorSlicer as error:
-                    nombre = f"«{os.path.basename(ruta)}»: " if len(rutas) > 1 else ""
-                    return prusaslicer.ErrorSlicer(f"{nombre}{error}")
-            return resultados
-
-        section.form.en_segundo_plano(tarea, lambda resultado: terminar(rutas, resultado))
+        _leer(section.form, boton, rutas, lambda resultados: terminar(rutas, resultados))
 
     def terminar(rutas, resultado):
-        if shiboken6.isValid(boton):
-            boton.setEnabled(True)
-            boton.setText(TEXTO_BOTON)
-        if isinstance(resultado, Exception) or resultado is None:
-            dialogos.error(section.form, "PrusaSlicer", str(resultado or "No se pudo leer el archivo."))
-            return
         if len(rutas) > 1 or bandejas.leer(section.form.vars['Bandejas'].get()):
             importar_bandejas(section.form, rutas, resultado)
             return
@@ -125,14 +134,7 @@ def importar_bandejas(form, rutas, resultados):
         nuevos, avisos = _parametros(resultados[0])
         avisos = _aplicar(form, nuevos) + avisos
     avisos += _diferencias(form, rutas, resultados)
-    for ruta, resultado in zip(rutas, resultados):
-        if resultado.gramos_estimados:
-            avisos.append(f"«{os.path.basename(ruta)}»: el perfil no tiene densidad de filamento; los "
-                          f"{resultado.gramos_texto} g se estimaron con el volumen.")
-
-    nuevas = [bandejas.nueva(contenido=os.path.splitext(os.path.basename(ruta))[0], archivo=os.path.basename(ruta),
-                             gramos=resultado.gramos_texto, tiempo=resultado.tiempo_hhmm)
-              for ruta, resultado in zip(rutas, resultados)]
+    nuevas = [_bandeja(ruta, resultado) for ruta, resultado in zip(rutas, resultados)]
     lista, actualizadas = bandejas.agregar(anteriores, nuevas)
     form.vars['Bandejas'].set(bandejas.a_texto(lista))
     avisos = [f"Se actualizó la bandeja de «{archivo}», que ya estaba." for archivo in actualizadas] + avisos
@@ -145,10 +147,59 @@ def importar_bandejas(form, rutas, resultados):
                   + ("\n\n" + "\n".join(f"• {aviso}" for aviso in avisos) if avisos else ""))
 
 
+def _bandeja(ruta, resultado):
+    archivo = os.path.basename(ruta)
+    return bandejas.nueva(contenido=os.path.splitext(archivo)[0], archivo=archivo,
+                          gramos=resultado.gramos_texto, tiempo=resultado.tiempo_hhmm)
+
+
+def boton_bandeja(section, indice):
+    """Crea (sin ubicar) el botón que llena los gramos y el tiempo de la bandeja `indice` con su G-code."""
+    form = section.form
+    boton = componentes.boton("PrusaSlicer…")
+    theme.marcar(boton, compacto=True)
+    boton.setToolTip("Llenar el peso y el tiempo de esta bandeja con su G-code")
+
+    def importar():
+        ruta = dialogos.abrir_archivo(form, f"G-code de la bandeja {indice + 1}", _TIPOS_ARCHIVO)
+        if ruta:
+            cantidad = len(bandejas.leer(form.vars['Bandejas'].get()))
+            _leer(form, boton, [ruta], lambda resultados: terminar(ruta, resultados[0], cantidad))
+
+    def terminar(ruta, resultado, cantidad):
+        lista = bandejas.leer(form.vars['Bandejas'].get())
+        if len(lista) != cantidad:
+            dialogos.aviso(form, "PrusaSlicer", "Las bandejas cambiaron mientras se leía el archivo. "
+                                                "Vuelva a elegirlo en la bandeja que corresponde.")
+            return
+        leida = _bandeja(ruta, resultado)
+        repetidas = [str(n) for n, b in enumerate(lista, 1) if n != indice + 1 and b["archivo"] == leida["archivo"]]
+        # El contenido escrito por el operador se respeta.
+        lista[indice] = dict(lista[indice], archivo=leida["archivo"], gramos=leida["gramos"], tiempo=leida["tiempo"],
+                             contenido=lista[indice]["contenido"] or leida["contenido"])
+        form.vars['Bandejas'].set(bandejas.a_texto(lista))
+        section.fecha_si_vacia()
+        avisos = _diferencias(form, [ruta], [resultado])
+        if repetidas:
+            avisos.insert(0, f"⚠ «{leida['archivo']}» también está en la bandeja {', '.join(repetidas)}: "
+                             "revise que no se cobre dos veces.")
+        if avisos:
+            dialogos.info(form, "PrusaSlicer", "\n".join(f"• {aviso}" for aviso in avisos))
+
+    boton.clicked.connect(lambda _marcado=False: importar())
+    return boton
+
+
 def _diferencias(form, rutas, resultados):
-    """Avisos de los archivos cuyo material, resolución, relleno o impresora no son los de la boleta."""
+    """Avisos de los archivos cuyo material, resolución, relleno o impresora no son los de la boleta.
+
+    También si los gramos de alguno son una estimación.
+    """
     avisos, tipos = [], set()
     for ruta, resultado in zip(rutas, resultados):
+        if resultado.gramos_estimados:
+            avisos.append(f"«{os.path.basename(ruta)}»: el perfil no tiene densidad de filamento; los "
+                          f"{resultado.gramos_texto} g se estimaron con el volumen.")
         propios, _avisos = _parametros(resultado)
         if propios.get('Tipo_Impresora'):
             tipos.add(propios['Tipo_Impresora'])

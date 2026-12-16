@@ -146,6 +146,7 @@ src/boletas/ui/config_window.py · plan_window.py · tabla_editable.py · colore
 src/boletas/ui/importar_slicer.py → botón «Desde PrusaSlicer…» (Recepción; llena también gramos y tiempo de la Revisión)
 src/boletas/ui/enviar_correo.py → botones «✉ …» de correo (Impresión y Despegado)
 src/boletas/ui/bandejas_revision.py · bandejas_impresion.py → editar las bandejas (Revisión) e iniciarlas/terminarlas (Impresión)
+src/boletas/ui/duracion.py  → CampoDuracion: días, horas y minutos guardados como "H:MM"
 src/boletas/ui/regresar_impresion.py → botón «↩ Regresar a Impresión» (Despegado y Entrega)
 src/boletas/ui/actualizar.py → botón «Buscar actualizaciones…» de la Configuración (pregunta antes de instalar)
 src/boletas/ui/historial_window.py → ventana «🕘 Historial y demanda» (dos pestañas, solo consulta)

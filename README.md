@@ -152,7 +152,8 @@ desplazarse a las columnas de la derecha.
   **bandejas** (una por G-code), con un solo número, cobro y entrega.
   - En «Desde PrusaSlicer…» se eligen **todos los G-code a la vez** y se crea una
     bandeja por archivo (avisa si alguno no coincide). A mano: «Dividir en bandejas…»
-    en la Revisión. Con un solo archivo, la boleta funciona como siempre.
+    en la Revisión; cada bandeja tiene su botón «PrusaSlicer…» para llenar el peso y
+    el tiempo con su G-code. Con un solo archivo, la boleta funciona como siempre.
   - Los gramos y el tiempo son la suma de las bandejas y el **precio no se multiplica
     por las copias**, porque el G-code de cada bandeja ya las incluye.
   - En la Impresión cada bandeja se inicia (impresora, operador y hora) y se marca
@@ -512,6 +513,7 @@ Boletas Corte Laser/
     │       ├── plan_window.py # Ventana del orden de impresión
     │       ├── tabla_editable.py # Tabla de filas editable (usada en la Configuración)
     │       ├── bandejas_revision.py # Editor de bandejas de la Revisión (contenido, gramos y tiempo)
+    │       ├── duracion.py    # Campo de días, horas y minutos guardado como "H:MM"
     │       ├── bandejas_impresion.py # Iniciar y terminar cada bandeja en la Impresión
     │       ├── colores_por_material.py # Colores por material en secciones plegables (Configuración)
     │       ├── importar_slicer.py # Botón «Desde PrusaSlicer…» (Recepción → también Revisión)

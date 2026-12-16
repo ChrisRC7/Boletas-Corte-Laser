@@ -19,6 +19,7 @@ from ... import bandejas, catalogo, config
 from ...services import PricingService
 from ..bandejas_revision import EditorBandejas
 from ..componentes import texto
+from ..importar_slicer import boton_bandeja
 from ..variables import Variable
 from .base import PhaseSection, PATRON_DECIMAL
 
@@ -42,7 +43,8 @@ class Phase2Revision(PhaseSection):
 
         row = self.new_row()
         self.label(row, 0, "BANDEJAS", "Una por cada G-code")
-        editor = self.poner(EditorBandejas(self.vars['Bandejas'], self._primera_bandeja), row, 1, colspan=3)
+        editor = self.poner(EditorBandejas(self.vars['Bandejas'], self._primera_bandeja,
+                                           lambda indice: boton_bandeja(self, indice)), row, 1, colspan=3)
         editor.editado.connect(self.fecha_si_vacia)
         self.vars['Bandejas'].observar(self._actualizar_totales)
 
