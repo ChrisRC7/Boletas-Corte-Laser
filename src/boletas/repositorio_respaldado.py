@@ -130,11 +130,10 @@ class RepositorioRespaldado(RepositorioBase):
             return local()
 
     def situacion(self):
-        with self._candado:
-            momento = self._datos['momento']
-            return Situacion(self._en_linea, len(self._datos['altas']) + len(self._datos['cambios']),
-                             len(self.problemas()),
-                             datetime.fromisoformat(momento) if momento else None, self._motivo)
+        """Para mostrarla en la ventana: no espera al candado, que un envío puede tener ocupado varios segundos."""
+        momento, pendientes = self._datos['momento'], self._datos['altas'] + self._datos['cambios']
+        return Situacion(self._en_linea, len(pendientes), sum(1 for p in pendientes if p['problema']),
+                         datetime.fromisoformat(momento) if momento else None, self._motivo)
 
     def _guardar_lo_leido(self, **nuevos):
         """Guarda en la copia algo leído del servidor. Si no se puede, se sigue trabajando con el servidor."""
@@ -261,6 +260,8 @@ class RepositorioRespaldado(RepositorioBase):
                 apertura['origen'] = copia_de_alta
             if apertura['configuracion']:
                 self._guardar_lo_leido(configuracion=list(apertura['configuracion']))
+            if apertura['boleta']:
+                self._poner_en_copia(apertura['boleta'])  # Si se cae la conexión, se compara con esta versión.
             return apertura
 
         return self._pedir(remota, local)
