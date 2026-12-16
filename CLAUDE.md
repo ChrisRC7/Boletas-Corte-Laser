@@ -146,6 +146,7 @@ src/boletas/ui/dialogos.py  → info/aviso/error/confirmar y selectores de archi
 src/boletas/ui/tabla.py     → Tabla (QTableView + modelo): listados ordenables, fondo/color por fila, aviso de tabla vacía
 src/boletas/ui/dialogo_registro.py → diálogo «operador + texto» (fallos de impresión y reimpresiones)
 src/boletas/ui/boleta_form.py → BoletaForm: orquesta las secciones, navega (bloqueo de fases), valida, guarda
+src/boletas/ui/arranque.py  → abrir_repositorio(): abre los datos o pregunta (sin conexión, cambiar la conexión, reintentar)
 src/boletas/ui/conexion_servidor.py → al arrancar: pasa a HTTPS y confirma la huella del servidor
 src/boletas/ui/sincronizador.py · conflictos.py → franja «sin conexión», sincronización periódica y preguntas por los conflictos
 src/boletas/ui/config_window.py · plan_window.py · tabla_editable.py · colores_por_material.py → Configuración (colores en secciones por material) y Orden de impresión

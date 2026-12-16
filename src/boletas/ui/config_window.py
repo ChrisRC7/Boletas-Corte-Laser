@@ -17,10 +17,11 @@ from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLin
                                QTabWidget, QWidget)
 
 from .. import ajustes, config
-from ..conexion_segura import mismo_servidor
+from ..conexion_segura import direccion_valida, mismo_servidor
 from ..configuracion_compartida import COMPARTIDOS
 from ..repositorio_base import ContrasenaRechazada, ErrorDatos
 from . import dialogos, theme
+from .arranque import MENSAJE_DIRECCION
 from .actualizar import boton_actualizar
 from .colores_por_material import ColoresPorMaterial
 from .componentes import Ventana, barra_botones, boton, encabezado, texto
@@ -326,10 +327,18 @@ class ConfigWindow(Ventana):
                            + "\n".join(f"• {e}" for e in errores))
             return
 
+        if valores['SERVIDOR_URL'] and not direccion_valida(valores['SERVIDOR_URL']):
+            dialogos.aviso(self, "Configuración", MENSAJE_DIRECCION)
+            return
+
         repo = self.parent_app.repo
         otro_servidor = not mismo_servidor(valores['SERVIDOR_URL'], config.SERVIDOR_URL)
         clave_cambiada = valores['SERVIDOR_CLAVE'] != config.SERVIDOR_CLAVE
-        if otro_servidor and repo.tiene_respaldo and repo.situacion().pendientes and not dialogos.confirmar(
+        pendientes = repo.situacion().pendientes if repo.tiene_respaldo else 0
+        # Si nunca se conectó (p. ej. la dirección estaba mal), lo pendiente pasa a la nueva.
+        mudar = bool(otro_servidor and valores['SERVIDOR_URL'] and pendientes
+                     and repo.se_puede_mudar(valores['SERVIDOR_URL']))
+        if otro_servidor and pendientes and not mudar and not dialogos.confirmar(
                 self, "Configuración", "Hay boletas hechas sin conexión que todavía no se enviaron al servidor "
                 "actual. Si cambia la dirección quedan guardadas en esta PC, pero solo se enviarán si vuelve a "
                 "poner la dirección de ahora.\n\n¿Cambiarla de todas formas?", advertencia=True):
@@ -348,11 +357,14 @@ class ConfigWindow(Ventana):
             dialogos.error(self, "Configuración", f"No se pudo guardar la configuración: {error}")
             return
 
-        if clave_cambiada and not otro_servidor and repo.tiene_respaldo:
+        if repo.tiene_respaldo and (mudar or not otro_servidor):
             try:
-                repo.cambiar_clave(config.SERVIDOR_CLAVE)  # La copia local se protege con la misma clave.
+                if mudar:
+                    repo.mudar(config.SERVIDOR_URL)
+                if clave_cambiada:
+                    repo.cambiar_clave(config.SERVIDOR_CLAVE)  # La copia local se protege con la misma clave.
             except ErrorDatos as error:
-                dialogos.aviso(self, "Configuración", f"La copia local sigue protegida con la clave anterior: {error}")
+                dialogos.aviso(self, "Configuración", f"La copia local quedó con la conexión anterior: {error}")
 
         mensaje = "Configuración guardada. Se aplica a las boletas que abra a partir de ahora."
         if self.compartida:
