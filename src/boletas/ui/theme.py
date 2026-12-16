@@ -304,6 +304,8 @@ QTabBar::tab:selected {{ color: {TEXT}; }}
 
 /* --- Zonas de las ventanas --------------------------------------------------- */
 QFrame#banner {{ background: {PAPER}; border-bottom: 1px solid {SEPARATOR}; }}
+QFrame#franjaConexion {{ background: {lighten(ACCENT_RED, 0.9)}; border-bottom: 1px solid {SEPARATOR}; }}
+QFrame#franjaConexion QLabel {{ background: transparent; }}
 QFrame#barra {{ background: {PAPER}; border-top: 1px solid {SEPARATOR}; }}
 QFrame#barraControles {{ background: {PAPER}; border-bottom: 1px solid {SEPARATOR}; }}
 QFrame[tarjeta="true"] {{ background: {PAPER}; border: 1px solid {SEPARATOR}; border-radius: 10px; }}

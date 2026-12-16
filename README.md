@@ -459,6 +459,11 @@ Boletas Corte Laser/
     │   ├── repository.py      # Acceso a datos (SQLite)       [patrón Repository]
     │   ├── repositorio_base.py # Interfaz común de los repositorios y consultas derivadas
     │   ├── repositorio_remoto.py # Repositorio que habla con el servidor de la Jetson (HTTP)
+    │   ├── repositorio_respaldado.py # Servidor + copia local: sigue funcionando sin conexión
+    │   ├── respaldo_local.py  # Copia local cifrada: lo último leído y lo pendiente de enviar
+    │   ├── cifrado.py         # Cifra la copia local con la clave del servidor (AES-256-GCM)
+    │   ├── envio_pendientes.py # Envía al servidor lo que se hizo sin conexión
+    │   ├── sincronizacion.py  # Reglas para juntar los cambios de esta PC con los del servidor
     │   ├── repositorio_archivado.py # Boletas de un semestre cerrado (solo lectura)
     │   ├── hoja_firmas.py     # Páginas de la hoja de firmas (30 boletas cada una)
     │   ├── semestres.py       # Semestres cerrados: copia verificada de las boletas en semestres/
@@ -682,6 +687,38 @@ sudo systemctl restart boletas-servidor
 No borre `datos/tls/`: se crearía otro certificado y todas las PCs volverían a
 preguntar. El portal de estudiantes no usa este certificado (sigue en HTTP).
 
+### Trabajar sin conexión (copia local)
+
+Si la Jetson está apagada o no hay red, la aplicación **abre igual y sigue
+funcionando** con una copia local. No hay que activar nada: la primera vez que
+una PC se conecta crea la copia, y la actualiza cada vez que cambian los datos
+(y al menos cada 5 minutos). Una PC que nunca se conectó todavía no tiene copia.
+
+- Una **franja roja** en la ventana principal dice que no hay conexión, de qué
+  hora es la copia y cuántas boletas faltan por enviar. Cada 10 segundos se
+  revisa si la Jetson volvió.
+- Una boleta **nueva** recibe un número **provisional** desde el 90001. No la
+  rotule ni imprima con ese número: al volver la conexión el servidor le da el
+  definitivo (y renombra el archivo) y la app lo avisa. Si ya tenía la boleta
+  abierta cuando se cayó la conexión, conserva el número que había reservado.
+- Los **cambios** a boletas existentes se envían solos. Si otra PC cambió otros
+  campos de la misma boleta se conservan los dos cambios; si cambió los mismos,
+  sale el botón **Resolver…** para elegir con cuál quedarse. Lo mismo si
+  mientras tanto se cerró el semestre. Nunca se pisa ni se descarta nada sin preguntar.
+- Sin conexión **no** se puede cambiar la configuración compartida, cerrar,
+  consultar o reabrir semestres, ni abrir el correo de una boleta con número provisional.
+- Si cierra la app con cambios sin enviar, quedan guardados en esa PC y se
+  envían la próxima vez que la abra ahí con conexión.
+
+La copia es el archivo `respaldo_local-….dat`, junto a `configuracion.json`.
+Está **cifrada con la misma clave del servidor** (AES-256): sin la clave no se
+puede leer. Si la clave cambia en ⚙ Configuración, la copia se vuelve a cifrar
+con la nueva. Si algún día no se puede abrir, no se borra: queda como
+`….ilegible-<fecha>` y se empieza otra. Con dos ventanas de la app abiertas en
+la misma PC, solo la primera usa la copia.
+
+La Jetson no necesita ningún cambio para esto.
+
 ---
 
 ## 🖥️ Servidor de boletas en la Jetson
@@ -867,6 +904,7 @@ siguiente arranque).
 - [sqlite3](https://docs.python.org/3/library/sqlite3.html) — base de datos (viene con Python)
 - `http.server` / `urllib` — servidor de la Jetson y conexión desde las PCs (vienen con Python)
 - [openpyxl](https://openpyxl.readthedocs.io/) — reporte en Excel e importación del Excel anterior
+- [cryptography](https://cryptography.io/) — cifrado de la copia local (solo en las PCs)
 - [PySide6](https://doc.qt.io/qtforpython-6/) — interfaz gráfica con Qt 6
   (ventanas, tablas, hoja de estilos)
 - [waitress](https://docs.pylonsproject.org/projects/waitress/) — *opcional*,

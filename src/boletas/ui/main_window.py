@@ -3,7 +3,8 @@
 Esta clase es el "controlador" de la interfaz: reacciona a los botones y delega
 el acceso a datos en el repositorio, el listado en `ListadoBoletas` (búsqueda,
 filtros y actualización automática) y la edición en `BoletaForm`. No conoce
-detalles de la base de datos. También abre la Configuración, el Orden de
+detalles de la base de datos. Con servidor, la franja `Sincronizador` avisa si
+se trabaja con la copia local y envía lo pendiente al volver. También abre la Configuración, el Orden de
 impresión del día, el Historial de impresiones y demanda de material, los
 Semestres y la Hoja de firmas, y exporta el reporte en Excel.
 
@@ -34,6 +35,7 @@ from .listado import ListadoBoletas
 from .menu_boton import MenuBoton
 from .plan_window import PlanWindow
 from .semestres_window import SemestresWindow
+from .sincronizador import Sincronizador
 
 
 def ejecutar():
@@ -74,15 +76,18 @@ class App(QMainWindow):
             # encima): se avisa y se cierra, en vez de fallar sin mensaje.
             dialogos.error(None, "No se pudieron abrir los datos", f"{error}\n\nLa aplicación se cerrará.")
             raise SystemExit(1) from None
+        # Sin copia local se puede trabajar, pero hay que saber por qué no la hay.
+        aviso_respaldo = self.repo.aviso_respaldo if self.repo.tiene_respaldo else None
         # Con servidor, la configuración compartida (precio, colores...) es la de la Jetson.
         aviso_compartida = self.sincronizar_configuracion()
-        if aviso_compartida:
-            error_ajustes = "\n\n".join(filter(None, [error_ajustes, aviso_compartida]))
+        error_ajustes = "\n\n".join(filter(None, [error_ajustes, aviso_compartida, aviso_respaldo]))
         self.usuarios = UsuarioService(self.repo, DirectorioAD())
 
         self.create_widgets()
         self.show_all_boletas()
         self.listado.activar_actualizacion()
+        if self.sincronizador:
+            self.sincronizador.activar()
         if error_ajustes:
             QTimer.singleShot(300, lambda: dialogos.aviso(self, "Configuración", error_ajustes))
         if self.repo.importadas is not None:
@@ -97,8 +102,24 @@ class App(QMainWindow):
         """Al cerrar la principal se cierran las demás ventanas (cada boleta avisa si tiene cambios)."""
         if Ventana.cerrar_todas():
             evento.accept()
+            if self.repo.tiene_respaldo:
+                self._cerrar_respaldo()
         else:
             evento.ignore()
+
+    def _cerrar_respaldo(self):
+        pendientes = self.repo.situacion().pendientes
+        self.repo.cerrar()
+        if pendientes:
+            dialogos.aviso(self, "Cambios sin enviar",
+                           f"Quedan cambios de {pendientes} boleta(s) sin enviar al servidor. Están guardados en esta "
+                           "PC: se envían solos la próxima vez que abra la aplicación aquí y haya conexión.")
+
+    def nota_sin_conexion(self):
+        """Texto para añadir al confirmar un guardado: vacío si ya está en el servidor."""
+        if not self.repo.tiene_respaldo or self.repo.situacion().en_linea:
+            return ""
+        return "\n\nNo hay conexión: quedó guardada en esta PC y se enviará sola al servidor cuando vuelva."
 
     def _avisar_error_guardado(self, error, parent=None):
         """Traduce un error al escribir la base de datos a un mensaje para el usuario."""
@@ -108,6 +129,7 @@ class App(QMainWindow):
     # --- Construcción de la interfaz --------------------------------------
     # Distribución (de arriba abajo):
     #   encabezado   -> LAIMI · [Herramientas ▾] [✚ Nueva boleta]  (única acción principal)
+    #   franja       -> solo si no hay conexión o falta enviar algo (`Sincronizador`)
     #   listado      -> búsqueda, filtros por fase y tabla (`ListadoBoletas`)
     #   barra inferior -> qué boleta está seleccionada y qué se puede hacer con ella
     def create_widgets(self):
@@ -128,6 +150,12 @@ class App(QMainWindow):
         self.listado.activada.connect(lambda numero: self._abrir_formulario(boleta_id=numero))
         self.listado.seleccion_cambiada.connect(self._actualizar_seleccion)
         self.listado.contenido_cambiado.connect(lambda: self.total_label.setText(self.listado.resumen()))
+        self.sincronizador = None
+        if self.repo.tiene_respaldo:
+            self.sincronizador = Sincronizador(self.repo)
+            layout.insertWidget(1, self.sincronizador)
+            self.sincronizador.sincronizado.connect(self.listado.revisar_cambios)
+            self.listado.contenido_cambiado.connect(self.sincronizador.refrescar)
 
         # Atajos de teclado para las acciones más usadas (Qt no distingue Bloq Mayús).
         QShortcut(QKeySequence("Ctrl+N"), self, activated=self.open_new_boleta_window)

@@ -38,6 +38,14 @@ SERVIDOR_HUELLA = ""
 SERVIDOR_TIMEOUT_SEGUNDOS = 10
 # Cada cuántos segundos la lista de boletas revisa si hay cambios (de esta u otra PC).
 SEGUNDOS_ACTUALIZACION = 10
+# Copia local para trabajar sin conexión (`respaldo_local.py`): se guarda cada vez que cambian los
+# datos y, aunque no cambien, al menos cada tantos segundos (para que su hora esté al día).
+SEGUNDOS_RESPALDO = 300
+# Segundos que se espera al servidor al arrancar o al revisar si volvió, si ya hay copia local.
+SERVIDOR_TIMEOUT_REVISION = 5
+# Primer número de las boletas creadas sin conexión. Es provisional y, a propósito, imposible de
+# confundir con uno real: el definitivo lo asigna el servidor al sincronizar.
+PRIMER_NUMERO_PROVISIONAL = 90001
 # Puerto en el que escucha el servidor si no se indica otro.
 SERVIDOR_PUERTO = 8765
 
@@ -88,7 +96,7 @@ DENSIDAD_FILAMENTO = 1.24
 # Versión de esta aplicación. Antes de compilar un .exe para publicarlo, súbala
 # y cree en GitHub un release con la etiqueta "v" + VERSION_APP (p. ej. v1.1.0)
 # con el .exe adjunto. No es editable desde la Configuración.
-VERSION_APP = "1.5.2"
+VERSION_APP = "1.6.0"
 # Repositorio de GitHub ("dueño/nombre") donde se publican los releases.
 GITHUB_REPO = "ChrisRC7/Boletas-Corte-Laser"
 # Segundos máximos de espera al consultar o descargar una actualización.
