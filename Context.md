@@ -597,6 +597,33 @@ registro de cada `/estado`; aislamiento en systemd; respaldos fuera de la Jetson
   servidor sin eso, y `BoletaRepository.update` rechaza a una app anterior (no envía la
   columna y multiplicaría el precio por las copias). **Actualizar primero la Jetson.**
 
+## Trabajo sin conexión (2026-12-16)
+
+- **Antes** la app no abría sin la Jetson. Ahora `repository.crear()` devuelve
+  `RepositorioRespaldado` (servidor + `RespaldoLocal`). Todo es del lado de la PC: el
+  protocolo y el servidor no cambiaron.
+- **Cuándo:** solo con `SinConexion` (red, tiempo agotado). Una clave mala (401), otro
+  certificado u otra versión **no** activan la copia: se muestran como siempre. Ya sin
+  conexión, la UI no vuelve a esperar a la red; solo `sincronizar()` la prueba en un hilo.
+- **Cifrado:** «la misma contraseña» (pedido de Chris) se entendió como la **clave del
+  servidor**: de ella sale la llave (scrypt + AES-256-GCM). La contraseña de la
+  configuración no sirve para esto porque la PC nunca la conoce; lo que ella protege
+  queda bloqueado sin conexión. Sin clave del servidor, la llave va con DPAPI.
+- **Números provisionales** desde `PRIMER_NUMERO_PROVISIONAL` (90001), a propósito
+  imposibles de confundir con uno real: dos PCs sin conexión adivinarían el mismo «siguiente».
+  No se repiten nunca en una PC (el contador va en la copia), porque una ventana abierta con uno lo
+  usa para encontrar la boleta definitiva (`_registradas`).
+- **Altas sin duplicados:** un POST no se puede repetir. Antes de enviarlo se guarda
+  `enviado` (contenido y números que ya existían); si se pierde la respuesta,
+  `sincronizacion.buscar_enviada` busca esa boleta en el servidor.
+- **Cambios:** se guarda la boleta original (`base`) y los campos cambiados; al volver se
+  comparan los tres (`fusionar`). El PUT lleva la huella: si otra PC guarda justo en ese momento, se
+  compara de nuevo. Los conflictos esperan a `ui/conflictos.py`.
+- **Semestre cerrado mientras tanto:** no se envía nada sin preguntar; si se reabrió y es la misma
+  boleta (`es_misma_boleta`), se aplica normal.
+- Un archivo por servidor (`respaldo_local-<resumen>.dat`), para no enviar a uno lo de otro;
+  `.lock` evita que dos ventanas de la app se pisen.
+
 ## Notas de diseño para lo que viene
 
 - **Repositorios:** la interfaz pública está en `repositorio_base.RepositorioBase`
@@ -605,7 +632,8 @@ registro de cada `/estado`; aislamiento en systemd; respaldos fuera de la Jetson
   `liberar_numero`, `add` → ID, `update`, `huella`, `semestre_actual`,
   `semestres`, `boletas_de_semestre`, `cerrar_semestre`, `reabrir_semestre`,
   `abrir_boleta`).
-  Una operación nueva hay que añadirla al SQLite, al servidor y al remoto.
+  Una operación nueva hay que añadirla al SQLite, al servidor, al remoto y al respaldado
+  (que decide qué pasa con ella sin conexión).
   `por_carne` es la excepción: solo existe en el SQLite, porque el portal corre
   en la Jetson y lee el archivo directamente (en modo de solo lectura).
 - **Opciones editables:** `config.py` tiene los valores por defecto;

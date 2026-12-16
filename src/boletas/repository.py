@@ -493,8 +493,12 @@ class BoletaRepository(RepositorioBase):
 
 
 def crear():
-    """Repositorio según la configuración: el servidor (`config.SERVIDOR_URL`) o SQLite local."""
+    """Repositorio según la configuración: el servidor (`config.SERVIDOR_URL`, con copia local) o SQLite."""
     if str(config.SERVIDOR_URL).strip():
         from .repositorio_remoto import RepositorioRemoto
-        return RepositorioRemoto(config.SERVIDOR_URL, config.SERVIDOR_CLAVE, config.SERVIDOR_HUELLA)
+        from .repositorio_respaldado import RepositorioRespaldado
+        from .respaldo_local import RespaldoLocal
+        return RepositorioRespaldado(
+            RepositorioRemoto(config.SERVIDOR_URL, config.SERVIDOR_CLAVE, config.SERVIDOR_HUELLA),
+            RespaldoLocal(config.SERVIDOR_URL, config.SERVIDOR_CLAVE))
     return BoletaRepository()

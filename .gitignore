@@ -18,6 +18,7 @@ dist/
 *.db-journal
 configuracion.json
 configuracion.json.tmp
+respaldo_local-*
 configuracion_compartida.json
 contrasena_configuracion
 semestres/

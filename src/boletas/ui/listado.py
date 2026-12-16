@@ -19,7 +19,7 @@ from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from .. import bandejas, config
-from ..repositorio_base import ErrorDatos
+from ..repositorio_base import ErrorDatos, es_provisional
 from . import dialogos, theme
 from .componentes import boton, tarjeta, texto
 from .desplegable import Desplegable
@@ -283,6 +283,8 @@ class ListadoBoletas(QWidget):
             fase = str(boleta.get('Fase Actual', ''))
             lista = bandejas.de(boleta) if fase == config.FASE_REIMPRESION else []
             avance = f"{fase} · {len(bandejas.con_estado(lista, bandejas.IMPRESA))} de {len(lista)}" if lista else fase
+            if es_provisional(boleta.get('ID Boleta')):
+                avance += " · sin enviar"  # Se creó sin conexión: el número es provisional.
             filas.append((boleta.get('ID Boleta', ''), boleta.get('Nombre_Usuario', ''), boleta.get('Cuenta', ''),
                           boleta.get('F1_Fecha', ''), avance, boleta.get('Uso', '')))
             # Cada fila lleva un tinte suave del color de su fase.

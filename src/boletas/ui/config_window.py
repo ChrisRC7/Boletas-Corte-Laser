@@ -326,18 +326,33 @@ class ConfigWindow(Ventana):
                            + "\n".join(f"• {e}" for e in errores))
             return
 
+        repo = self.parent_app.repo
+        otro_servidor = not mismo_servidor(valores['SERVIDOR_URL'], config.SERVIDOR_URL)
+        clave_cambiada = valores['SERVIDOR_CLAVE'] != config.SERVIDOR_CLAVE
+        if otro_servidor and repo.tiene_respaldo and repo.situacion().pendientes and not dialogos.confirmar(
+                self, "Configuración", "Hay boletas hechas sin conexión que todavía no se enviaron al servidor "
+                "actual. Si cambia la dirección quedan guardadas en esta PC, pero solo se enviarán si vuelve a "
+                "poner la dirección de ahora.\n\n¿Cambiarla de todas formas?", advertencia=True):
+            return
+
         datos_anterior = (config.DB_FILE, config.SERVIDOR_URL, config.SERVIDOR_CLAVE)
         compartidos = ajustes.valores_compartidos(valores)
         if self.compartida and compartidos != ajustes.valores_compartidos():
             if not self._guardar_compartidos(compartidos):
                 return
-        if not mismo_servidor(valores['SERVIDOR_URL'], config.SERVIDOR_URL):
+        if otro_servidor:
             valores['SERVIDOR_HUELLA'] = ""  # Es otro servidor: al reiniciar se confirma su certificado.
         try:
             ajustes.guardar(valores)
         except OSError as error:
             dialogos.error(self, "Configuración", f"No se pudo guardar la configuración: {error}")
             return
+
+        if clave_cambiada and not otro_servidor and repo.tiene_respaldo:
+            try:
+                repo.cambiar_clave(config.SERVIDOR_CLAVE)  # La copia local se protege con la misma clave.
+            except ErrorDatos as error:
+                dialogos.aviso(self, "Configuración", f"La copia local sigue protegida con la clave anterior: {error}")
 
         mensaje = "Configuración guardada. Se aplica a las boletas que abra a partir de ahora."
         if self.compartida:

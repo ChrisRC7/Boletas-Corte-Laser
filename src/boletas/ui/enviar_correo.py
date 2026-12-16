@@ -7,6 +7,7 @@ llama a `al_abrir()` para que la fase marque su casilla de "correo enviado".
 """
 
 from .. import correos, outlook
+from ..repositorio_base import es_provisional
 from . import dialogos
 
 
@@ -22,6 +23,11 @@ def boton_correo(section, tipo, texto, al_abrir=None, antes=None):
         if antes:
             antes()
         form = section.form
+        if es_provisional(form.numero):
+            dialogos.aviso(form, "Boleta sin número definitivo",
+                           "Esta boleta se creó sin conexión y su número es provisional: el correo llevaría un número "
+                           "equivocado.\n\nEspere a que se sincronice, ciérrela y vuelva a abrirla.")
+            return
         datos = {clave: var.get() for clave, var in form.vars.items()}
         datos['ID Boleta'] = form.numero
         faltan = correos.faltantes(tipo, datos)
