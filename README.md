@@ -134,6 +134,9 @@ desplazarse a las columnas de la derecha.
   colores normales de PLA y ABS, 7 transparentes y 6 fluorescentes de PLA, y 8
   de PETG y de TPU (ASA no tiene: el color se escribe a mano). Al instalar la
   v1.1.0, una configuración guardada antes pasa una vez a esta lista.
+  En ⚙ Configuración → Colores están **agrupados por material**, en secciones
+  que se contraen o expanden; un color nuevo se agrega desde la barra de arriba
+  y se coloca solo en la sección de su material.
 - **Tipo de impresora** (MK4S, Core One Plus, XL o Cualquiera) en la Revisión, con las
   **dimensiones de impresión** de cada tipo (ancho × fondo × alto), que se escriben en
   ⚙ Configuración → Impresoras; la
@@ -475,6 +478,7 @@ Boletas Corte Laser/
     │       ├── config_window.py # Ventana de Configuración
     │       ├── plan_window.py # Ventana del orden de impresión
     │       ├── tabla_editable.py # Tabla de filas editable (usada en la Configuración)
+    │       ├── colores_por_material.py # Colores por material en secciones plegables (Configuración)
     │       ├── importar_slicer.py # Botón «Desde PrusaSlicer…» (Recepción → también Revisión)
     │       ├── enviar_correo.py # Botones «✉ …» que abren los correos en Outlook (Impresión, Despegado)
     │       ├── regresar_impresion.py # Botón «↩ Regresar a Impresión» (Despegado, Entrega)

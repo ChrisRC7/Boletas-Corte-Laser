@@ -1,7 +1,7 @@
 """Tabla editable genérica (filas de campos con botones para agregar y quitar).
 
 La usa la ventana de Configuración para editar listas de registros como los
-usos, las impresoras o los colores de filamento. Cada columna se describe con
+usos, las impresoras o los colores de un material. Cada columna se describe con
 un diccionario:
 
     {"clave": "numero", "titulo": "Número", "tipo": "entero", "ancho": 80}
@@ -12,6 +12,7 @@ se pueden refrescar con `actualizar_opciones()`). Con `"opcional": True` la celd
 se puede dejar vacía (valor None).
 """
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from . import theme
@@ -20,7 +21,10 @@ from .componentes import boton, texto
 
 class TablaEditable(QWidget):
 
-    def __init__(self, columnas, filas, color, padre=None):
+    cambio = Signal()  # Se agregó o quitó una fila, o cambió una casilla.
+
+    def __init__(self, columnas, filas, color, padre=None, con_agregar=True):
+        """`con_agregar=False` omite el botón «Agregar fila» (si quien la usa tiene el suyo)."""
         super().__init__(padre)
         self.columnas = columnas
         self.color = color  # Nombre de color de `theme.COLORES`.
@@ -42,12 +46,12 @@ class TablaEditable(QWidget):
         self.cuerpo = QVBoxLayout()
         self.cuerpo.setSpacing(4)
         columna.addLayout(self.cuerpo)
-        agregar = boton("+  Agregar fila", lambda: self.agregar(), "primario", color)
-        fila_boton = QHBoxLayout()
-        fila_boton.addWidget(agregar)
-        fila_boton.addStretch(1)
-        columna.addSpacing(4)
-        columna.addLayout(fila_boton)
+        if con_agregar:
+            fila_boton = QHBoxLayout()
+            fila_boton.addWidget(boton("+  Agregar fila", lambda: self.agregar(), "primario", color))
+            fila_boton.addStretch(1)
+            columna.addSpacing(4)
+            columna.addLayout(fila_boton)
 
         for fila in filas:
             self.agregar(fila)
@@ -65,6 +69,7 @@ class TablaEditable(QWidget):
             if tipo == "bool":
                 widget = QCheckBox()
                 widget.setChecked(bool(valores.get(clave, columna.get("defecto", True))))
+                widget.toggled.connect(lambda _marcada: self.cambio.emit())
                 theme.marcar(widget, color=self.color)
             elif tipo == "opcion":
                 widget = QComboBox()
@@ -87,10 +92,12 @@ class TablaEditable(QWidget):
         fila.addStretch(1)
         self.cuerpo.addWidget(marco)
         self.filas.append(registro)
+        self.cambio.emit()
 
     def _quitar(self, registro):
         registro[0].deleteLater()
         self.filas.remove(registro)
+        self.cambio.emit()
 
     def actualizar_opciones(self):
         """Vuelve a leer las opciones de las columnas desplegables (sin cambiar lo escrito)."""
@@ -112,6 +119,15 @@ class TablaEditable(QWidget):
         """Textos no vacíos de una columna, tal como están ahora (sin validar)."""
         textos = [self._texto(widgets[clave]).strip() for _marco, widgets in self.filas]
         return [t for t in textos if t]
+
+    def desmarcados(self, clave):
+        """Cuántas filas tienen sin marcar la casilla `clave`."""
+        return sum(not widgets[clave].isChecked() for _marco, widgets in self.filas)
+
+    def filas_escritas(self):
+        """Filas tal como están ahora, sin validar ni convertir."""
+        return [{clave: w.isChecked() if isinstance(w, QCheckBox) else self._texto(w).strip()
+                 for clave, w in widgets.items()} for _marco, widgets in self.filas]
 
     def valores(self):
         """Lista de diccionarios con los valores convertidos. Lanza ValueError si hay errores."""

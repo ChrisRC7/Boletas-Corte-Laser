@@ -138,7 +138,7 @@ src/boletas/ui/tabla.py     → Tabla (QTableView + modelo): listados ordenables
 src/boletas/ui/dialogo_registro.py → diálogo «operador + texto» (fallos de impresión y reimpresiones)
 src/boletas/ui/boleta_form.py → BoletaForm: orquesta las secciones, navega (bloqueo de fases), valida, guarda
 src/boletas/ui/conexion_servidor.py → al arrancar: pasa a HTTPS y confirma la huella del servidor
-src/boletas/ui/config_window.py · plan_window.py · tabla_editable.py → Configuración y Orden de impresión
+src/boletas/ui/config_window.py · plan_window.py · tabla_editable.py · colores_por_material.py → Configuración (colores en secciones por material) y Orden de impresión
 src/boletas/ui/importar_slicer.py → botón «Desde PrusaSlicer…» (Recepción; llena también gramos y tiempo de la Revisión)
 src/boletas/ui/enviar_correo.py → botones «✉ …» de correo (Impresión y Despegado)
 src/boletas/ui/regresar_impresion.py → botón «↩ Regresar a Impresión» (Despegado y Entrega)

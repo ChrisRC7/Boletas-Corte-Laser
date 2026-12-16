@@ -581,3 +581,8 @@ registro de cada `/estado`; aislamiento en systemd; respaldos fuera de la Jetson
   `VERSION_COLORES` al cambiar la lista por defecto. Las boletas viejas
   conservan su color en español (p. ej. «Rojo»), así que el historial y la
   demanda pueden mostrar el mismo color con dos nombres.
+- **Pestaña Colores:** una sección plegable por material (`ui/colores_por_material.py`),
+  en el orden de `MATERIAL_OPTIONS`. Dentro de cada una se conserva el orden guardado
+  (es el de la lista de la Recepción) y un color nuevo va al final: no reordenar al
+  abrir o guardar, porque cambiaría los ajustes compartidos y pediría la contraseña.
+  Por lo mismo, `valores()` omite los materiales sin colores.

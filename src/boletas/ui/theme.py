@@ -216,6 +216,10 @@ QPushButton[variante="delicado"] {{ color: {DANGER}; border-color: {DANGER}; }}
 QPushButton[variante="delicado"]:hover {{ background: {lighten(DANGER, 0.9)}; }}
 QPushButton[variante="primario"] {{ font-weight: bold; }}
 QPushButton[compacto="true"] {{ padding: 4px 6px; }}
+QPushButton[seccion="true"] {{
+    text-align: left; font-weight: bold; background: #F1F4F8; border-color: {SEPARATOR};
+}}
+QPushButton[seccion="true"]:hover {{ background: #E7EBF1; }}
 QPushButton::menu-indicator {{ image: none; width: 0; }}
 
 /* --- Campos ------------------------------------------------------------------- */
