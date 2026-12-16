@@ -73,29 +73,6 @@ def enlazar_combo(combo, var):
     return combo
 
 
-class _FiltroClicCombo(QObject):
-    def __init__(self, combo):
-        super().__init__(combo)
-        self._combo = combo
-
-    def eventFilter(self, _objeto, evento):
-        if (evento.type() == QEvent.MouseButtonPress and self._combo.isEnabled()
-                and self._combo.lineEdit().isReadOnly()):
-            self._combo.showPopup()
-            return True
-        return False
-
-
-def abrir_lista_al_pulsar(combo):
-    """En un combo editable con el texto de solo lectura, un clic en el texto abre la lista.
-
-    Así se puede mostrar un valor guardado que ya no está en la lista (p. ej.
-    un color agotado) sin dejar escribir otro.
-    """
-    combo.lineEdit().installEventFilter(_FiltroClicCombo(combo))
-    return combo
-
-
 # --- Casillas y opciones ----------------------------------------------------------
 def enlazar_casilla(casilla, var):
     """QCheckBox <-> VariableBool."""

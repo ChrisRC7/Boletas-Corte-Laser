@@ -1,4 +1,4 @@
-"""Ventana «Hoja de firmas»: elegir desde qué boleta hasta cuál y generar el PDF para imprimir."""
+"""Ventana «Hoja de firmas»: elegir la primera boleta y cuántas hojas completas imprimir, y generar el PDF."""
 
 from PySide6.QtWidgets import QGridLayout, QLineEdit, QWidget
 
@@ -6,6 +6,7 @@ from .. import config, hoja_firmas
 from ..repositorio_base import ErrorDatos
 from . import dialogos, hoja_firmas_pdf, theme
 from .componentes import Ventana, barra_botones, boton, encabezado, texto
+from .desplegable import Desplegable
 from .enlaces import restringir
 from .exportar import ofrecer_abrir
 
@@ -22,11 +23,10 @@ class HojaFirmasWindow(Ventana):
             siguiente = parent_app.repo.get_next_id()
         except ErrorDatos:
             siguiente = 1  # Solo es la sugerencia inicial: la hoja no necesita los datos.
-        desde, hasta = hoja_firmas.rango_sugerido(siguiente)
-        self._construir(desde, hasta)
+        self._construir(hoja_firmas.inicio_sugerido(siguiente))
         self._actualizar_resumen()
 
-    def _construir(self, desde, hasta):
+    def _construir(self, desde):
         cabecera, _fila = encabezado("HOJA DE FIRMAS", COLOR)
         self.layout_principal.addWidget(cabecera)
 
@@ -38,11 +38,17 @@ class HojaFirmasWindow(Ventana):
         grid.setVerticalSpacing(10)
         grid.setColumnStretch(2, 1)
         grid.addWidget(texto(
-            f"Genera un PDF tamaño carta con {config.BOLETAS_POR_HOJA_FIRMAS} boletas por página para firmar a "
-            "mano la autorización y el recibido. Puede incluir números que todavía no se han usado.",
+            "Genera un PDF tamaño carta para firmar a mano la autorización y el recibido. Cada hoja lleva "
+            f"siempre {config.BOLETAS_POR_HOJA_FIRMAS} boletas y puede incluir números que todavía no se han usado.",
             "nota", ajustar=True), 0, 0, 1, 3)
-        self.desde = self._campo(grid, 1, "Desde la boleta", desde)
-        self.hasta = self._campo(grid, 2, "Hasta la boleta", hasta)
+        self.desde = restringir(QLineEdit(str(desde)), PATRON_NUMERO)
+        self.desde.textChanged.connect(lambda _t: self._actualizar_resumen())
+        self.desde.returnPressed.connect(self._generar)
+        self._fila(grid, 1, "Desde la boleta", self.desde)
+        self.hojas = Desplegable()
+        self.hojas.addItems([str(n) for n in range(1, hoja_firmas.MAXIMO_HOJAS + 1)])
+        self.hojas.currentIndexChanged.connect(lambda _i: self._actualizar_resumen())
+        self._fila(grid, 2, f"Hojas de {config.BOLETAS_POR_HOJA_FIRMAS}", self.hojas)
         self.resumen = texto("", "nota", ajustar=True)
         grid.addWidget(self.resumen, 3, 0, 1, 3)
         grid.setRowStretch(4, 1)
@@ -55,42 +61,39 @@ class HojaFirmasWindow(Ventana):
         botones.addWidget(self.generar_button)
         self.layout_principal.addWidget(barra)
 
-    def _campo(self, grid, fila, titulo, valor):
-        campo = restringir(QLineEdit(str(valor)), PATRON_NUMERO)
+    @staticmethod
+    def _fila(grid, fila, titulo, campo):
         campo.setFixedWidth(110)
-        campo.textChanged.connect(lambda _t: self._actualizar_resumen())
-        campo.returnPressed.connect(self._generar)
         grid.addWidget(texto(titulo, "etiquetaCampo"), fila, 0)
         grid.addWidget(campo, fila, 1)
-        return campo
 
-    def _rango(self):
-        return hoja_firmas.revisar_rango(self.desde.text(), self.hasta.text())
+    def _paginas(self):
+        return hoja_firmas.paginas(hoja_firmas.revisar_inicio(self.desde.text()), self.hojas.currentIndex() + 1)
 
     def _actualizar_resumen(self):
-        """Dice cuántas páginas saldrán, o qué hay que corregir."""
+        """Dice qué boletas saldrán, o qué hay que corregir."""
         try:
-            desde, hasta = self._rango()
+            paginas = self._paginas()
         except ValueError as error:
             self.resumen.setText(str(error))
             self.generar_button.setEnabled(False)
             return
-        boletas, hojas = hasta - desde + 1, len(hoja_firmas.paginas(desde, hasta))
-        self.resumen.setText(f"{boletas} boleta{'s' if boletas != 1 else ''} en "
-                             f"{hojas} página{'s' if hojas != 1 else ''}.")
+        hojas = f"{len(paginas)} hojas" if len(paginas) > 1 else "1 hoja"
+        self.resumen.setText(f"Boletas {paginas[0][0]} a {paginas[-1][-1]}, en {hojas}.")
         self.generar_button.setEnabled(True)
 
     def _generar(self):
         try:
-            desde, hasta = self._rango()
+            paginas = self._paginas()
         except ValueError:
             return  # El resumen ya dice qué corregir.
-        ruta = dialogos.guardar_archivo(self, "Guardar hoja de firmas", f"Hoja_de_firmas_{desde}-{hasta}.pdf",
+        ruta = dialogos.guardar_archivo(self, "Guardar hoja de firmas",
+                                        f"Hoja_de_firmas_{paginas[0][0]}-{paginas[-1][-1]}.pdf",
                                         [("Documento PDF", "*.pdf")])
         if not ruta:
             return
         try:
-            hoja_firmas_pdf.generar(ruta, desde, hasta)
+            hoja_firmas_pdf.generar(ruta, paginas)
         except OSError as error:
             dialogos.error(self, TITULO, f"No se pudo generar el PDF: {error}.")
             return

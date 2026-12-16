@@ -111,6 +111,8 @@ src/boletas/services.py     → PricingService, PhaseDetector, UsuarioService (h
 src/boletas/reimpresion.py  → regresar una pieza a Impresión: archiva el intento + motivo (JSON `Reimpresiones`)
 src/boletas/historial.py    → historial de impresiones derivado de las boletas + Reimpresiones (sin UI)
 src/boletas/demanda.py      → demanda de filamento por material y color (pendiente, en impresión, consumido)
+src/boletas/cursos.py       → cursos que se ofrecen en INDICAR según la carrera (sin UI); datos en cursos_tec.py (generado por herramientas/actualizar_cursos.py, no editar a mano)
+src/boletas/textos.py       → filtrar y comparar textos sin mayúsculas ni tildes (sin UI)
 src/boletas/directorio_ad.py → DirectorioAD: consultas al AD (solo lectura, vía PowerShell)
 src/boletas/prusaslicer.py  → gramos y tiempo desde G-code/.bgcode/3MF de PrusaSlicer (sin UI)
 src/boletas/correos.py      → plantillas de los correos al usuario (autorización, inicio, finalización)
@@ -125,12 +127,13 @@ src/boletas/web/estatico/   → index.html, estilos.css, app.js (vanilla, todo c
 src/boletas/ui/main_window.py → App: ventana principal (controlador)
 src/boletas/ui/listado.py   → ListadoBoletas: búsqueda, filtro por fase, tabla y actualización automática (semestre actual o cerrado)
 src/boletas/ui/semestres_window.py · consulta_semestre.py → cerrar y reabrir semestres (con contraseña) y consultar los anteriores
-src/boletas/hoja_firmas.py  → rango y reparto en páginas de la hoja de firmas (sin UI)
-src/boletas/ui/hoja_firmas_window.py · hoja_firmas_pdf.py → elegir el rango de boletas y dibujar el PDF (QPdfWriter)
+src/boletas/hoja_firmas.py  → números de cada página de la hoja de firmas, siempre completas (sin UI)
+src/boletas/ui/hoja_firmas_window.py · hoja_firmas_pdf.py → elegir la primera boleta y las hojas, y dibujar el PDF (QPdfWriter)
 src/boletas/ui/exportar.py  → exportar_reporte(): guardar como + reporte.generar, para cualquier repositorio
 src/boletas/ui/menu_boton.py → botón «Texto ▾» que agrupa acciones (Herramientas, Vista) y menús de clic derecho
 src/boletas/ui/componentes.py → piezas comunes: Ventana (secundaria, no modal), encabezado, barra de botones, boton(), texto(), tamaño según la pantalla
 src/boletas/ui/variables.py → Variable/VariableBool: valor observable de cada campo (sin widgets)
+src/boletas/ui/desplegable.py → Desplegable (ignora la rueda del ratón) y DesplegableFiltrable (se escribe y filtra); usarlas siempre en lugar de QComboBox
 src/boletas/ui/enlaces.py   → enlaza widgets <-> variables, GrupoOpciones (radios), restringir (patrón), al_perder_foco
 src/boletas/ui/segundo_plano.py → en_segundo_plano(dueño, tarea, al_terminar): hilo + resultado en la UI
 src/boletas/ui/dialogos.py  → info/aviso/error/confirmar y selectores de archivo (textos en español)

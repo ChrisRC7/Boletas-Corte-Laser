@@ -16,12 +16,13 @@ conexión no se muestra ningún aviso que interrumpa: lo dice `resumen()`.
 
 from PySide6.QtCore import QTimer, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from .. import config
 from ..repositorio_base import ErrorDatos
 from . import dialogos, theme
 from .componentes import boton, tarjeta, texto
+from .desplegable import Desplegable
 from .segundo_plano import en_segundo_plano
 from .tabla import Tabla
 
@@ -65,7 +66,7 @@ class ListadoBoletas(QWidget):
         fila.setSpacing(8)
         fila.addWidget(texto("Buscar por", "etiquetaCampo"))
 
-        self.search_field = QComboBox()
+        self.search_field = Desplegable()
         self.search_field.addItems(config.CAMPOS_BUSQUEDA)
         self.search_field.setMinimumWidth(140)
         self.search_field.currentTextChanged.connect(lambda _t: self._actualizar_ayuda_busqueda())

@@ -313,5 +313,8 @@ def numero_de(valor):
 
 
 def nombre_pieza(boleta_id, carne, numero):
-    """Nombre del archivo de la pieza: '<boleta>-<carné>-<n.º de impresión del usuario>'."""
-    return "{}-{}-{}".format(boleta_id, carne, numero)
+    """Nombre del archivo de la pieza, NNN-carné-NN: (5, '2021023226', 1) -> '005-2021023226-01'.
+
+    Es el número de boleta, el carné y el n.º de impresión del usuario.
+    """
+    return "{:03d}-{}-{:02d}".format(int(boleta_id), carne, int(numero))

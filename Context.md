@@ -199,7 +199,8 @@ _Última revisión: 2026-12-15._
    (ver "Persistencia actual" y sus limitaciones).
 3. Apartado para **notas tipo post-it**.
 4. ~~Autollenar datos a partir del carné~~ ✅ Hecho (ver "Active Directory").
-5. Lista de **cursos por carrera** con desplegable y buscador.
+5. ~~Lista de **cursos por carrera** con desplegable y buscador~~ ✅ Hecho (ver
+   "Cursos por carrera y listas con filtro").
 6. ~~Migrar a **SQLite** y añadir **export de resumen con métricas**~~ ✅ Hecho
    (falta confirmar con Aguirre qué métricas quiere en el reporte).
 7. ~~Quitar la opción de eliminar fallos~~ ✅ Hecho.
@@ -480,11 +481,16 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
 
 - **Pedido de Chris:** Herramientas ▾ → 📄 Hoja de firmas. Tres columnas (n.º
   de boleta, «Firma de autorización (correo)» porque también puede darse por
-  correo, y recibido), 50 boletas por página carta
-  (`config.BOLETAS_POR_HOJA_FIRMAS`) y rango «desde/hasta» libre.
+  correo, y recibido). Al principio, 50 boletas por página y rango libre; desde el
+  2026-12-15 (pedido de Chris) **30 por página** (`config.BOLETAS_POR_HOJA_FIRMAS`),
+  filas de ~8 mm y solo páginas completas: se elige la primera boleta y cuántas hojas.
+- **Código NNN-carné-NN** (pedido de Chris, 2026-12-15): `repositorio_base.nombre_pieza`
+  da el nombre del archivo. La hoja de firmas lleva solo el número (`061`). Al crear una boleta lo genera el
+  servidor, así que la Jetson también debe tener esta versión. Las boletas ya
+  guardadas conservan su nombre de archivo.
 - `hoja_firmas.py` reparte los números; `ui/hoja_firmas_pdf.py` dibuja con
   `QPdfWriter` (sin dependencias nuevas). No lee boletas: solo sugiere la
-  página de la próxima. Máximo 2000 boletas por PDF.
+  página de la próxima. Máximo 20 hojas por PDF (`hoja_firmas.MAXIMO_HOJAS`).
 
 ## Velocidad con el servidor de la Jetson (2026-12-15, v1.2.1)
 
@@ -551,6 +557,21 @@ registro de cada `/estado`; aislamiento en systemd; respaldos fuera de la Jetson
   La Core One y la Core One+ son ambas `COREONE`; las XL (`XL5IS`, `XLP2T`...) van a
   «XL»; `COREONEL` e INDX no corresponden a ningún tipo. No cuentan «Prusa» ni lo
   escrito entre paréntesis en el nombre del tipo.
+
+## Cursos por carrera y listas con filtro (2026-12-15)
+
+- **Pedido de Chris:** al marcar «Curso», ofrecer los cursos de la carrera de la
+  persona, con filtro al escribir y aceptando uno que no esté; igual en el color.
+- **El AD no tiene cursos** (revisado: atributos del estudiante, grupos y la OU
+  `Cursos`, que está vacía). Del AD sale solo la carrera (`description`); los
+  cursos salen de los planes públicos de tec.ac.cr, descargados con
+  `herramientas/actualizar_cursos.py` a `cursos_tec.py`. La app no los consulta por
+  internet: hay que regenerarlos y publicar una versión cuando cambien los planes.
+- `cursos.carreras_de` empareja la carrera del AD con la del sitio por palabras, sin
+  tildes ni «Ingeniería en». Mantenimiento Industrial incluye también los cursos de
+  Ingeniería Electromecánica (el AD solo usa el nombre anterior).
+- `ui/desplegable.py`: todas las listas usan `Desplegable` (ignora la rueda) o
+  `DesplegableFiltrable`. No usar `QComboBox` directamente.
 
 ## Notas de diseño para lo que viene
 
