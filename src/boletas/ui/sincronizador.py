@@ -72,7 +72,11 @@ class Sincronizador(QFrame):
         por_enviar = f" {_boletas(situacion.pendientes)} por enviar." if situacion.pendientes else ""
         motivo = situacion.motivo.split("\n")[0]
         if not situacion.en_linea:
-            hora = situacion.momento.strftime(FORMATO_MOMENTO) if situacion.momento else "fecha desconocida"
+            if situacion.momento is None:
+                return ("⚠ Sin conexión con el servidor, y esta PC todavía no tiene copia: la lista empieza vacía."
+                        f"{por_enviar} Lo que registre se envía solo al conectarse. La dirección se cambia en "
+                        "Herramientas → ⚙ Configuración.", motivo)
+            hora = situacion.momento.strftime(FORMATO_MOMENTO)
             return (f"⚠ Sin conexión con el servidor: se trabaja con la copia local del {hora}.{por_enviar} "
                     "Se sincroniza sola cuando vuelva.", motivo)
         if situacion.problemas:

@@ -20,13 +20,12 @@ from PySide6.QtWidgets import QApplication, QFrame, QHBoxLayout, QMainWindow, QV
 from .. import actualizaciones, ajustes, config
 from ..directorio_ad import DirectorioAD
 from ..planificador import PlanificadorService
-from .. import repository
 from ..repositorio_base import BoletaCambiada, ErrorDatos, huella_boleta
 from ..services import UsuarioService
 from . import dialogos, theme
+from .arranque import abrir_repositorio
 from .boleta_form import BoletaForm
 from .componentes import Ventana, ajustar_a_pantalla, barra_botones, boton, separador_vertical, texto
-from .conexion_servidor import preparar_conexion
 from .config_window import ConfigWindow
 from .exportar import exportar_reporte
 from .historial_window import HistorialWindow
@@ -63,19 +62,9 @@ class App(QMainWindow):
         # Los ajustes guardados desde la interfaz se aplican antes de usar config.
         error_ajustes = ajustes.cargar()
 
-        # Con servidor: pasar a HTTPS y confirmar su certificado la primera vez.
-        if not preparar_conexion():
+        self.repo = abrir_repositorio()
+        if self.repo is None:
             raise SystemExit(1)
-
-        # SQLite local o el servidor de la Jetson, según la Configuración.
-        self.repo = repository.crear()
-        try:
-            self.repo.load()
-        except ErrorDatos as error:
-            # Sin datos no se puede trabajar (y no se debe crear una base vacía
-            # encima): se avisa y se cierra, en vez de fallar sin mensaje.
-            dialogos.error(None, "No se pudieron abrir los datos", f"{error}\n\nLa aplicación se cerrará.")
-            raise SystemExit(1) from None
         # Sin copia local se puede trabajar, pero hay que saber por qué no la hay.
         aviso_respaldo = self.repo.aviso_respaldo if self.repo.tiene_respaldo else None
         # Con servidor, la configuración compartida (precio, colores...) es la de la Jetson.

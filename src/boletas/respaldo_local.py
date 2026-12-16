@@ -48,9 +48,8 @@ class ErrorRespaldo(ErrorDatos):
 class RespaldoLocal:
 
     def __init__(self, url, clave, carpeta=""):
-        servidor = urlsplit(con_https(url)).netloc.lower()
-        resumen = hashlib.sha256(servidor.encode('utf-8')).hexdigest()[:8]
-        self.ruta = os.path.join(carpeta, f"respaldo_local-{resumen}.dat")
+        self._carpeta = carpeta
+        self.ruta = self._ruta_de(url)
         self._cofre = Cofre(clave)
         self._bloqueo = None
         self._escrito = 0.0       # Momento (monotonic) de la última escritura.
@@ -58,6 +57,11 @@ class RespaldoLocal:
         self.disponible = False   # False = otra ventana la usa, o no se pudo leer.
         self.ilegible = False     # El archivo existe pero no se pudo descifrar.
         self.datos = copy.deepcopy(_VACIO)
+
+    def _ruta_de(self, url):
+        servidor = urlsplit(con_https(url)).netloc.lower()
+        resumen = hashlib.sha256(servidor.encode('utf-8')).hexdigest()[:8]
+        return os.path.join(self._carpeta, f"respaldo_local-{resumen}.dat")
 
     # --- Abrir y cerrar -----------------------------------------------------
     def abrir(self):
@@ -137,6 +141,21 @@ class RespaldoLocal:
         except (OSError, ErrorCifrado) as error:
             raise ErrorRespaldo(f"No se pudo guardar la copia local: {error}") from None
         self._escrito = time.monotonic()
+
+    def se_puede_mudar(self, url):
+        """True si lo pendiente puede pasar a otra dirección: nunca se llegó a conectar con la de ahora."""
+        return self.disponible and self.datos['momento'] is None and not os.path.exists(self._ruta_de(url))
+
+    def mudar(self, url):
+        """Pasa la copia a otra dirección (ver `se_puede_mudar`)."""
+        anterior, self.ruta = self.ruta, self._ruta_de(url)
+        try:
+            self.guardar()
+        except ErrorRespaldo:
+            self.ruta = anterior
+            raise
+        if os.path.exists(anterior):
+            os.remove(anterior)
 
     def cambiar_clave(self, clave):
         """Vuelve a cifrar la copia con otra clave (se cambió en la Configuración)."""

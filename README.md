@@ -692,7 +692,9 @@ preguntar. El portal de estudiantes no usa este certificado (sigue en HTTP).
 Si la Jetson está apagada o no hay red, la aplicación **abre igual y sigue
 funcionando** con una copia local. No hay que activar nada: la primera vez que
 una PC se conecta crea la copia, y la actualiza cada vez que cambian los datos
-(y al menos cada 5 minutos). Una PC que nunca se conectó todavía no tiene copia.
+(y al menos cada 5 minutos). Una PC que nunca se conectó todavía no tiene copia: al
+abrir pregunta si quiere **trabajar sin conexión** (la lista empieza vacía y lo que
+registre se envía al conectarse), **cambiar la conexión** (dirección y clave) o reintentar.
 
 - Una **franja roja** en la ventana principal dice que no hay conexión, de qué
   hora es la copia y cuántas boletas faltan por enviar. Cada 10 segundos se
