@@ -602,3 +602,9 @@ registro de cada `/estado`; aislamiento en systemd; respaldos fuera de la Jetson
   `VERSION_COLORES` al cambiar la lista por defecto. Las boletas viejas
   conservan su color en español (p. ej. «Rojo»), así que el historial y la
   demanda pueden mostrar el mismo color con dos nombres.
+- **Colores repetidos:** la Configuración avisa al agregar un material y color
+  que ya están y no deja guardar (`TablaEditable(unicas=...)` y
+  `catalogo.filamento_repetido`). La comparación sin mayúsculas ni tildes no
+  está en `ajustes.validar` a propósito: esa también revisa el JSON al arrancar
+  y, si falla, se pierden todos los ajustes. No detecta traducciones («Rojo» y
+  «Red»).

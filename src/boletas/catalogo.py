@@ -9,7 +9,7 @@ así los cambios hechos desde la Configuración se ven sin reiniciar.
 
 import re
 
-from . import config
+from . import config, textos
 
 
 # --- Usos y prioridad -------------------------------------------------------
@@ -50,6 +50,17 @@ def colores_disponibles(material):
 def material_tiene_colores(material):
     """True si el material tiene colores configurados (aunque estén agotados)."""
     return bool(config.COLORES_POR_MATERIAL.get(material))
+
+
+def filamento_repetido(filamentos):
+    """Primer (material, color) que ya salió antes en la lista, sin distinguir mayúsculas ni tildes, o None."""
+    vistos = set()
+    for material, color in filamentos:
+        clave = (textos.simplificar(material), textos.simplificar(color))
+        if clave in vistos:
+            return material, color
+        vistos.add(clave)
+    return None
 
 
 SIN_MATERIAL = "(sin material)"
