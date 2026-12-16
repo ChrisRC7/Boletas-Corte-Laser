@@ -54,6 +54,7 @@ class RespaldoLocal:
         self._cofre = Cofre(clave)
         self._bloqueo = None
         self._escrito = 0.0       # Momento (monotonic) de la última escritura.
+        self._cerrado = False
         self.disponible = False   # False = otra ventana la usa, o no se pudo leer.
         self.ilegible = False     # El archivo existe pero no se pudo descifrar.
         self.datos = copy.deepcopy(_VACIO)
@@ -115,11 +116,14 @@ class RespaldoLocal:
         if self._bloqueo is not None:
             self._bloqueo.close()
             self._bloqueo = None
-        self.disponible = False
+        self._cerrado, self.disponible = True, False
 
     # --- Guardar --------------------------------------------------------------
     def guardar(self):
         """Escribe todo, cifrado. Lanza `ErrorRespaldo` si no se puede (el archivo anterior queda intacto)."""
+        if self._cerrado:
+            # Un envío en curso debe detenerse: no se podría anotar y la boleta se crearía dos veces.
+            raise ErrorRespaldo("La aplicación se está cerrando.")
         if not self.disponible:
             return
         temporal = self.ruta + ".tmp"

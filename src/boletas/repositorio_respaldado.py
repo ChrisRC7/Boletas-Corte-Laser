@@ -493,7 +493,8 @@ class RepositorioRespaldado(RepositorioBase):
                 self._en_linea, self._motivo = True, ''
         except SinConexion as error:
             self._motivo = str(error)
-            self._perder_conexion(error)
+            if self._respaldo.tiene_copia:  # Si no, la aplicación se está cerrando.
+                self._perder_conexion(error)
         except ErrorDatos as error:
             self._motivo = str(error)  # Respondió, pero no se puede trabajar con él (p. ej. cambió la clave).
         finally:
