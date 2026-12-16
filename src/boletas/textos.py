@@ -20,6 +20,16 @@ def filtrar(opciones, buscado):
     return sorted(halladas, key=lambda o: not simplificar(o).startswith(buscado))
 
 
+def repetido(lista):
+    """El primer texto que ya salió antes en la lista (salvo mayúsculas y tildes), o None."""
+    vistos = set()
+    for escrito in lista:
+        if simplificar(escrito) in vistos:
+            return escrito
+        vistos.add(simplificar(escrito))
+    return None
+
+
 def opcion_igual(opciones, escrito):
     """La opción que es igual a `escrito` salvo mayúsculas y tildes, o None."""
     escrito = simplificar(escrito)

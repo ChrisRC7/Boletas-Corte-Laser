@@ -629,3 +629,8 @@ registro de cada `/estado`; aislamiento en systemd; respaldos fuera de la Jetson
   (es el de la lista de la Recepción) y un color nuevo va al final: no reordenar al
   abrir o guardar, porque cambiaría los ajustes compartidos y pediría la contraseña.
   Por lo mismo, `valores()` omite los materiales sin colores.
+- **Colores repetidos:** al agregar un color que ya está en ese material sale una
+  alerta, y no se puede guardar con filas repetidas (`textos.repetido`). La
+  comparación sin mayúsculas ni tildes no está en `ajustes.validar` a propósito:
+  esa también revisa el JSON al arrancar y, si falla, se pierden todos los
+  ajustes. No detecta traducciones («Rojo» y «Red»).

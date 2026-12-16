@@ -8,8 +8,8 @@ orden guardado, que es el de la lista de la Recepción.
 
 from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
-from .. import config
-from . import theme
+from .. import config, textos
+from . import dialogos, theme
 from .componentes import boton, texto
 from .tabla_editable import TablaEditable
 
@@ -57,11 +57,17 @@ class SeccionMaterial(QWidget):
         self.encabezado.setText(f"{'▾' if self.abierta else '▸'}  {self.material}  ·  {detalle}".replace("&", "&&"))
 
     def tiene(self, nombre):
-        return nombre.casefold() in (c.casefold() for c in self.tabla.escritos("color"))
+        return textos.opcion_igual(self.tabla.escritos("color"), nombre) is not None
 
     def valores(self):
         try:
-            return self.tabla.valores()
+            filas = self.tabla.valores()
+            # Aquí y no en `ajustes.validar`: ese también revisa el JSON al arrancar, y un
+            # «red» junto a «Red» guardado antes haría perder toda la configuración.
+            repetido = textos.repetido(fila["color"] for fila in filas)
+            if repetido:
+                raise ValueError(f"«{repetido}» está repetido. Quite una de las filas.")
+            return filas
         except ValueError as error:
             self.abrir()
             raise ValueError(f"{self.material}: {error}") from None
@@ -120,10 +126,16 @@ class ColoresPorMaterial(QWidget):
         seccion.abrir()
         if seccion.tiene(nombre):
             self.mensaje.setText(f"«{nombre}» ya está en {material}.")
+            dialogos.aviso(self, "Color repetido", self._texto_repetido(material, nombre))
             return
         seccion.tabla.agregar({"color": nombre})
         self.color_nuevo.clear()
         self.mensaje.setText(f"✓ «{nombre}» se agregó a {material}.")
+
+    @staticmethod
+    def _texto_repetido(material, nombre):
+        return (f"«{material} · {nombre}» ya está en la lista; no se agregó.\n\n"
+                "Si estaba agotado, marque «Disponible» en el color que ya existe.")
 
     # --- Secciones --------------------------------------------------------------
     def _crear_seccion(self, material, colores=()):
@@ -204,7 +216,10 @@ class ColoresPorMaterial(QWidget):
     # --- Lectura ------------------------------------------------------------------
     def valores(self):
         """{material: [{"color", "disponible"}]}, sin los materiales vacíos. Lanza ValueError."""
-        if self.color_nuevo.text().strip():
+        nombre, material = self.color_nuevo.text().strip(), self.material_nuevo.currentText()
+        if nombre and material and self.secciones[material].tiene(nombre):
+            raise ValueError(self._texto_repetido(material, nombre) + " Luego borre el color escrito arriba.")
+        if nombre:
             self.agregar()  # Un color escrito sin pulsar «Agregar» no se pierde al guardar.
         resultado = {}
         for material, seccion in self.secciones.items():

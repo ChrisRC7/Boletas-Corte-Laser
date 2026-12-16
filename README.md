@@ -749,6 +749,10 @@ abrir una boleta y al abrir la Configuración. Mientras la Jetson no tenga
 ninguno guardado, cada PC usa los suyos; la primera vez que alguien guarda un
 cambio compartido, se suben todos los de esa PC.
 
+En la pestaña **Colores**, si agrega un material y color que ya están en la
+lista, sale una alerta y no se agrega (sin distinguir mayúsculas ni
+tildes) y no deja guardar hasta quitar o cambiar la fila repetida.
+
 - Para guardar un cambio compartido la app pide la **contraseña de la
   configuración** (distinta de la clave del servidor). Si se escribe mal, no
   se guarda nada (y el servidor espera 1 s antes de responder). Cambiar solo
