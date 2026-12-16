@@ -13,7 +13,8 @@ los datos del usuario, el número de impresión provisional) sale de la última
 lista leída, que la ventana principal mantiene al día.
 
 Los fallos de red y los errores del servidor se relanzan como `ErrorDatos`
-con un mensaje apto para mostrarse.
+con un mensaje apto para mostrarse; si el servidor no responde, como `SinConexion`
+(`repositorio_respaldado.py` sigue entonces con la copia local).
 """
 
 import http.client
@@ -24,7 +25,7 @@ from . import config, protocolo
 from .conexion_http import ClienteHTTP
 from .conexion_segura import CertificadoDistinto, normalizar_url
 from .repositorio_base import (BoletaCambiada, ContrasenaRechazada, ErrorDatos, RepositorioBase,
-                               contar_impresion)
+                               SinConexion, contar_impresion)
 
 
 # Ajustes compartidos que un servidor sin "autorizado" en /salud no conoce (ver `protocolo.py`).
@@ -50,7 +51,7 @@ class RepositorioRemoto(RepositorioBase):
         self._tiene_bandejas = False         # Ídem.
 
     # --- Comunicación -------------------------------------------------------
-    def _pedir(self, metodo, ruta, datos=None, parametros=None):
+    def _pedir(self, metodo, ruta, datos=None, parametros=None, espera=None):
         """Hace una petición y devuelve la respuesta JSON. Lanza `ErrorDatos` si falla."""
         cabeceras = {'Accept': 'application/json'}
         cuerpo = None
@@ -62,14 +63,14 @@ class RepositorioRemoto(RepositorioBase):
         try:
             codigo, contenido = self._http.pedir(
                 metodo, ruta + ('?' + urlencode(parametros) if parametros else ''), cuerpo, cabeceras,
-                espera=config.SERVIDOR_TIMEOUT_SEGUNDOS,
+                espera=espera or config.SERVIDOR_TIMEOUT_SEGUNDOS,
                 # Leer o volver a guardar los mismos campos dos veces da lo mismo; un alta, no.
                 repetible=metodo == 'GET' or (metodo == 'PUT' and ruta.startswith(protocolo.RUTA_BOLETAS)))
         except CertificadoDistinto as error:
             raise ErrorDatos(f"No se envió nada a {self.url}: {error}. Cierre la aplicación y vuelva a abrirla "
                              "para revisarlo; si nadie cambió el servidor, avise al encargado.") from None
         except (OSError, http.client.HTTPException) as error:
-            raise ErrorDatos(
+            raise SinConexion(
                 f"No se pudo conectar con el servidor de boletas ({self.url}): {error}.\n"
                 "Revise que la Jetson esté encendida, en la misma red, y que el servidor esté "
                 "corriendo; la dirección se cambia en ⚙ Configuración.") from None
@@ -97,9 +98,9 @@ class RepositorioRemoto(RepositorioBase):
             return None
 
     # --- Operaciones básicas ------------------------------------------------
-    def load(self):
-        """Comprueba que el servidor responde y habla la misma versión del protocolo."""
-        salud = self._pedir('GET', protocolo.RUTA_SALUD)
+    def load(self, espera=None):
+        """Comprueba que el servidor responde (en `espera` segundos) y habla la misma versión del protocolo."""
+        salud = self._pedir('GET', protocolo.RUTA_SALUD, espera=espera)
         version = salud.get('version') if isinstance(salud, dict) else None
         if version != protocolo.VERSION:
             raise ErrorDatos(f"El servidor de boletas ({self.url}) es de otra versión "

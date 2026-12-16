@@ -29,6 +29,10 @@ class ErrorDatos(Exception):
     """No se pudo leer o escribir la base de datos. El mensaje es apto para mostrarse."""
 
 
+class SinConexion(ErrorDatos):
+    """El servidor no responde (apagado, sin red...). Los demás errores sí son respuestas suyas."""
+
+
 class ContrasenaRechazada(ErrorDatos):
     """El servidor rechazó la contraseña de la configuración compartida."""
 
@@ -44,6 +48,9 @@ class RepositorioBase:
     importadas = None
     # Texto que identifica dónde están los datos (ruta del archivo o dirección del servidor).
     ubicacion = ''
+
+    # True si puede seguir sin servidor con una copia local (`repositorio_respaldado.py`).
+    tiene_respaldo = False
 
     # --- Operaciones básicas (las implementa cada subclase) ------------------
     def load(self):
@@ -310,6 +317,11 @@ def numero_de(valor):
     except (TypeError, ValueError):
         return None
     return numero if numero > 0 else None
+
+
+def es_provisional(numero):
+    """True si es el número de una boleta creada sin conexión, que todavía no tiene el definitivo."""
+    return int(numero or 0) >= config.PRIMER_NUMERO_PROVISIONAL
 
 
 def nombre_pieza(boleta_id, carne, numero):

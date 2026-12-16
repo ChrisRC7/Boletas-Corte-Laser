@@ -24,7 +24,8 @@ Número de una boleta nueva: se reserva en cuanto se abre la ventana
 distintos antes de guardar. Si la ventana se cierra sin guardar, el número se
 libera siempre (`liberar_numero`). Al guardar, si hay un número anterior libre
 (otra boleta se cerró sin guardar), la boleta se guarda con ese y se avisa al
-operador del cambio.
+operador del cambio. Sin conexión con el servidor el número es provisional
+(`es_provisional`) y la boleta recibe el definitivo al sincronizar.
 
 La ventana se arma completa antes de mostrarse (`cargada` dice si la boleta
 existía); quien la crea la muestra con `mostrar()`.
@@ -41,6 +42,7 @@ from PySide6.QtWidgets import (QAbstractButton, QComboBox, QFrame, QHBoxLayout, 
                                QScrollArea, QVBoxLayout, QWidget)
 
 from .. import catalogo, config, fechas
+from ..repositorio_base import es_provisional
 from ..services import PhaseDetector
 from . import dialogos, theme
 from .componentes import Ventana, boton, separador_vertical, texto
@@ -199,6 +201,9 @@ class BoletaForm(Ventana):
         numero = self.numero
         if self.solo_lectura:
             detalle = "Semestre cerrado: esta boleta solo se puede consultar."
+        elif es_provisional(numero):
+            detalle = ("Sin conexión: este número es PROVISIONAL, no lo use para rotular. El definitivo se asigna "
+                       "y se le avisa cuando vuelva la conexión.")
         elif self.boleta_id:
             detalle = "Los cambios se guardan al pulsar «Guardar cambios» (Ctrl+S)."
         elif copiar_de:
@@ -210,7 +215,8 @@ class BoletaForm(Ventana):
                        "Si al guardar hay un número anterior libre, se usa ese y se le avisa.")
         titulo = QVBoxLayout()
         titulo.setSpacing(0)
-        titulo.addWidget(texto(f"Boleta {numero}", "tituloBoleta"))
+        titulo.addWidget(texto(f"Boleta {numero}" + (" (provisional)" if es_provisional(numero) else ""),
+                               "tituloBoleta"))
         titulo.addWidget(texto(detalle, "nota"))
         fila.addLayout(titulo)
         fila.addStretch(1)
@@ -626,14 +632,18 @@ class BoletaForm(Ventana):
             if not self.parent_app.update_record(self.boleta_id, form_data, parent=self,
                                                  semestre=self.semestre, original=self._apertura['boleta']):
                 return
-            dialogos.info(self, "Éxito", f"Boleta #{self.boleta_id} actualizada correctamente.")
+            dialogos.info(self, "Éxito", f"Boleta #{self.boleta_id} actualizada correctamente."
+                                         + self.parent_app.nota_sin_conexion())
         else:
             reservado = self.numero_reservado
             numero = self.parent_app.add_new_record(form_data, parent=self, semestre=self.semestre)
             if numero is None:
                 return
             self.numero_reservado = None  # Ya se guardó: no hay que liberarlo al cerrar.
-            if numero != reservado:
+            if es_provisional(reservado) and not es_provisional(numero):
+                dialogos.info(self, "Éxito", f"Volvió la conexión: la boleta se guardó con su número definitivo, "
+                                             f"el {numero} (no el {reservado} provisional que se mostraba).")
+            elif numero != reservado:
                 # Había un número anterior libre (otra boleta se cerró sin guardar).
                 nombre = str(form_data.get('Nombre_Pieza', '') or '').strip()
                 dialogos.aviso(
@@ -643,6 +653,8 @@ class BoletaForm(Ventana):
                     f"Use el número {numero} al anotar o rotular esta boleta."
                     + (f"\nNombre del archivo: {nombre}" if nombre else ""))
             else:
-                dialogos.info(self, "Éxito", f"Boleta #{numero} creada correctamente.")
+                provisional = " (número provisional)" if es_provisional(numero) else ""
+                dialogos.info(self, "Éxito", f"Boleta #{numero}{provisional} creada correctamente."
+                              + self.parent_app.nota_sin_conexion())
         self._cerrar_sin_preguntar = True
         self.close()

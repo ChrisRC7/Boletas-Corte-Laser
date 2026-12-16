@@ -56,7 +56,7 @@ su carné el estado y el historial de sus impresiones (pensado para la Jetson).
 ## Comandos
 
 ```bash
-pip install -r requirements.txt          # dependencias (PySide6, openpyxl)
+pip install -r requirements.txt          # dependencias (PySide6, openpyxl, cryptography)
 cd src && python main.py                 # ejecutar (la base de datos se crea en el cwd)
 cd src && python web.py                  # portal web de estudiantes (solo lectura; --help para opciones)
 
@@ -95,6 +95,11 @@ src/boletas/planificador.py → orden óptimo de impresión del día (sin UI)
 src/boletas/repository.py   → BoletaRepository (alta/edición sobre SQLite, sin borrado; el número se reserva al abrir la boleta nueva, tabla `numeracion`); crear() elige local o servidor; `solo_lectura=True` y `por_carne()` para el portal
 src/boletas/repositorio_base.py → RepositorioBase (interfaz común) + consultas derivadas (búsqueda, orden por prioridad), ErrorDatos
 src/boletas/repositorio_remoto.py → RepositorioRemoto: misma interfaz vía HTTP al servidor de la Jetson (urllib)
+src/boletas/repositorio_respaldado.py → RepositorioRespaldado: remoto + copia local; sin conexión lee de la copia y anota lo pendiente
+src/boletas/respaldo_local.py → RespaldoLocal: archivo cifrado por servidor (lo último leído + altas/cambios por enviar), con bloqueo
+src/boletas/cifrado.py      → Cofre: AES-256-GCM con la clave del servidor (`cryptography`; solo en las PCs, nunca en la Jetson)
+src/boletas/envio_pendientes.py → EnvioPendientes: envía lo hecho sin conexión, sin duplicar ni pisar
+src/boletas/sincronizacion.py → reglas puras: fusión de tres vías, altas ya enviadas, nombres con el número definitivo
 src/boletas/repositorio_archivado.py → RepositorioArchivado: boletas de un semestre cerrado, solo lectura (en memoria)
 src/boletas/semestres.py    → semestres cerrados: copia verificada de las boletas en `semestres/` junto a la base (sin UI, Python 3.6)
 src/boletas/conexion_http.py → ClienteHTTP: peticiones que reutilizan las conexiones (gzip, reintento solo si es seguro)
@@ -142,6 +147,7 @@ src/boletas/ui/tabla.py     → Tabla (QTableView + modelo): listados ordenables
 src/boletas/ui/dialogo_registro.py → diálogo «operador + texto» (fallos de impresión y reimpresiones)
 src/boletas/ui/boleta_form.py → BoletaForm: orquesta las secciones, navega (bloqueo de fases), valida, guarda
 src/boletas/ui/conexion_servidor.py → al arrancar: pasa a HTTPS y confirma la huella del servidor
+src/boletas/ui/sincronizador.py · conflictos.py → franja «sin conexión», sincronización periódica y preguntas por los conflictos
 src/boletas/ui/config_window.py · plan_window.py · tabla_editable.py · colores_por_material.py → Configuración (colores en secciones por material) y Orden de impresión
 src/boletas/ui/importar_slicer.py → botón «Desde PrusaSlicer…» (Recepción; llena también gramos y tiempo de la Revisión)
 src/boletas/ui/enviar_correo.py → botones «✉ …» de correo (Impresión y Despegado)
@@ -193,6 +199,8 @@ presentación: usa `seguimiento.py` y el repositorio, y **nunca** importa `ui/`
   antes que `Impresora_Num` (que solo es la última iniciada). Lo que falta para
   pasar de fase pero no impide guardar va en `PhaseSection.falta_para_avanzar()`,
   no en `problemas()`.
+- Sin conexión: solo `SinConexion` activa la copia local. Un número puede ser provisional
+  (`es_provisional`): no usarlo en correos, rótulos ni nada que salga de la app.
 - Errores de datos: el repositorio lanza `ErrorDatos` (mensaje legible), la UI
   lo muestra con `ui/dialogos.py`.
 - Interfaz (Qt): los widgets no llevan `setStyleSheet` propio; se marcan con

@@ -39,6 +39,19 @@ def confirmar(padre, titulo, texto, advertencia=False):
     return caja.clickedButton() is si
 
 
+def elegir(padre, titulo, texto, opciones):
+    """Pregunta con un botón por opción. Devuelve la posición de la elegida, o None si se cerró.
+
+    La última opción es la que no cambia nada: es la de por defecto y la de Esc.
+    """
+    caja = QMessageBox(QMessageBox.Warning, titulo, texto, QMessageBox.NoButton, padre)
+    botones = [caja.addButton(opcion, QMessageBox.ActionRole) for opcion in opciones]
+    caja.setDefaultButton(botones[-1])
+    caja.setEscapeButton(botones[-1])
+    caja.exec()
+    return botones.index(caja.clickedButton()) if caja.clickedButton() in botones else None
+
+
 def contrasena(padre, titulo, texto):
     """Pide una contraseña (se escribe oculta). Devuelve el texto, o None si se canceló."""
     return pedir_texto(padre, titulo, texto, oculto=True)
