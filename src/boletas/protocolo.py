@@ -5,7 +5,7 @@ comparten `servidor.py` (Jetson) y `repositorio_remoto.py` (PCs). Todo viaja
 como JSON en UTF-8.
 
     GET  /salud                        -> {"version": N, "configuracion": true, "semestres": true,
-                                           "apertura": true, "autorizado": true}
+                                           "apertura": true, "autorizado": true, "bandejas": true}
     GET  /boletas                      -> [boleta, ...]
     GET  /boletas?fase=<fase>          -> [boleta, ...]
     GET  /boletas/<id>                 -> boleta  (404 si no existe)
@@ -53,7 +53,8 @@ usando la configuración de cada PC; una app anterior simplemente no la usa.
 `"autorizado"` en `/salud` indica que el servidor guarda la columna
 `Autoriza_Identificacion` y los ajustes compartidos `MOTIVOS_REIMPRESION` y
 `DIMENSIONES_IMPRESORA`. Uno anterior descarta la columna sin avisar y rechaza los ajustes, así que la app lo
-comprueba antes de enviarlos (`repositorio_remoto.py`).
+comprueba antes de enviarlos (`repositorio_remoto.py`). `"bandejas"` indica lo
+mismo de la columna `Bandejas`.
 
 Las conexiones se reutilizan (HTTP/1.1) y, si el cliente lo acepta, las
 respuestas grandes van comprimidas con gzip.

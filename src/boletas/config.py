@@ -162,7 +162,7 @@ COLUMNAS = [
     'Autoriza_Identificacion',
     # Fase 2
     'F2_Operador', 'F2_Fecha', 'F2_Hora', 'Uso_Material_g', 'Tiempo_Impresion_HHMM', 'Precio',
-    'Tipo_Impresora',
+    'Tipo_Impresora', 'Bandejas',
     # Fase 3
     'F3_Operador', 'F3_Fecha', 'F3_Hora', 'Confirmacion_Usuario', 'Impresora_Num', 'F3_Envio_Correo',
     'Fallo_Lista', 'F3_Notas', 'Reimpresiones',

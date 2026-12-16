@@ -18,7 +18,7 @@ from PySide6.QtCore import QTimer, Qt, Signal
 from PySide6.QtGui import QKeySequence, QShortcut
 from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
-from .. import config
+from .. import bandejas, config
 from ..repositorio_base import ErrorDatos
 from . import dialogos, theme
 from .componentes import boton, tarjeta, texto
@@ -281,8 +281,10 @@ class ListadoBoletas(QWidget):
         tintes = {fase: theme.lighten(color, 0.84) for fase, color in zip(config.FASES, theme.PHASE_COLORS)}
         for boleta in boletas:
             fase = str(boleta.get('Fase Actual', ''))
+            lista = bandejas.de(boleta) if fase == config.FASE_REIMPRESION else []
+            avance = f"{fase} · {len(bandejas.con_estado(lista, bandejas.IMPRESA))} de {len(lista)}" if lista else fase
             filas.append((boleta.get('ID Boleta', ''), boleta.get('Nombre_Usuario', ''), boleta.get('Cuenta', ''),
-                          boleta.get('F1_Fecha', ''), fase, boleta.get('Uso', '')))
+                          boleta.get('F1_Fecha', ''), avance, boleta.get('Uso', '')))
             # Cada fila lleva un tinte suave del color de su fase.
             fondos.append(tintes.get(fase))
         self.tree.mostrar(filas, fondos=fondos, vacio=self._aviso_vacio())

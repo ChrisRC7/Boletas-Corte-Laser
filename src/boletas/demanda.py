@@ -11,6 +11,8 @@ Responde "¿cuánto se necesita de cada material y color?":
   intentos que hubo que reimprimir), en total y en los últimos
   `DIAS_RECIENTES` días.
 
+Si la boleta tiene bandejas, cada una cuenta según su propio estado.
+
 Los rollos necesarios se estiman con `config.GRAMOS_POR_ROLLO`.
 """
 
@@ -18,7 +20,7 @@ import math
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from . import catalogo, config, historial
+from . import bandejas, catalogo, config, historial
 from .services import PhaseDetector, PricingService
 
 DIAS_RECIENTES = 30
@@ -76,6 +78,30 @@ def estado_de(registro):
     return None
 
 
+def trabajos_de(registro):
+    """[(estado, gramos o None)] de lo que falta por imprimir o se está imprimiendo.
+
+    Es la boleta completa o, si tiene bandejas, una por cada una.
+    """
+    estado = estado_de(registro)
+    if estado is None:
+        return []
+    lista = bandejas.de(registro)
+    if not lista:
+        escrito = str(registro.get('Uso_Material_g', '') or '').strip()
+        return [(estado, PricingService.gramos(escrito) if escrito else None)]
+    estados = {bandejas.PENDIENTE: 'pendiente', bandejas.IMPRIMIENDO: 'impresion'}
+    return [(estados[b["estado"]], bandejas.gramos_de(b)) for b in lista if b["estado"] in estados]
+
+
+def pendiente_de(registro):
+    """(gramos, tiempo) que le faltan por imprimir a una boleta, como textos."""
+    lista = [b for b in bandejas.de(registro) if b["estado"] == bandejas.PENDIENTE]
+    if lista:
+        return bandejas.total_gramos(lista), bandejas.total_tiempo(lista)
+    return registro.get('Uso_Material_g', ''), registro.get('Tiempo_Impresion_HHMM', '')
+
+
 def calcular(registros, ahora=None):
     """Lista de `Demanda` por (material, color), la de más gramos pendientes primero."""
     ahora = ahora or datetime.now()
@@ -89,22 +115,20 @@ def calcular(registros, ahora=None):
         return grupos[clave]
 
     for registro in registros:
-        estado = estado_de(registro)
-        if estado is None:
+        trabajos = trabajos_de(registro)
+        if not trabajos:
             continue
         d = grupo(*catalogo.filamento_de(registro))
         numero = int(registro.get('ID Boleta') or 0)
-        gramos = PricingService.gramos(registro.get('Uso_Material_g'))
-        gramos = gramos if str(registro.get('Uso_Material_g', '') or '').strip() else None
-        if estado == 'pendiente':
+        pendientes = [gramos for estado, gramos in trabajos if estado == 'pendiente']
+        imprimiendo = [gramos for estado, gramos in trabajos if estado == 'impresion']
+        if pendientes:
             d.pendientes.append(numero)
-            if gramos:
-                d.gramos_pendientes += gramos
-            else:
-                d.sin_gramos += 1
-        else:
+            d.gramos_pendientes += sum(gramos or 0 for gramos in pendientes)
+            d.sin_gramos += not all(pendientes)
+        if imprimiendo:
             d.en_impresion.append(numero)
-            d.gramos_en_impresion += gramos or 0
+            d.gramos_en_impresion += sum(gramos or 0 for gramos in imprimiendo)
 
     for impresion in historial.impresiones(registros):
         d = grupo(impresion.material, impresion.color)

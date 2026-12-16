@@ -65,7 +65,7 @@ class PlanWindow(Ventana):
         self.tabla = Tabla([("Impresora", 150, "w"), ("Orden", 60, "center"), ("Inicio", 105, "center"),
                             ("Fin", 105, "center"), ("Boleta", 65, "center"), ("Usuario", 200, "w"),
                             ("Filamento", 150, "w"), ("Gramos", 70, "center"), ("Tiempo", 70, "center"),
-                            ("Prioridad", 75, "center"), ("Nota", 160, "w")],
+                            ("Prioridad", 75, "center"), ("Nota", 210, "w")],
                            ordenable=False, alternar=False)
         caja.addWidget(self.tabla)
         columna.addWidget(marco, 1)
@@ -141,7 +141,9 @@ class PlanWindow(Ventana):
                 fondos.append(fondo)
             for orden, a in enumerate(propias, 1):
                 t = a.trabajo
-                notas = ["Cambiar rollo"] if a.cambio_filamento else []
+                notas = [f"Bandeja {t.bandeja}"] if t.bandeja else []
+                if a.cambio_filamento:
+                    notas.append("Cambiar rollo")
                 filas.append((nombre, orden, plan.hora(a.inicio), plan.hora(a.fin), t.boleta_id, t.usuario,
                               planificador.nombre_filamento(t.filamento), f"{t.gramos:.0f}",
                               planificador.duracion_texto(t.minutos), t.prioridad, " · ".join(notas)))

@@ -21,6 +21,9 @@ Contrato que puede implementar cada fase:
     on_collect(out)    -> añade datos específicos al diccionario a guardar (opcional)
     on_valores_externos(claves) -> reacciona a variables llenadas desde fuera,
                           p. ej. desde PrusaSlicer (opcional)
+    falta_para_avanzar() -> lo que falta para pasar a la fase siguiente pero no
+                          impide guardar (opcional)
+    nombre_campo(clave) -> cómo se llama un campo obligatorio vacío (opcional)
     problemas()        -> errores propios de la fase que impiden avanzar o
                           guardar (opcional)
 
@@ -207,7 +210,7 @@ class PhaseSection:
         elif self.is_locked():
             pendiente = self.form.primera_fase_incompleta(self.index)
             pendiente = config.FASES[pendiente if pendiente is not None else self.form.current_index()]
-            faltan = self.form._campos_faltantes(config.FASES.index(pendiente))
+            faltan = self.form.falta_para_avanzar(config.FASES.index(pendiente))
             dialogos.info(
                 self.form, "Fase bloqueada",
                 f"Primero complete la fase «{pendiente}».\n\nFaltan:\n"
@@ -246,6 +249,18 @@ class PhaseSection:
 
     def on_valores_externos(self, claves):
         """Se llama tras llenar `vars[clave]` desde fuera (p. ej. PrusaSlicer) para refrescar la fase."""
+
+    def falta_para_avanzar(self):
+        """Lo que falta para pasar a la fase siguiente (además de los obligatorios).
+
+        A diferencia de `problemas`, no impide guardar: p. ej. con varias bandejas
+        se puede guardar con unas impresas y otras pendientes.
+        """
+        return []
+
+    def nombre_campo(self, clave):
+        """Nombre legible de un campo obligatorio de la fase."""
+        return config.FIELD_NAMES.get(clave, clave)
 
     def problemas(self):
         """Errores propios de la fase (además de obligatorios y fecha/hora), como textos legibles."""

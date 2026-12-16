@@ -111,7 +111,8 @@ class HistorialWindow(Ventana):
         columna.addLayout(filtros)
 
         self.tabla_historial = Tabla([
-            ("Fecha", 90, "center"), ("Hora", 80, "center"), ("Boleta", 65, "center"), ("Impresora", 120, "w"),
+            ("Fecha", 90, "center"), ("Hora", 80, "center"), ("Boleta", 65, "center"), ("Bandeja", 70, "center"),
+            ("Impresora", 120, "w"),
             ("Material", 85, "center"), ("Color", 95, "center"), ("Gramos", 70, "center"),
             ("Tiempo", 65, "center"), ("Operador", 110, "w"), ("Usuario", 150, "w"), ("Carné", 80, "center"),
             ("Resultado", 100, "center"), ("Motivo de reimpresión", 200, "w")])
@@ -180,7 +181,7 @@ class HistorialWindow(Ventana):
         filas, colores = [], []
         for i in lista:
             impresora = f"{i.impresora} · {i.tipo_impresora}" if i.tipo_impresora else i.impresora
-            filas.append((i.fecha, i.hora, i.boleta, impresora, i.material, i.color, _gramos(i.gramos), i.tiempo,
+            filas.append((i.fecha, i.hora, i.boleta, i.bandeja, impresora, i.material, i.color, _gramos(i.gramos), i.tiempo,
                           i.operador, i.usuario, i.carne, i.resultado, i.motivo))
             colores.append(theme.ACCENT_RED if i.resultado == historial.REIMPRESA else None)
         if not self.impresiones:
@@ -213,8 +214,9 @@ class HistorialWindow(Ventana):
             por_numero = {int(r.get('ID Boleta') or 0): r for r in self.registros}
             for numero in d.pendientes:
                 r = por_numero.get(numero, {})
+                gramos, tiempo = demanda.pendiente_de(r)
                 filas.append((numero, r.get('Fase Actual', ''), r.get('Nombre_Usuario', '') or r.get('Cuenta', ''),
-                              r.get('Uso_Material_g', ''), r.get('Tiempo_Impresion_HHMM', ''), r.get('Uso', '')))
+                              gramos, tiempo, r.get('Uso', '')))
         vacio = "Elija un filamento arriba para ver sus boletas pendientes." if fila is None else \
             "Este filamento no tiene boletas pendientes."
         self.tabla_detalle.mostrar(filas, vacio=vacio)

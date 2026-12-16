@@ -321,6 +321,7 @@ QLabel#etiquetaCampo {{ font-weight: bold; }}
 QLabel#ayuda {{ color: {HINT}; font-size: 8pt; }}
 QLabel#nota {{ color: {HINT}; }}
 QLabel#alerta {{ color: {ACCENT_RED}; }}
+QLabel#listo {{ color: {SUCCESS}; font-weight: bold; }}
 QLabel#destacado {{ color: {ACCENT_RED}; font-size: 11pt; font-weight: bold; }}
 QLabel#avisoVacio {{ color: {HINT}; font-size: 11pt; background: transparent; }}
 QCheckBox#alerta {{ color: {ACCENT_RED}; }}

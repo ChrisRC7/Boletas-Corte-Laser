@@ -17,7 +17,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from html import escape
 
-from . import config
+from . import bandejas, config
 from .directorio_ad import normalizar_cuenta
 
 AUTORIZACION = "autorizacion"
@@ -69,6 +69,9 @@ def _autorizacion(datos):
         ("Tiempo estimado de impresión (HH:MM)", _hhmm(_valor(datos, 'Tiempo_Impresion_HHMM'))),
         ("Boleta No.", boleta),
     ]
+    cantidad = len(bandejas.de(datos))
+    if cantidad > 1:
+        filas.insert(3, ("Impresión en varias partes", f"{cantidad} bandejas (incluidas en el precio y el tiempo)"))
     tabla = "".join(
         f'<tr><td style="{_CELDA}">{escape(k)}</td><td style="{_CELDA}"><b>{escape(v)}</b></td></tr>'
         for k, v in filas
@@ -88,10 +91,12 @@ def _autorizacion(datos):
 
 def _inicio(datos):
     archivo, boleta = _valor(datos, 'Nombre_Pieza'), _valor(datos, 'ID Boleta')
+    cantidad = len(bandejas.de(datos))
+    partes = f", sumando las {cantidad} bandejas en que se imprime," if cantidad > 1 else ""
     cuerpo = (
         f"<p>Su impresión 3D se colocó el <b>{escape(_dia_mes(_valor(datos, 'F3_Fecha')))}</b> "
         f"a las <b>{escape(_valor(datos, 'F3_Hora'))}</b> y tardará aproximadamente "
-        f"<b>{escape(duracion_en_texto(_valor(datos, 'Tiempo_Impresion_HHMM')))}</b> "
+        f"<b>{escape(duracion_en_texto(_valor(datos, 'Tiempo_Impresion_HHMM')))}</b>{partes} "
         "si no se presenta ningún problema durante la impresión.</p>"
         "<p>Usted recibirá otro correo cuando la pieza esté lista para ser retirada. 😉</p>"
     )
