@@ -5,6 +5,7 @@ también cambian «Desde PrusaSlicer…» y la fase de Impresión. Sin bandejas 
 se ve un botón para dividir la impresión.
 """
 
+from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
 from .. import bandejas
@@ -21,6 +22,8 @@ _CAMPOS = (("contenido", "Contenido", 330, "Qué piezas lleva", None),
 
 
 class EditorBandejas(QWidget):
+
+    editado = Signal()  # Cambio hecho por el operador (no por el programa).
 
     def __init__(self, var, primera, padre=None):
         """`primera()` devuelve la bandeja con la que se empieza a dividir una boleta normal."""
@@ -79,6 +82,7 @@ class EditorBandejas(QWidget):
 
     def _guardar(self, lista):
         self.var.set(bandejas.a_texto(lista))
+        self.editado.emit()
 
     # --- Dibujo -------------------------------------------------------------------
     def refrescar(self):

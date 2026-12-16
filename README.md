@@ -254,6 +254,9 @@ gramos/tiempo aparecen en "Sin programar".
   obligatorios antes de avanzar); **Vista ▾** (expandir o contraer todas las
   fases, ir a la fase actual); y a la derecha **Cerrar** y **💾 Guardar
   cambios** (`Ctrl+S`).
+- **Fecha y hora automáticas**: en las fases 2 a 6, al llenar cualquier campo se ponen
+  la fecha y hora actuales si están vacías. En la Impresión se actualizan al elegir la
+  impresora, que es cuando empieza (salvo que se hayan escrito a mano).
 - **Ahora** (junto a la fecha y hora de cada fase) pone la fecha y hora actuales.
 - Los botones de correo están junto a la casilla que marcan: en la Impresión,
   fila **AVISO DE INICIO**; en el Despegado, debajo de «Se imprimió correctamente».

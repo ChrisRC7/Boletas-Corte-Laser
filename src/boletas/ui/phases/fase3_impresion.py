@@ -86,8 +86,10 @@ class Phase3Impresion(PhaseSection):
         self.impresora_radios = self.radio_group(
             celda_impresora, 'Impresora_Num', [i["numero"] for i in impresoras],
             per_row=4, labels=textos if config.USAR_TIPO_IMPRESORA else None,
-            item_width=150 if config.USAR_TIPO_IMPRESORA else 40,
+            item_width=150 if config.USAR_TIPO_IMPRESORA else 40, command=self._al_elegir_impresora,
         )
+        self._sin_impresora = True
+        self.vars['Impresora_Num'].observar(self._recordar_sin_impresora)
         # Con bandejas, en el mismo lugar va la lista con la impresora de cada una.
         lista_bandejas = self.poner(ListaBandejas(self), row, 1, colspan=3)
         self._solo_con_bandejas = [self.label(row, 0, "BANDEJAS", "Cada una se inicia y se\ntermina por separado"),
@@ -134,6 +136,7 @@ class Phase3Impresion(PhaseSection):
 
     def on_populate(self, boleta_data):
         self._actualizar_tipo()  # La impresora se carga después que el tipo.
+        self._sin_impresora = not self.vars['Impresora_Num'].get().strip()
         # El repositorio ya devuelve los vacíos como '' (nunca NaN).
         fallo_lista_str = boleta_data.get('Fallo_Lista', '') or ''
         if str(fallo_lista_str).strip():
@@ -175,6 +178,22 @@ class Phase3Impresion(PhaseSection):
     def _actualizar_filamento(self):
         datos = {clave: self.vars[clave].get() for clave in ('Material', 'Material_Otro_Detalle', 'Color_Filamento')}
         self.filamento_label.setText(" · ".join(catalogo.filamento_de(datos)))
+
+    # --- Hora de inicio -----------------------------------------------------
+    def _recordar_sin_impresora(self):
+        if not self.vars['Impresora_Num'].get().strip():
+            self._sin_impresora = True
+
+    def _al_elegir_impresora(self):
+        """La impresión empieza al elegir la impresora, no al llenar antes otro campo.
+
+        La hora automática se pone con el primer campo (p. ej. la confirmación, quizá
+        el día anterior), así que se actualiza, salvo que se haya escrito a mano o ya
+        se haya avisado al usuario con ella.
+        """
+        if self._sin_impresora and not self._fecha_a_mano and not self.vars['F3_Envio_Correo'].get():
+            self.form.set_datetime('F3_Fecha', 'F3_Hora')
+        self._sin_impresora = False
 
     # --- Tipo de impresora ------------------------------------------------
     def _actualizar_tipo(self):

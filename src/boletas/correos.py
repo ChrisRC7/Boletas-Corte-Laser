@@ -61,7 +61,7 @@ def destinatario(datos):
 
 # --- Plantillas ----------------------------------------------------------------
 def _autorizacion(datos):
-    archivo, boleta = _valor(datos, 'Nombre_Pieza'), _valor(datos, 'ID Boleta')
+    archivo, boleta = _valor(datos, 'Nombre_Pieza'), _numero_boleta(datos)
     filas = [
         ("Archivo", archivo),
         ("Precio", f"₡{_valor(datos, 'Precio')}"),
@@ -90,7 +90,7 @@ def _autorizacion(datos):
 
 
 def _inicio(datos):
-    archivo, boleta = _valor(datos, 'Nombre_Pieza'), _valor(datos, 'ID Boleta')
+    archivo, boleta = _valor(datos, 'Nombre_Pieza'), _numero_boleta(datos)
     cantidad = len(bandejas.de(datos))
     partes = f", sumando las {cantidad} bandejas en que se imprime," if cantidad > 1 else ""
     cuerpo = (
@@ -105,7 +105,7 @@ def _inicio(datos):
 
 
 def _finalizacion(datos):
-    archivo, boleta = _valor(datos, 'Nombre_Pieza'), _valor(datos, 'ID Boleta')
+    archivo, boleta = _valor(datos, 'Nombre_Pieza'), _numero_boleta(datos)
     cuerpo = (
         "<p>Su trabajo de impresión en 3D ha finalizado y puede pasar a retirarlo "
         "(recuerde presentar su carné). 😃</p>"
@@ -157,6 +157,11 @@ def _dia_mes(fecha):
 def _valor(datos, clave):
     valor = datos.get(clave, "")
     return "" if valor is None or str(valor).lower() == "nan" else str(valor).strip()
+
+
+def _numero_boleta(datos):
+    """5 -> '005', 1100 -> '1100': con al menos tres cifras, como en la hoja de firmas."""
+    return _valor(datos, 'ID Boleta').zfill(3)
 
 
 def _html(cuerpo):

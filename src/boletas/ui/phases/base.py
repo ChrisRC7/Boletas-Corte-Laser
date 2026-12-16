@@ -32,7 +32,7 @@ El título y el color de la barra salen de config.FASES y theme.PHASE_COLORS.
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QPlainTextEdit, QVBoxLayout, QWidget)
+                               QPlainTextEdit, QRadioButton, QVBoxLayout, QWidget)
 
 from ... import config
 from ...fechas import normalizar_fecha, normalizar_hora
@@ -145,6 +145,8 @@ class PhaseSection:
         self.form = form
         self.expanded = False
         self._next_grid_row = 0
+        self._campos_fecha = []      # Campos FECHA y HORA de la fase.
+        self._fecha_a_mano = False   # El operador escribió la fecha u hora (o pulsó «Ahora»).
 
     @property
     def vars(self):
@@ -190,6 +192,7 @@ class PhaseSection:
         columna.addWidget(self.body)
 
         self.build_widgets(self.body)
+        self._llenar_fecha_al_editar()
 
         operador = self.vars.get(f'F{self.index + 1}_Operador')
         if operador is not None:
@@ -199,6 +202,31 @@ class PhaseSection:
 
     def build_widgets(self, frame):
         raise NotImplementedError
+
+    # --- Fecha y hora automáticas -----------------------------------------------
+    def _llenar_fecha_al_editar(self):
+        """Cuando el operador cambia cualquier campo de la fase, pone la fecha y hora si están vacías.
+
+        Solo usa señales del operador: cargar una boleta o llenar datos desde
+        PrusaSlicer no pone la hora.
+        """
+        for campo in self.body.findChildren(QLineEdit):
+            if campo not in self._campos_fecha:
+                campo.textEdited.connect(lambda _texto: self.fecha_si_vacia())
+        for opcion in self.body.findChildren(QCheckBox) + self.body.findChildren(QRadioButton):
+            opcion.clicked.connect(lambda _marcada=False: self.fecha_si_vacia())
+        for cuadro in self.body.findChildren(QPlainTextEdit):
+            # QPlainTextEdit no distingue quién cambió el texto: si lo escribe el operador, tiene el foco.
+            cuadro.textChanged.connect(lambda c=cuadro: self.fecha_si_vacia() if c.hasFocus() else None)
+
+    def fecha_si_vacia(self):
+        """Pone la fecha y hora de ahora solo si las dos están vacías."""
+        claves = [f'F{self.index + 1}_{parte}' for parte in ('Fecha', 'Hora')]
+        if not any(self.vars[clave].get().strip() for clave in claves):
+            self.form.set_datetime(*claves)
+
+    def _marcar_fecha_a_mano(self):
+        self._fecha_a_mano = True
 
     def is_locked(self):
         """True si la fase todavía no se puede usar (está después de la actual)."""
@@ -381,7 +409,11 @@ class PhaseSection:
         hora.setPlaceholderText("hh:mm am/pm")
         al_perder_foco(hora, lambda: self._normalizar(hora_key, normalizar_hora))
         celda.poner(hora)
+        for campo in (fecha, hora):
+            self._campos_fecha.append(campo)
+            campo.textEdited.connect(lambda _texto: self._marcar_fecha_a_mano())
         ahora = self.boton_fase("Ahora", lambda: self.form.set_datetime(fecha_key, hora_key))
+        ahora.clicked.connect(lambda _marcado=False: self._marcar_fecha_a_mano())
         ahora.setToolTip("Poner la fecha y la hora actuales")
         celda.poner(ahora)
 
