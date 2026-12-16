@@ -63,7 +63,7 @@ class PlanWindow(Ventana):
         # Plan por impresora (en su orden, sin reordenar por columnas).
         marco, caja = tarjeta(margen=1)
         self.tabla = Tabla([("Impresora", 150, "w"), ("Orden", 60, "center"), ("Inicio", 105, "center"),
-                            ("Fin", 105, "center"), ("Boleta", 65, "center"), ("Usuario", 200, "w"),
+                            ("Fin", 105, "center"), ("Boleta", 65, "center"), ("Usuario", 150, "w"),
                             ("Filamento", 150, "w"), ("Gramos", 70, "center"), ("Tiempo", 70, "center"),
                             ("Prioridad", 75, "center"), ("Nota", 210, "w")],
                            ordenable=False, alternar=False)

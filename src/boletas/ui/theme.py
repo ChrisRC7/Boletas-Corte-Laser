@@ -213,6 +213,7 @@ QPushButton:pressed {{ background: {lighten(INK, 0.84)}; }}
 QPushButton:disabled {{ color: #A0A7B1; background: #F7F8FA; border-color: {SEPARATOR}; }}
 QPushButton:focus {{ outline: none; }}
 QPushButton[variante="delicado"] {{ color: {DANGER}; border-color: {DANGER}; }}
+QPushButton[variante="delicado"]:disabled {{ color: #A0A7B1; border-color: {SEPARATOR}; }}
 QPushButton[variante="delicado"]:hover {{ background: {lighten(DANGER, 0.9)}; }}
 QPushButton[variante="primario"] {{ font-weight: bold; }}
 QPushButton[compacto="true"] {{ padding: 4px 6px; }}
