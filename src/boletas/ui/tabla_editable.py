@@ -1,7 +1,7 @@
 """Tabla editable genérica (filas de campos con botones para agregar y quitar).
 
 La usa la ventana de Configuración para editar listas de registros como los
-usos, las impresoras o los colores de filamento. Cada columna se describe con
+usos, las impresoras o los colores de un material. Cada columna se describe con
 un diccionario:
 
     {"clave": "numero", "titulo": "Número", "tipo": "entero", "ancho": 80}
@@ -10,17 +10,11 @@ Tipos: "texto", "entero", "decimal", "bool" (casilla) y "opcion" (lista
 desplegable editable; `opciones` es una función que devuelve los valores, así
 se pueden refrescar con `actualizar_opciones()`). Con `"opcional": True` la celda
 se puede dejar vacía (valor None).
-
-Con `unicas` (claves de columnas) la combinación de esas celdas no se debe
-repetir: al terminar de escribir una fila igual a otra (sin distinguir
-mayúsculas ni tildes) se llama a `al_repetir(textos, número de la otra fila)`.
 """
 
-from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QVBoxLayout,
-                               QWidget)
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QCheckBox, QComboBox, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
-from .. import textos
 from . import theme
 from .componentes import boton, texto
 from .desplegable import DesplegableFiltrable
@@ -28,11 +22,11 @@ from .desplegable import DesplegableFiltrable
 
 class TablaEditable(QWidget):
 
-    def __init__(self, columnas, filas, color, padre=None, unicas=(), al_repetir=None):
+    cambio = Signal()  # Se agregó o quitó una fila, o cambió una casilla.
+
+    def __init__(self, columnas, filas, color, padre=None, con_agregar=True):
+        """`con_agregar=False` omite el botón «Agregar fila» (si quien la usa tiene el suyo)."""
         super().__init__(padre)
-        self.unicas = unicas
-        self.al_repetir = al_repetir
-        self._avisadas = {}  # marco -> combinación repetida de la que ya se avisó.
         self.columnas = columnas
         self.color = color  # Nombre de color de `theme.COLORES`.
         self.filas = []  # [(marco, {clave: widget})]
@@ -53,12 +47,12 @@ class TablaEditable(QWidget):
         self.cuerpo = QVBoxLayout()
         self.cuerpo.setSpacing(4)
         columna.addLayout(self.cuerpo)
-        agregar = boton("+  Agregar fila", lambda: self.agregar(), "primario", color)
-        fila_boton = QHBoxLayout()
-        fila_boton.addWidget(agregar)
-        fila_boton.addStretch(1)
-        columna.addSpacing(4)
-        columna.addLayout(fila_boton)
+        if con_agregar:
+            fila_boton = QHBoxLayout()
+            fila_boton.addWidget(boton("+  Agregar fila", lambda: self.agregar(), "primario", color))
+            fila_boton.addStretch(1)
+            columna.addSpacing(4)
+            columna.addLayout(fila_boton)
 
         for fila in filas:
             self.agregar(fila)
@@ -76,6 +70,7 @@ class TablaEditable(QWidget):
             if tipo == "bool":
                 widget = QCheckBox()
                 widget.setChecked(bool(valores.get(clave, columna.get("defecto", True))))
+                widget.toggled.connect(lambda _marcada: self.cambio.emit())
                 theme.marcar(widget, color=self.color)
             elif tipo == "opcion":
                 widget = DesplegableFiltrable(columna["opciones"]())
@@ -95,13 +90,12 @@ class TablaEditable(QWidget):
         fila.addStretch(1)
         self.cuerpo.addWidget(marco)
         self.filas.append(registro)
-        if self.al_repetir:
-            self._vigilar_repetida(registro)
+        self.cambio.emit()
 
     def _quitar(self, registro):
         registro[0].deleteLater()
         self.filas.remove(registro)
-        self._avisadas.pop(registro[0], None)
+        self.cambio.emit()
 
     def actualizar_opciones(self):
         """Vuelve a leer las opciones de las columnas desplegables (sin cambiar lo escrito)."""
@@ -109,38 +103,6 @@ class TablaEditable(QWidget):
             for columna in self.columnas:
                 if columna["tipo"] == "opcion":
                     widgets[columna["clave"]].poner_opciones(columna["opciones"]())
-
-    # --- Filas repetidas ----------------------------------------------------
-    def _vigilar_repetida(self, registro):
-        def revisar(*_):
-            QTimer.singleShot(0, self, lambda: self._revisar_repetida(registro))
-
-        for clave in self.unicas:
-            widget = registro[1][clave]
-            campo = widget.lineEdit() if isinstance(widget, QComboBox) else widget
-            campo.editingFinished.connect(revisar)
-            if campo.completer():  # Elegir de la lista no termina la edición.
-                campo.completer().activated.connect(revisar)
-
-    def _revisar_repetida(self, registro):
-        """Avisa (una sola vez por combinación) si la fila es igual a otra."""
-        if QApplication.mouseButtons():
-            # El campo perdió el foco por un clic (p. ej. en ✕): que termine antes de avisar.
-            QTimer.singleShot(50, self, lambda: self._revisar_repetida(registro))
-            return
-        if registro not in self.filas or not self.isVisible() or QApplication.activeModalWidget():
-            return
-        combinacion = self._combinacion(registro)
-        otra = next((n for n, fila in enumerate(self.filas, 1)
-                     if fila is not registro and self._combinacion(fila) == combinacion), None)
-        if otra is None or not all(combinacion):
-            self._avisadas.pop(registro[0], None)
-        elif self._avisadas.get(registro[0]) != combinacion:
-            self._avisadas[registro[0]] = combinacion
-            self.al_repetir([self._texto(registro[1][clave]).strip() for clave in self.unicas], otra)
-
-    def _combinacion(self, registro):
-        return tuple(textos.simplificar(self._texto(registro[1][clave])) for clave in self.unicas)
 
     # --- Lectura ------------------------------------------------------------
     @staticmethod
@@ -151,6 +113,15 @@ class TablaEditable(QWidget):
         """Textos no vacíos de una columna, tal como están ahora (sin validar)."""
         textos = [self._texto(widgets[clave]).strip() for _marco, widgets in self.filas]
         return [t for t in textos if t]
+
+    def desmarcados(self, clave):
+        """Cuántas filas tienen sin marcar la casilla `clave`."""
+        return sum(not widgets[clave].isChecked() for _marco, widgets in self.filas)
+
+    def filas_escritas(self):
+        """Filas tal como están ahora, sin validar ni convertir."""
+        return [{clave: w.isChecked() if isinstance(w, QCheckBox) else self._texto(w).strip()
+                 for clave, w in widgets.items()} for _marco, widgets in self.filas]
 
     def valores(self):
         """Lista de diccionarios con los valores convertidos. Lanza ValueError si hay errores."""

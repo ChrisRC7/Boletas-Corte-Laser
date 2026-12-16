@@ -18,10 +18,9 @@ import json
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
-from . import config
+from . import bandejas, config
 from .fechas import leer_fecha_hora
-from .planificador import minutos_desde_texto
-from .services import PhaseDetector, PricingService
+from .services import PhaseDetector, PricingService, minutos_desde_texto
 
 ENTREGADA = "Entregada"
 EN_PROCESO = "En proceso"
@@ -212,7 +211,13 @@ def calcular(registros):
         materiales.sumar(material, boletas=1, gramos=gramos)
         colores.sumar(f"{material} · {b.texto('Color_Filamento') or SIN_DATO}", boletas=1, gramos=gramos)
         carreras.sumar(b.texto('Carrera') or SIN_DATO, boletas=1, gramos=gramos)
-        if b.texto('Impresora_Num'):
+        lista = bandejas.leer(b.texto('Bandejas'))
+        for bandeja in lista:
+            if bandeja["impresora"]:
+                impresoras.sumar(f"Impresora {bandeja['impresora']}", trabajos=1,
+                                 horas=(bandejas.minutos_de(bandeja) or 0) / 60,
+                                 gramos=bandejas.gramos_de(bandeja) or 0)
+        if not lista and b.texto('Impresora_Num'):
             impresoras.sumar(f"Impresora {b.texto('Impresora_Num')}", trabajos=1, horas=b.minutos / 60, gramos=b.gramos)
         for n in range(1, len(config.FASES) + 1):
             if b.texto(f'F{n}_Operador'):

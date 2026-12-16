@@ -155,7 +155,7 @@ class _Manejador(BaseHTTPRequestHandler):
         repo = self.server.repo
         if ruta == protocolo.RUTA_SALUD:
             return {"version": protocolo.VERSION, "configuracion": True, "semestres": True, "apertura": True,
-                    "autorizado": True}
+                    "autorizado": True, "bandejas": True}
         if ruta == protocolo.RUTA_ESTADO:
             return repo.estado()
         if ruta == protocolo.RUTA_SEMESTRES:

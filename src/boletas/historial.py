@@ -9,6 +9,9 @@ que haya que mantener sincronizada:
 - Los **intentos anteriores** archivados al regresar la pieza a la Impresión
   (lista `Reimpresiones`, ver `reimpresion.py`), con su motivo.
 
+Si la boleta tiene bandejas (`bandejas.py`), cada bandeja puesta en una
+impresora es un intento.
+
 Así se puede consultar qué impresora imprimió cada pieza, con qué filamento
 (material y color), cuánto material y tiempo, quién la puso y cómo terminó.
 """
@@ -16,12 +19,13 @@ Así se puede consultar qué impresora imprimió cada pieza, con qué filamento
 from dataclasses import dataclass
 from datetime import datetime
 
-from . import catalogo, config, reimpresion
+from . import bandejas, catalogo, config, reimpresion
 from .fechas import leer_fecha_hora
 from .services import PricingService
 
 # Resultado de un intento.
 EN_IMPRESION = "En impresión"
+IMPRESA = "Impresa"         # Bandeja terminada; las demás de la boleta pueden seguir pendientes.
 DESPEGADA = "Despegada"
 ENTREGADA = "Entregada"
 CANCELADA = "Cancelada"
@@ -46,6 +50,7 @@ class Impresion:
     pieza: str
     resultado: str
     motivo: str = ''          # motivo de la reimpresión (solo intentos anteriores)
+    bandeja: str = ''         # número de bandeja, si la boleta tiene varias
 
     @property
     def filamento(self):
@@ -69,7 +74,7 @@ def _resultado_actual(registro):
 
 
 def _impresion(registro, numero, impresora, operador, fecha, hora, material, color, gramos, tiempo,
-               resultado, motivo=''):
+               resultado, motivo='', bandeja=''):
     return Impresion(
         boleta=numero,
         inicio=leer_fecha_hora(fecha, hora),
@@ -85,6 +90,7 @@ def _impresion(registro, numero, impresora, operador, fecha, hora, material, col
         pieza=_texto(registro, 'Nombre_Pieza'),
         resultado=resultado,
         motivo=motivo,
+        bandeja=str(bandeja or ''),
     )
 
 
@@ -102,10 +108,19 @@ def impresiones_de(registro):
             str(entrada.get('material', '') or catalogo.SIN_MATERIAL),
             str(entrada.get('color', '') or catalogo.SIN_COLOR),
             entrada.get('gramos', ''), str(entrada.get('tiempo', '') or ''),
-            REIMPRESA, str(entrada.get('motivo', '') or '')))
+            REIMPRESA, str(entrada.get('motivo', '') or ''), entrada.get('bandeja')))
+    material, color = catalogo.filamento_de(registro)
+    lista = bandejas.de(registro)
+    if lista:
+        actual = _resultado_actual(registro)
+        for n, b in enumerate(lista, 1):
+            if b["impresora"]:
+                resultado = IMPRESA if actual == EN_IMPRESION and b["estado"] == bandejas.IMPRESA else actual
+                intentos.append(_impresion(registro, numero, b["impresora"], b["operador"], b["fecha"], b["hora"],
+                                           material, color, b["gramos"], b["tiempo"], resultado, bandeja=n))
+        return intentos
     impresora = _texto(registro, 'Impresora_Num')
     if impresora:
-        material, color = catalogo.filamento_de(registro)
         intentos.append(_impresion(
             registro, numero, impresora, _texto(registro, 'F3_Operador'),
             _texto(registro, 'F3_Fecha'), _texto(registro, 'F3_Hora'), material, color,

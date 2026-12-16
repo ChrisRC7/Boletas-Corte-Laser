@@ -11,6 +11,9 @@ la fase `config.FASE_REIMPRESION`. Para no perder lo que pasó:
 - Después se vacían `config.CAMPOS_REINICIO_REIMPRESION` para registrar la
   impresión nueva como cualquier otra.
 
+Si la boleta tiene bandejas (`bandejas.py`), se repite solo la bandeja elegida:
+su entrada lleva además `bandeja` (número) y `contenido`.
+
 Igual que los fallos, las reimpresiones solo se agregan: nunca se borran.
 Este archivo alimenta también el historial de impresiones (`historial.py`).
 """
@@ -18,7 +21,10 @@ Este archivo alimenta también el historial de impresiones (`historial.py`).
 import json
 from datetime import datetime
 
-from . import catalogo, config
+from . import bandejas, catalogo, config
+
+# Campos de la Fase 3 entre los que se vacían al reimprimir.
+CAMPOS_IMPRESION = ('F3_Operador', 'F3_Fecha', 'F3_Hora', 'Impresora_Num', 'F3_Envio_Correo')
 
 
 def leer(texto):
@@ -87,11 +93,27 @@ def nueva_entrada(datos, motivo, operador, fase_origen, ahora=None):
     }
 
 
-def valores_vacios():
-    """Valores con los que quedan los campos del intento anterior (booleanos en False)."""
+def entrada_de_bandeja(datos, numero, motivo, operador, fase_origen, ahora=None):
+    """Como `nueva_entrada`, pero archiva solo el intento de la bandeja `numero` (1, 2...)."""
+    bandeja = bandejas.de(datos)[numero - 1]
+    propios = dict(datos, Impresora_Num=bandeja["impresora"], F3_Operador=bandeja["operador"],
+                   F3_Fecha=bandeja["fecha"], F3_Hora=bandeja["hora"],
+                   Uso_Material_g=bandeja["gramos"], Tiempo_Impresion_HHMM=bandeja["tiempo"])
+    entrada = nueva_entrada(propios, motivo, operador, fase_origen, ahora)
+    entrada.update(bandeja=numero, contenido=bandeja["contenido"])
+    return entrada
+
+
+def valores_vacios(conservar_impresion=False):
+    """Valores con los que quedan los campos del intento anterior (booleanos en False).
+
+    Con `conservar_impresion` no incluye los de la Fase 3 (boletas con bandejas
+    en las que otras siguen impresas).
+    """
     booleanos = {'F3_Envio_Correo', 'F4_Imprimio_Correctamente', 'F4_Envio_Correo',
                  'Verificacion_Cobro', 'Recibido_Conforme'}
-    return {clave: (False if clave in booleanos else '') for clave in config.CAMPOS_REINICIO_REIMPRESION}
+    return {clave: (False if clave in booleanos else '') for clave in config.CAMPOS_REINICIO_REIMPRESION
+            if not (conservar_impresion and clave in CAMPOS_IMPRESION)}
 
 
 def texto_entrada(entrada):
@@ -99,6 +121,8 @@ def texto_entrada(entrada):
     cuando = f"{entrada.get('fecha', '')} {entrada.get('hora', '')}".strip()
     partes = [p for p in (cuando, entrada.get('operador', '')) if p]
     detalle = []
+    if entrada.get('bandeja'):
+        detalle.append(f"bandeja {entrada['bandeja']}")
     if entrada.get('fase_origen'):
         detalle.append(f"desde {entrada['fase_origen']}")
     if entrada.get('impresora'):

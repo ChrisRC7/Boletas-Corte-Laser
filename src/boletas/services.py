@@ -5,9 +5,23 @@ sin abrir ventanas.
 """
 
 import math
+import re
 
 from . import config
 from .directorio_ad import es_carne, es_correo, es_cuenta, normalizar_cuenta
+
+
+def minutos_desde_texto(texto):
+    """'2:30' -> 150. Un número solo se toma como horas ('1.5' -> 90). None si no se entiende."""
+    texto = str(texto or "").strip()
+    coincidencia = re.fullmatch(r"(\d+)\s*[:hH]\s*(\d{1,2})", texto)
+    if coincidencia:
+        return int(coincidencia.group(1)) * 60 + int(coincidencia.group(2))
+    try:
+        horas = float(texto.replace(",", "."))
+    except ValueError:
+        return None
+    return round(horas * 60) if math.isfinite(horas) and horas >= 0 else None
 
 
 class PricingService:

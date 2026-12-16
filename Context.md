@@ -23,8 +23,8 @@ _Última revisión: 2026-12-15._
 | # | Fase | Campos clave |
 |---|------|--------------|
 | 1 | Recepción | operador, fecha/hora, nombre del usuario, cuenta, carrera, carné, teléfono, uso (+detalle), pieza, **color del filamento**, observaciones, copias, material, resolución, relleno, persona autorizada a recoger (identificación y nombre) |
-| 2 | Revisión y Preparación | gramos de material, tiempo de impresión, **precio** (= g de una pieza × `PRECIO_POR_GRAMO` (50 ₡) × piezas, con piezas = copias + 1), **tipo de impresora** (MK4S / Core One Plus / XL / Cualquiera) con sus dimensiones |
-| 3 | Impresión | **filamento** (material y color de la Recepción, solo lectura), confirmación del usuario (botón ✉ solicitar autorización), impresora (solo del tipo pedido), envío de correo (botón ✉ inicio), **lista de fallos** con fecha/hora/operador (solo se agregan, no se eliminan; JSON en `Fallo_Lista`), **notas de impresión**, **reimpresiones** (solo lectura; JSON en `Reimpresiones`) |
+| 2 | Revisión y Preparación | gramos de material, tiempo de impresión, **precio** (= g de una pieza × `PRECIO_POR_GRAMO` (50 ₡) × piezas, con piezas = copias + 1), **tipo de impresora** (MK4S / Core One Plus / XL / Cualquiera) con sus dimensiones, **bandejas** (opcional; JSON en `Bandejas`) |
+| 3 | Impresión | **filamento** (material y color de la Recepción, solo lectura), confirmación del usuario (botón ✉ solicitar autorización), impresora (solo del tipo pedido), envío de correo (botón ✉ inicio), **lista de fallos** con fecha/hora/operador (solo se agregan, no se eliminan; JSON en `Fallo_Lista`), **notas de impresión**, **reimpresiones** (solo lectura; JSON en `Reimpresiones`). Con bandejas, la impresora y el inicio son de cada una |
 | 4 | Despegado de Piezas | observaciones, ¿imprimió bien?, **verificar la cantidad de piezas** (`F4_Piezas_Verificadas`; el texto dice cuántas: original + copias), correo (botón ✉ finalización), botón ↩ Regresar a Impresión |
 | 5 | Entrega de Piezas | verificación de cobro, recibido conforme, botón ↩ Regresar a Impresión |
 | 6 | Cancelación | motivo de cancelación |
@@ -573,6 +573,28 @@ registro de cada `/estado`; aislamiento en systemd; respaldos fuera de la Jetson
 - `ui/desplegable.py`: todas las listas usan `Desplegable` (ignora la rueda) o
   `DesplegableFiltrable`. No usar `QComboBox` directamente.
 
+## Boletas con varias bandejas (2026-12-15)
+
+- **Qué es:** piezas que comparten material, color, resolución y relleno pero no
+  caben en una sola impresión. Es una sola boleta con una lista de bandejas (una por
+  G-code) en la columna `Bandejas` (JSON, `boletas/bandejas.py`). Se descartó un «modo
+  múltiple» que hubiera que activar y enlazar varias boletas (varios cobros y firmas).
+- **Precio:** lista no vacía = suma de las bandejas, sin multiplicar por las copias
+  (aunque quede una sola); lista vacía = gramos de una pieza × piezas, como siempre.
+  Al dividir a mano una boleta con copias, los gramos quedan en blanco porque eran de
+  una pieza.
+- **Columnas deducidas:** `Uso_Material_g` y `Tiempo_Impresion_HHMM` son los totales
+  (vacíos si a una bandeja le falta el dato, lo que bloquea la fase). `F3_Operador`,
+  `F3_Fecha` y `F3_Hora` son los de la primera iniciada e `Impresora_Num` la de la última.
+- **Numeración:** el número es la posición. No se puede quitar una bandeja si ella o
+  una posterior ya se puso a imprimir, para que los números usados no cambien.
+- **Reimpresión:** solo se reinicia la bandeja elegida; su intento se archiva en
+  `Reimpresiones` con `bandeja` y `contenido`. Un fallo durante la impresión usa lo
+  mismo («Falló: volver a imprimirla…»); la lista de fallos sigue siendo aparte.
+- **Versiones:** `/salud` indica `"bandejas": true`; la app no guarda bandejas en un
+  servidor sin eso, y `BoletaRepository.update` rechaza a una app anterior (no envía la
+  columna y multiplicaría el precio por las copias). **Actualizar primero la Jetson.**
+
 ## Notas de diseño para lo que viene
 
 - **Repositorios:** la interfaz pública está en `repositorio_base.RepositorioBase`
@@ -592,7 +614,7 @@ registro de cada `/estado`; aislamiento en systemd; respaldos fuera de la Jetson
 - **Precio y copias:** `PricingService.calcular(gramos, copias)` multiplica por
   las piezas. Las métricas, la demanda y el planificador siguen contando los
   gramos de `Uso_Material_g` tal cual (una pieza): falta decidir si deben
-  multiplicarse también por las piezas.
+  multiplicarse también por las piezas. Con bandejas no hay duda: son los totales.
 - **Colores por defecto (v1.1.0):** solo los de la lista del proveedor, con su
   nombre en inglés (pedido de Chris, 2026-12-12); ASA queda sin colores
   (se escribe a mano). `ajustes.VERSION_COLORES` (en el JSON,
@@ -602,9 +624,13 @@ registro de cada `/estado`; aislamiento en systemd; respaldos fuera de la Jetson
   `VERSION_COLORES` al cambiar la lista por defecto. Las boletas viejas
   conservan su color en español (p. ej. «Rojo»), así que el historial y la
   demanda pueden mostrar el mismo color con dos nombres.
-- **Colores repetidos:** la Configuración avisa al agregar un material y color
-  que ya están y no deja guardar (`TablaEditable(unicas=...)` y
-  `catalogo.filamento_repetido`). La comparación sin mayúsculas ni tildes no
-  está en `ajustes.validar` a propósito: esa también revisa el JSON al arrancar
-  y, si falla, se pierden todos los ajustes. No detecta traducciones («Rojo» y
-  «Red»).
+- **Pestaña Colores:** una sección plegable por material (`ui/colores_por_material.py`),
+  en el orden de `MATERIAL_OPTIONS`. Dentro de cada una se conserva el orden guardado
+  (es el de la lista de la Recepción) y un color nuevo va al final: no reordenar al
+  abrir o guardar, porque cambiaría los ajustes compartidos y pediría la contraseña.
+  Por lo mismo, `valores()` omite los materiales sin colores.
+- **Colores repetidos:** al agregar un color que ya está en ese material sale una
+  alerta, y no se puede guardar con filas repetidas (`textos.repetido`). La
+  comparación sin mayúsculas ni tildes no está en `ajustes.validar` a propósito:
+  esa también revisa el JSON al arrancar y, si falla, se pierden todos los
+  ajustes. No detecta traducciones («Rojo» y «Red»).

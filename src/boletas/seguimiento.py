@@ -20,6 +20,7 @@ terminarla, salvo en la Impresión, donde marcan el **inicio** de la impresión)
     Revisión con operador       -> Revisada (costo calculado; sigue la impresión)
     Impresión sin impresora     -> En cola de impresión
     Impresión con impresora     -> Imprimiendo (con fin estimado)
+      con bandejas              -> En cola / Imprimiendo / Impresión terminada, según cómo vayan todas
     Despegado sin operador      -> Impresión terminada (se está despegando)
     Despegado con operador      -> Lista para retirar
     Entrega sin operador        -> Lista para retirar
@@ -30,11 +31,10 @@ terminarla, salvo en la Impresión, donde marcan el **inicio** de la impresión)
 import re
 from datetime import timedelta
 
-from . import catalogo, config, reimpresion
+from . import bandejas, catalogo, config, reimpresion
 from .directorio_ad import es_carne
 from .fechas import hora_valida, leer_fecha_hora
-from .planificador import minutos_desde_texto
-from .services import PhaseDetector
+from .services import PhaseDetector, minutos_desde_texto
 
 # Posición de cada fase en `config.FASES` (los prefijos F1..F6 de sus columnas).
 RECEPCION, REVISION, IMPRESION, DESPEGADO, ENTREGA = range(5)
@@ -161,6 +161,11 @@ def _estado(registro, fase):
         return RECIBIDA, REVISION
     if fase == REVISION:
         return (REVISADA, IMPRESION) if registrada else (EN_REVISION, REVISION)
+    lista = bandejas.de(registro)
+    if fase == IMPRESION and lista:
+        if bandejas.todas_impresas(lista):
+            return TERMINADA, DESPEGADO
+        return (EN_COLA if bandejas.resumen_impresion(lista) is None else IMPRIMIENDO), IMPRESION
     if fase == IMPRESION:
         return (IMPRIMIENDO if registrada and _texto(registro, 'Impresora_Num') else EN_COLA), IMPRESION
     if fase == DESPEGADO:
@@ -181,6 +186,8 @@ def _descripcion(registro, estado):
         if reimpresion.leer(registro.get('Reimpresiones')):
             return "La pieza se volverá a imprimir y está en la fila de impresión."
         return "La pieza está en la fila para imprimirse."
+    if estado == IMPRIMIENDO and bandejas.de(registro):
+        return _avance_bandejas(bandejas.de(registro))
     if estado == IMPRIMIENDO:
         return f"Se está imprimiendo en la impresora {_texto(registro, 'Impresora_Num')}."
     if estado == TERMINADA:
@@ -191,6 +198,29 @@ def _descripcion(registro, estado):
         cuando = _cuando(registro, ENTREGA)
         return f"La pieza se entregó el {cuando}." if cuando else "La pieza ya se entregó."
     return "La solicitud se canceló."
+
+
+def _avance_bandejas(lista):
+    """'Se imprime en 3 partes (bandejas): 1 lista, 1 imprimiéndose (impresora 5) y 1 en espera.'"""
+    listas = len(bandejas.con_estado(lista, bandejas.IMPRESA))
+    en_curso = [b for _n, b in bandejas.con_estado(lista, bandejas.IMPRIMIENDO)]
+    pendientes = len(bandejas.con_estado(lista, bandejas.PENDIENTE))
+    partes = []
+    if listas:
+        partes.append(f"{listas} {'lista' if listas == 1 else 'listas'}")
+    if en_curso:
+        partes.append(f"{len(en_curso)} imprimiéndose ({_impresoras(en_curso)})")
+    if pendientes:
+        partes.append(f"{pendientes} en espera")
+    texto = partes[0] if len(partes) == 1 else ", ".join(partes[:-1]) + " y " + partes[-1]
+    total = len(lista)
+    return f"Se imprime en {total} {'parte (bandeja)' if total == 1 else 'partes (bandejas)'}: {texto}."
+
+
+def _impresoras(lista):
+    """'impresora 5' o 'impresoras 3, 5' (sin repetir)."""
+    numeros = list(dict.fromkeys(b["impresora"] for b in lista if b["impresora"]))
+    return f"{'impresora' if len(numeros) == 1 else 'impresoras'} {', '.join(numeros)}"
 
 
 # --- Línea de tiempo ---------------------------------------------------------
@@ -292,7 +322,13 @@ def _detalles(registro, estado):
 
     if estado == IMPRIMIENDO:
         filas.append(("Fin estimado", _fin_estimado(registro)))
-    if estado != CANCELADA:
+    lista = bandejas.de(registro)
+    if lista:
+        filas.append(("Bandejas", f"{len(bandejas.con_estado(lista, bandejas.IMPRESA))} de {len(lista)} impresas"))
+        numeros = list(dict.fromkeys(b["impresora"] for b in lista if b["impresora"]))
+        filas.append(("Impresoras", ", ".join(f"N.º {numero}" for numero in numeros)
+                      if estado != CANCELADA else ''))
+    elif estado != CANCELADA:
         impresora = _texto(registro, 'Impresora_Num')
         if impresora:
             tipo = catalogo.tipo_de_impresora(impresora)
@@ -302,12 +338,28 @@ def _detalles(registro, estado):
 
 def _fin_estimado(registro):
     """Inicio de la impresión + tiempo estimado ('' si falta alguno de los dos)."""
-    inicio = leer_fecha_hora(_texto(registro, 'F3_Fecha'), _texto(registro, 'F3_Hora'))
-    minutos = minutos_desde_texto(_texto(registro, 'Tiempo_Impresion_HHMM'))
-    if inicio is None or not minutos or not hora_valida(_texto(registro, 'F3_Hora')):
+    lista = bandejas.de(registro)
+    if lista:
+        # Solo se sabe cuándo termina todo si ya no quedan bandejas en espera.
+        if bandejas.con_estado(lista, bandejas.PENDIENTE):
+            return ''
+        fines = [_fin_de(b["fecha"], b["hora"], b["tiempo"])
+                 for _n, b in bandejas.con_estado(lista, bandejas.IMPRIMIENDO)]
+        fin = max(fines) if fines and None not in fines else None
+    else:
+        fin = _fin_de(_texto(registro, 'F3_Fecha'), _texto(registro, 'F3_Hora'),
+                      _texto(registro, 'Tiempo_Impresion_HHMM'))
+    if fin is None:
         return ''
-    fin = inicio + timedelta(minutes=minutos)
     return _formato_fecha(fin.strftime(config.FORMATO_FECHA), fin.strftime(config.FORMATO_HORA))
+
+
+def _fin_de(fecha, hora, tiempo):
+    """Inicio + duración (None si falta alguno de los dos)."""
+    inicio, minutos = leer_fecha_hora(fecha, hora), minutos_desde_texto(tiempo)
+    if inicio is None or not minutos or not hora_valida(hora):
+        return None
+    return inicio + timedelta(minutes=minutos)
 
 
 def _reimpresiones(registro):
@@ -317,6 +369,7 @@ def _reimpresiones(registro):
         lista.append({
             "cuando": _formato_fecha(entrada.get('fecha', ''), entrada.get('hora', '')),
             "impresora": str(entrada.get('impresora', '') or '').strip(),
-            "motivo": str(entrada.get('motivo', '') or '').strip(),
+            "motivo": (f"Bandeja {entrada['bandeja']}: " if entrada.get('bandeja') else '')
+            + str(entrada.get('motivo', '') or '').strip(),
         })
     return lista

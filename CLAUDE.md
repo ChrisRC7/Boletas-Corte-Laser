@@ -109,6 +109,7 @@ src/boletas/metricas.py     → totales y desgloses de las boletas para el repor
 src/boletas/reporte.py      → reporte en Excel con resumen, gráficos y detalle (openpyxl, sin UI)
 src/boletas/services.py     → PricingService, PhaseDetector, UsuarioService (historial → AD)
 src/boletas/reimpresion.py  → regresar una pieza a Impresión: archiva el intento + motivo (JSON `Reimpresiones`)
+src/boletas/bandejas.py     → bandejas de una boleta (JSON `Bandejas`): totales, estado de cada una y avance (sin UI)
 src/boletas/historial.py    → historial de impresiones derivado de las boletas + Reimpresiones (sin UI)
 src/boletas/demanda.py      → demanda de filamento por material y color (pendiente, en impresión, consumido)
 src/boletas/cursos.py       → cursos que se ofrecen en INDICAR según la carrera (sin UI); datos en cursos_tec.py (generado por herramientas/actualizar_cursos.py, no editar a mano)
@@ -141,9 +142,11 @@ src/boletas/ui/tabla.py     → Tabla (QTableView + modelo): listados ordenables
 src/boletas/ui/dialogo_registro.py → diálogo «operador + texto» (fallos de impresión y reimpresiones)
 src/boletas/ui/boleta_form.py → BoletaForm: orquesta las secciones, navega (bloqueo de fases), valida, guarda
 src/boletas/ui/conexion_servidor.py → al arrancar: pasa a HTTPS y confirma la huella del servidor
-src/boletas/ui/config_window.py · plan_window.py · tabla_editable.py → Configuración y Orden de impresión
+src/boletas/ui/config_window.py · plan_window.py · tabla_editable.py · colores_por_material.py → Configuración (colores en secciones por material) y Orden de impresión
 src/boletas/ui/importar_slicer.py → botón «Desde PrusaSlicer…» (Recepción; llena también gramos y tiempo de la Revisión)
 src/boletas/ui/enviar_correo.py → botones «✉ …» de correo (Impresión y Despegado)
+src/boletas/ui/bandejas_revision.py · bandejas_impresion.py → editar las bandejas (Revisión) e iniciarlas/terminarlas (Impresión)
+src/boletas/ui/duracion.py  → CampoDuracion: días, horas y minutos guardados como "H:MM"
 src/boletas/ui/regresar_impresion.py → botón «↩ Regresar a Impresión» (Despegado y Entrega)
 src/boletas/ui/actualizar.py → botón «Buscar actualizaciones…» de la Configuración (pregunta antes de instalar)
 src/boletas/ui/historial_window.py → ventana «🕘 Historial y demanda» (dos pestañas, solo consulta)
@@ -186,6 +189,10 @@ presentación: usa `seguimiento.py` y el repositorio, y **nunca** importa `ui/`
   `configuracion_compartida`, `semestres`, `certificado`, `intentos`) deben
   seguir funcionando en **Python 3.6** (la Jetson): nada de `:=`,
   `dataclasses`, `ThreadingHTTPServer`, `removeprefix`, `dict | dict`...
+- Bandejas: para saber dónde o qué se imprime de una boleta, mira `bandejas.de(registro)`
+  antes que `Impresora_Num` (que solo es la última iniciada). Lo que falta para
+  pasar de fase pero no impide guardar va en `PhaseSection.falta_para_avanzar()`,
+  no en `problemas()`.
 - Errores de datos: el repositorio lanza `ErrorDatos` (mensaje legible), la UI
   lo muestra con `ui/dialogos.py`.
 - Interfaz (Qt): los widgets no llevan `setStyleSheet` propio; se marcan con

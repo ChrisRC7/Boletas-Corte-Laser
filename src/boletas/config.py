@@ -88,7 +88,7 @@ DENSIDAD_FILAMENTO = 1.24
 # Versión de esta aplicación. Antes de compilar un .exe para publicarlo, súbala
 # y cree en GitHub un release con la etiqueta "v" + VERSION_APP (p. ej. v1.1.0)
 # con el .exe adjunto. No es editable desde la Configuración.
-VERSION_APP = "1.4.3"
+VERSION_APP = "1.5.0"
 # Repositorio de GitHub ("dueño/nombre") donde se publican los releases.
 GITHUB_REPO = "ChrisRC7/Boletas-Corte-Laser"
 # Segundos máximos de espera al consultar o descargar una actualización.
@@ -162,7 +162,7 @@ COLUMNAS = [
     'Autoriza_Identificacion',
     # Fase 2
     'F2_Operador', 'F2_Fecha', 'F2_Hora', 'Uso_Material_g', 'Tiempo_Impresion_HHMM', 'Precio',
-    'Tipo_Impresora',
+    'Tipo_Impresora', 'Bandejas',
     # Fase 3
     'F3_Operador', 'F3_Fecha', 'F3_Hora', 'Confirmacion_Usuario', 'Impresora_Num', 'F3_Envio_Correo',
     'Fallo_Lista', 'F3_Notas', 'Reimpresiones',

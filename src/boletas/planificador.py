@@ -14,6 +14,8 @@ Reparte los trabajos pendientes entre las impresoras activas respetando:
 4. **Impresoras ocupadas**: las que tienen un trabajo en la Fase 3 quedan
    libres cuando ese trabajo termina (hora de inicio + tiempo estimado), y ya
    tienen cargado su filamento, así que se prefieren para trabajos del mismo.
+5. **Bandejas**: cada bandeja pendiente de una boleta es un trabajo aparte
+   (ver `bandejas.py`).
 
 Algoritmo (programación por lista): se recorren los trabajos en orden de
 prioridad y cada uno se asigna a la impresora compatible donde puede empezar
@@ -24,13 +26,12 @@ Los tiempos se manejan en minutos desde "ahora".
 """
 
 import math
-import re
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from . import catalogo, config
+from . import bandejas, catalogo, config
 from .fechas import leer_fecha_hora
-from .services import PhaseDetector, PricingService
+from .services import PhaseDetector, PricingService, minutos_desde_texto
 
 SIN_COLOR = catalogo.SIN_COLOR
 
@@ -48,6 +49,7 @@ class Trabajo:
     tipo_requerido: str
     prioridad: int
     recibido: datetime
+    bandeja: str = ''              # "2 de 3" si la boleta se imprime en varias bandejas.
 
     @property
     def filamento(self):
@@ -91,19 +93,6 @@ class Plan:
 
 
 # --- Lectura de valores de las boletas -------------------------------------
-def minutos_desde_texto(texto):
-    """'2:30' -> 150. Un número solo se toma como horas ('1.5' -> 90). None si no se entiende."""
-    texto = str(texto or "").strip()
-    coincidencia = re.fullmatch(r"(\d+)\s*[:hH]\s*(\d{1,2})", texto)
-    if coincidencia:
-        return int(coincidencia.group(1)) * 60 + int(coincidencia.group(2))
-    try:
-        horas = float(texto.replace(",", "."))
-    except ValueError:
-        return None
-    return round(horas * 60) if math.isfinite(horas) and horas >= 0 else None
-
-
 def gramos_desde_texto(texto):
     gramos = PricingService.gramos(texto)
     return gramos if gramos else None  # 0 g no se puede planificar.
@@ -132,20 +121,38 @@ class PlanificadorService:
             if fase == 0:
                 if str(registro.get('F1_Operador', '')).strip():
                     sin_programar.append((boleta_id, "Pendiente de Revisión (faltan gramos y tiempo)"))
-            elif fase == 1 or (fase == 2 and not str(registro.get('Impresora_Num', '')).strip()):
-                self._agregar_trabajo(registro, trabajos, sin_programar)
-            elif fase == 2:
-                self._marcar_ocupada(registro, impresoras, ahora)
+            elif fase in (1, 2):
+                for trabajo, bandeja, estado in self._con_bandejas(registro):
+                    # Cada bandeja es un trabajo: las pendientes se programan aunque otras ya se impriman.
+                    iniciado = fase == 2 and bool(str(trabajo.get('Impresora_Num', '')).strip())
+                    if not iniciado:
+                        self._agregar_trabajo(trabajo, bandeja, trabajos, sin_programar)
+                    elif estado != bandejas.IMPRESA:
+                        self._marcar_ocupada(trabajo, impresoras, ahora)
 
         return trabajos, sorted(impresoras.values(), key=lambda i: i.numero), sin_programar
 
     @staticmethod
-    def _agregar_trabajo(registro, trabajos, sin_programar):
+    def _con_bandejas(registro):
+        """La boleta vista como trabajos de impresión: ella misma o, si tiene bandejas, uno por cada una.
+
+        Devuelve [(registro con los datos de ese trabajo, etiqueta 'n de total', estado o None)].
+        """
+        lista = bandejas.de(registro)
+        if not lista:
+            return [(registro, '', None)]
+        return [(dict(registro, Uso_Material_g=b["gramos"], Tiempo_Impresion_HHMM=b["tiempo"],
+                      Impresora_Num=b["impresora"], F3_Fecha=b["fecha"], F3_Hora=b["hora"]),
+                 bandejas.etiqueta(n, len(lista)), b["estado"]) for n, b in enumerate(lista, 1)]
+
+    @staticmethod
+    def _agregar_trabajo(registro, bandeja, trabajos, sin_programar):
         boleta_id = int(registro.get('ID Boleta') or 0)
         gramos = gramos_desde_texto(registro.get('Uso_Material_g'))
         minutos = minutos_desde_texto(registro.get('Tiempo_Impresion_HHMM'))
         if gramos is None or not minutos:
-            sin_programar.append((boleta_id, "Faltan los gramos o el tiempo de impresión"))
+            sin_programar.append((boleta_id, "Faltan los gramos o el tiempo de impresión"
+                                  + (f" de la bandeja {bandeja}" if bandeja else "")))
             return
         material, color = catalogo.filamento_de(registro)
         trabajos.append(Trabajo(
@@ -156,6 +163,7 @@ class PlanificadorService:
             tipo_requerido=str(registro.get('Tipo_Impresora', '')).strip(),
             prioridad=catalogo.prioridad_uso(str(registro.get('Uso', '')).strip()),
             recibido=leer_fecha_hora(registro.get('F1_Fecha', ''), registro.get('F1_Hora', '')) or datetime.max,
+            bandeja=bandeja,
         ))
 
     @staticmethod
@@ -282,8 +290,9 @@ def plan_a_texto(plan):
         for n, a in enumerate(propias, 1):
             t = a.trabajo
             cambio = "  [cambiar rollo]" if a.cambio_filamento else ""
+            bandeja = f" (bandeja {t.bandeja})" if t.bandeja else ""
             lineas.append(
-                f"  {n}. {plan.hora(a.inicio)} - {plan.hora(a.fin)}  Boleta {t.boleta_id}  "
+                f"  {n}. {plan.hora(a.inicio)} - {plan.hora(a.fin)}  Boleta {t.boleta_id}{bandeja}  "
                 f"{nombre_filamento(t.filamento)}  {t.gramos:.0f} g  {duracion_texto(t.minutos)}  "
                 f"P{t.prioridad}  {t.usuario}{cambio}"
             )

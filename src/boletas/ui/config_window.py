@@ -16,12 +16,13 @@ contraseña de la configuración; lo propio de esta PC se guarda en su JSON.
 from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QScrollArea,
                                QTabWidget, QWidget)
 
-from .. import ajustes, catalogo, config
+from .. import ajustes, config
 from ..conexion_segura import mismo_servidor
 from ..configuracion_compartida import COMPARTIDOS
 from ..repositorio_base import ContrasenaRechazada, ErrorDatos
 from . import dialogos, theme
 from .actualizar import boton_actualizar
+from .colores_por_material import ColoresPorMaterial
 from .componentes import Ventana, barra_botones, boton, encabezado, texto
 from .tabla_editable import TablaEditable
 
@@ -238,23 +239,9 @@ class ConfigWindow(Ventana):
 
     def _pestana_colores(self, p, v):
         self._nota(p, 0, "Colores que se ofrecen en la Recepción según el material. Desmarque «Disponible» "
-                         "cuando se acabe un color. Un material sin colores permite escribir el color a mano.")
-        filas = [dict(c, material=material)
-                 for material, colores in v['COLORES_POR_MATERIAL'].items() for c in colores]
-        self.tabla_colores = TablaEditable([
-            {"clave": "material", "titulo": "Material", "tipo": "opcion", "ancho": 180,
-             "opciones": self._materiales_escritos},
-            {"clave": "color", "titulo": "Color", "tipo": "texto", "ancho": 200},
-            {"clave": "disponible", "titulo": "Disponible", "tipo": "bool", "ancho": 90},
-        ], filas, COLOR, unicas=("material", "color"), al_repetir=self._avisar_color_repetido)
-        p.addWidget(self.tabla_colores, 1, 0, 1, 2)
-
-    def _avisar_color_repetido(self, filamento, fila):
-        material, color = filamento
-        dialogos.aviso(self, "Color repetido",
-                       f"«{material} · {color}» ya está en la lista (fila {fila}).\n\n"
-                       "Cambie el color o quite la fila nueva. Si estaba agotado, marque «Disponible» "
-                       "en la fila que ya existe.")
+                         "cuando se acabe un color; pulse un material para ver sus colores. Un material sin colores permite escribir el color a mano.")
+        self.colores = ColoresPorMaterial(v['COLORES_POR_MATERIAL'], self._materiales_escritos, COLOR)
+        p.addWidget(self.colores, 1, 0, 1, 2)
 
     # --- Opciones dependientes de otras pestañas ---------------------------
     def _tipos_escritos(self):
@@ -266,7 +253,7 @@ class ConfigWindow(Ventana):
 
     def _al_cambiar_pestana(self):
         self.tabla_impresoras.actualizar_opciones()
-        self.tabla_colores.actualizar_opciones()
+        self.colores.actualizar()
 
     # --- Guardar / restaurar -----------------------------------------------
     def _recolectar(self):
@@ -322,17 +309,7 @@ class ConfigWindow(Ventana):
         except ValueError as error:
             raise ValueError(f"Impresoras — {error}") from None
         try:
-            colores = {}
-            filas = self.tabla_colores.valores()
-            # Aquí y no en `ajustes.validar`: ese también revisa el JSON al arrancar, y un
-            # «red» junto a «Red» guardado antes haría perder toda la configuración.
-            repetido = catalogo.filamento_repetido((fila['material'], fila['color']) for fila in filas)
-            if repetido:
-                raise ValueError("«{} · {}» está repetido. Quite una de las filas.".format(*repetido))
-            for fila in filas:
-                colores.setdefault(fila['material'], []).append(
-                    {"color": fila['color'], "disponible": fila['disponible']})
-            valores['COLORES_POR_MATERIAL'] = colores
+            valores['COLORES_POR_MATERIAL'] = self.colores.valores()
         except ValueError as error:
             raise ValueError(f"Colores — {error}") from None
         return valores

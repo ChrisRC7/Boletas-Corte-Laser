@@ -15,13 +15,15 @@ from .desplegable import Desplegable
 
 
 def pedir_registro(padre, titulo, operador, etiqueta, ayuda, accion, color, falta_texto, falta_operador,
-                   opciones=None):
+                   opciones=None, extra=None):
     """Muestra el diálogo y devuelve (operador, texto) ya sin espacios, o None si se canceló.
 
     `operador` es el valor inicial del campo; `accion` el texto del botón
     principal (relleno de `color`); `falta_texto`/`falta_operador` los
     avisos cuando el campo correspondiente está vacío. `opciones` (opcional):
-    motivos para elegir; siempre se añade `config.MOTIVO_OTRO`.
+    motivos para elegir; siempre se añade `config.MOTIVO_OTRO`. `extra`
+    (opcional): (widget que se muestra arriba, función que devuelve el aviso
+    de lo que le falta o ''); lo elegido en él lo lee quien lo creó.
     """
     dialogo = QDialog(padre)
     dialogo.setWindowTitle(titulo)
@@ -34,6 +36,9 @@ def pedir_registro(padre, titulo, operador, etiqueta, ayuda, accion, color, falt
     contenido.setSpacing(6)
     columna.addLayout(contenido, 1)
 
+    if extra:
+        contenido.addWidget(extra[0])
+        contenido.addSpacing(6)
     contenido.addWidget(texto("Operador", "etiquetaCampo"))
     campo_operador = QLineEdit(operador)
     contenido.addWidget(campo_operador)
@@ -57,6 +62,10 @@ def pedir_registro(padre, titulo, operador, etiqueta, ayuda, accion, color, falt
     resultado = {}
 
     def confirmar():
+        falta_extra = extra[1]() if extra else ''
+        if falta_extra:
+            dialogos.aviso(dialogo, "Campo vacío", falta_extra)
+            return
         descripcion = cuadro.toPlainText().strip()
         quien = campo_operador.text().strip()
         if combo is not None:

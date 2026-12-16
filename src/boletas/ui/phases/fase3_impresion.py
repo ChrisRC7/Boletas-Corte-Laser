@@ -12,6 +12,12 @@ Tiene dos botones de correo (se abren como borrador en Outlook):
 - «Correo de inicio»: aviso de que empezó la impresión; marca la casilla de
   notificación de inicio (y pone la fecha/hora de ahora si están vacías).
 
+Si la boleta tiene **bandejas** (`boletas/bandejas.py`), en lugar de elegir la
+impresora se inicia y se termina cada bandeja por separado
+(`ui/bandejas_impresion.py`). El operador, la fecha y la hora de la fase son los
+de la primera que se inició. Se puede guardar con bandejas pendientes, pero no
+pasar al Despegado.
+
 Los fallos solo se pueden agregar, nunca eliminar: así queda el historial
 completo de cada boleta y el proceso es transparente. Cada fallo guarda su
 descripción, fecha, hora y operador (`{"descripcion", "fecha", "hora",
@@ -29,8 +35,9 @@ from datetime import datetime
 
 from PySide6.QtWidgets import QListWidget
 
-from ... import catalogo, config, correos, reimpresion
+from ... import bandejas, catalogo, config, correos, reimpresion
 from .. import theme
+from ..bandejas_impresion import ListaBandejas
 from ..componentes import texto
 from ..dialogo_registro import pedir_registro
 from ..enviar_correo import boton_correo
@@ -72,14 +79,23 @@ class Phase3Impresion(PhaseSection):
         self.tipo_label = self.poner(texto("", "destacado"), row, 1, estirar=False)
 
         row = self.new_row()
-        self.label(row, 0, "IMPRESORA", "Solo las del tipo indicado")
+        celda_impresora = self.cell(row, 1, colspan=3)
+        self._solo_sin_bandejas = [self.label(row, 0, "IMPRESORA", "Solo las del tipo indicado"), celda_impresora]
         impresoras = catalogo.impresoras_activas()
         textos = {str(i["numero"]): f'{i["numero"]} · {i.get("tipo", "")}' for i in impresoras}
         self.impresora_radios = self.radio_group(
-            self.cell(row, 1, colspan=3), 'Impresora_Num', [i["numero"] for i in impresoras],
+            celda_impresora, 'Impresora_Num', [i["numero"] for i in impresoras],
             per_row=4, labels=textos if config.USAR_TIPO_IMPRESORA else None,
-            item_width=150 if config.USAR_TIPO_IMPRESORA else 40,
+            item_width=150 if config.USAR_TIPO_IMPRESORA else 40, command=self._al_elegir_impresora,
         )
+        self._sin_impresora = True
+        self.vars['Impresora_Num'].observar(self._recordar_sin_impresora)
+        # Con bandejas, en el mismo lugar va la lista con la impresora de cada una.
+        lista_bandejas = self.poner(ListaBandejas(self), row, 1, colspan=3)
+        self._solo_con_bandejas = [self.label(row, 0, "BANDEJAS", "Cada una se inicia y se\ntermina por separado"),
+                                   lista_bandejas]
+        self.vars['Bandejas'].observar(self._mostrar_bandejas)
+        self._mostrar_bandejas()
         self.vars['Tipo_Impresora'].observar(self._actualizar_tipo)
         self._actualizar_tipo()
 
@@ -120,6 +136,7 @@ class Phase3Impresion(PhaseSection):
 
     def on_populate(self, boleta_data):
         self._actualizar_tipo()  # La impresora se carga después que el tipo.
+        self._sin_impresora = not self.vars['Impresora_Num'].get().strip()
         # El repositorio ya devuelve los vacíos como '' (nunca NaN).
         fallo_lista_str = boleta_data.get('Fallo_Lista', '') or ''
         if str(fallo_lista_str).strip():
@@ -134,10 +151,49 @@ class Phase3Impresion(PhaseSection):
         self.reimpresiones = reimpresion.leer(boleta_data.get('Reimpresiones', ''))
         self._refrescar_reimpresiones()
 
+    # --- Bandejas ---------------------------------------------------------
+    def _bandejas(self):
+        return bandejas.leer(self.vars['Bandejas'].get())
+
+    def _mostrar_bandejas(self):
+        """Elegir la impresora o, si la boleta tiene bandejas, la lista de bandejas."""
+        con_bandejas = bool(self._bandejas())
+        for widget in self._solo_sin_bandejas:
+            widget.setVisible(not con_bandejas)
+        for widget in self._solo_con_bandejas:
+            widget.setVisible(con_bandejas)
+
+    def falta_para_avanzar(self):
+        lista = self._bandejas()
+        if bandejas.todas_impresas(lista):
+            return []
+        return [f"Terminar de imprimir todas las bandejas ({bandejas.texto_avance(lista)})"]
+
+    def nombre_campo(self, clave):
+        if clave == 'Impresora_Num' and self._bandejas():
+            return "Iniciar al menos una bandeja"
+        return super().nombre_campo(clave)
+
     # --- Filamento --------------------------------------------------------
     def _actualizar_filamento(self):
         datos = {clave: self.vars[clave].get() for clave in ('Material', 'Material_Otro_Detalle', 'Color_Filamento')}
         self.filamento_label.setText(" · ".join(catalogo.filamento_de(datos)))
+
+    # --- Hora de inicio -----------------------------------------------------
+    def _recordar_sin_impresora(self):
+        if not self.vars['Impresora_Num'].get().strip():
+            self._sin_impresora = True
+
+    def _al_elegir_impresora(self):
+        """La impresión empieza al elegir la impresora, no al llenar antes otro campo.
+
+        La hora automática se pone con el primer campo (p. ej. la confirmación, quizá
+        el día anterior), así que se actualiza, salvo que se haya escrito a mano o ya
+        se haya avisado al usuario con ella.
+        """
+        if self._sin_impresora and not self._fecha_a_mano and not self.vars['F3_Envio_Correo'].get():
+            self.form.set_datetime('F3_Fecha', 'F3_Hora')
+        self._sin_impresora = False
 
     # --- Tipo de impresora ------------------------------------------------
     def _actualizar_tipo(self):
@@ -162,8 +218,11 @@ class Phase3Impresion(PhaseSection):
         """La impresora elegida debe ser del tipo pedido (pudo cambiar en la Revisión).
 
         Una impresora que ya no está en la Configuración no se puede comprobar:
-        la boleta conserva su número y se puede seguir guardando.
+        la boleta conserva su número y se puede seguir guardando. Con bandejas, la
+        impresora ya se eligió entre las del tipo pedido al iniciar cada una.
         """
+        if self._bandejas():
+            return []
         numero = self.vars['Impresora_Num'].get().strip()
         tipo = self.vars['Tipo_Impresora'].get().strip()
         if (numero and catalogo.existe_impresora(numero)
