@@ -101,6 +101,12 @@ class ListaBandejas(QWidget):
 
     # --- Cambios --------------------------------------------------------------------
     def _marcar(self, indice, estado):
+        impresion = config.FASES.index(config.FASE_REIMPRESION)
+        if estado == bandejas.IMPRIMIENDO and self.section.form.fase_maxima > impresion:
+            # Ya pasó al Despegado: deshacerlo aquí dejaría la boleta sin poder guardarse.
+            dialogos.aviso(self, "Bandejas", "La boleta ya pasó de la Impresión. Si hay que repetir esta bandeja, use "
+                                             "«Volver a imprimirla…».")
+            return
         self.var.set(bandejas.a_texto(bandejas.marcar(bandejas.leer(self.var.get()), indice, estado)))
 
     def _iniciar(self, indice):
