@@ -232,9 +232,9 @@ class PhaseSection:
             self.refresh_header()
 
     def refresh_header(self):
-        """Actualiza la barra: flecha o candado, ✓ si tiene operador y marca de fase actual."""
+        """Actualiza la barra: flecha o candado, ✓ si tiene operador y no le falta nada, y marca de fase actual."""
         self.header.actualizar(self.title, abierta=self.expanded, bloqueada=self.is_locked(),
-                               completa=self.is_started(), actual=self.form.current_index() == self.index)
+                               completa=self.is_started() and not self.falta_para_avanzar(), actual=self.form.current_index() == self.index)
 
     def is_started(self):
         operador = self.vars.get(f'F{self.index + 1}_Operador')

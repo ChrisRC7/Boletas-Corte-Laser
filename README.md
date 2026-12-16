@@ -147,6 +147,21 @@ desplazarse a las columnas de la derecha.
   En ⚙ Configuración → Colores están **agrupados por material**, en secciones
   que se contraen o expanden; un color nuevo se agrega desde la barra de arriba
   y se coloca solo en la sección de su material.
+- **Varias bandejas en una boleta**: si las piezas comparten material, color,
+  resolución y relleno pero no caben en una sola impresión, la boleta se divide en
+  **bandejas** (una por G-code), con un solo número, cobro y entrega.
+  - En «Desde PrusaSlicer…» se eligen **todos los G-code a la vez** y se crea una
+    bandeja por archivo (avisa si alguno no coincide). A mano: «Dividir en bandejas…»
+    en la Revisión. Con un solo archivo, la boleta funciona como siempre.
+  - Los gramos y el tiempo son la suma de las bandejas y el **precio no se multiplica
+    por las copias**, porque el G-code de cada bandeja ya las incluye.
+  - En la Impresión cada bandeja se inicia (impresora, operador y hora) y se marca
+    impresa por separado. Se puede guardar a medias; al Despegado solo se pasa con
+    todas impresas. Si falla una, se vuelve a imprimir solo esa (Más ▾).
+  - «↩ Regresar a Impresión» pregunta qué bandejas repetir. En el orden de impresión
+    cada bandeja pendiente es un trabajo aparte, y el portal muestra cuántas van.
+  - **Actualice primero el servidor de la Jetson y luego todas las PCs**: una
+    aplicación anterior no puede guardar cambios en una boleta con bandejas.
 - **Tipo de impresora** (MK4S, Core One Plus, XL o Cualquiera) en la Revisión, con las
   **dimensiones de impresión** de cada tipo (ancho × fondo × alto), que se escriben en
   ⚙ Configuración → Impresoras; la
@@ -451,6 +466,7 @@ Boletas Corte Laser/
     │   ├── metricas.py        # Métricas del servicio (totales y desgloses) para el reporte
     │   ├── reporte.py         # Reporte en Excel: resumen, gráficos y detalle
     │   ├── services.py        # Lógica de negocio (precio, fase, autocompletado de usuarios)
+    │   ├── bandejas.py        # Bandejas de una boleta (varias impresiones): totales, estado y avance
     │   ├── reimpresion.py     # Regresar una pieza a Impresión: archiva el intento y su motivo
     │   ├── historial.py       # Historial de impresiones (impresora, filamento...) desde las boletas
     │   ├── demanda.py         # Demanda de filamento por material y color
@@ -492,6 +508,8 @@ Boletas Corte Laser/
     │       ├── config_window.py # Ventana de Configuración
     │       ├── plan_window.py # Ventana del orden de impresión
     │       ├── tabla_editable.py # Tabla de filas editable (usada en la Configuración)
+    │       ├── bandejas_revision.py # Editor de bandejas de la Revisión (contenido, gramos y tiempo)
+    │       ├── bandejas_impresion.py # Iniciar y terminar cada bandeja en la Impresión
     │       ├── colores_por_material.py # Colores por material en secciones plegables (Configuración)
     │       ├── importar_slicer.py # Botón «Desde PrusaSlicer…» (Recepción → también Revisión)
     │       ├── enviar_correo.py # Botones «✉ …» que abren los correos en Outlook (Impresión, Despegado)

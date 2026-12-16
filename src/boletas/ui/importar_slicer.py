@@ -9,6 +9,11 @@ G-code):
   todavía esté bloqueada; el precio se recalcula solo). La capa y el relleno se ajustan a la opción más
   cercana de la boleta; un filamento que no está en la lista va a "Otro".
 
+Con **varios archivos** (las piezas no caben en una sola impresión) se crea una
+bandeja por archivo (`boletas/bandejas.py`), y los gramos y el tiempo de la
+Revisión son los totales. Si la boleta ya tenía bandejas, se agregan, aunque sea
+un solo archivo; uno que ya estaba y no se ha impreso se actualiza.
+
 Abre un selector de archivo, llama a `prusaslicer.leer_trabajo` en segundo
 plano (slicear un modelo puede tardar) y escribe el resultado en las variables
 del formulario. Si cambia algo que ya estaba lleno o tuvo que aproximar un
@@ -20,7 +25,7 @@ import os
 
 import shiboken6
 
-from .. import catalogo, config, prusaslicer
+from .. import bandejas, catalogo, config, prusaslicer
 from . import dialogos
 from .componentes import texto
 
@@ -45,7 +50,8 @@ def fila_prusaslicer(section, gramos_key=None, tiempo_key=None, parametros=False
     section.label(row, 0, "PRUSASLICER", "Llena " + "\n+ ".join(que))
     celda = section.cell(row, 1, colspan=3)
     celda.poner(boton_prusaslicer(section, gramos_key, tiempo_key, parametros))
-    celda.poner(texto("G-code (.gcode/.bgcode), proyecto .3mf o modelo .stl", "ayuda"))
+    celda.poner(texto("G-code (.gcode/.bgcode), proyecto .3mf o modelo .stl.\n"
+                      "¿No caben todas las piezas en una impresión? Elija todos los G-code a la vez.", "ayuda"))
     return row
 
 
@@ -54,29 +60,37 @@ def boton_prusaslicer(section, gramos_key=None, tiempo_key=None, parametros=Fals
     boton = section.boton_fase(TEXTO_BOTON)
 
     def importar():
-        ruta = dialogos.abrir_archivo(section.form, "G-code, proyecto 3MF o modelo de PrusaSlicer",
-                                      _TIPOS_ARCHIVO)
-        if not ruta:
+        rutas = dialogos.abrir_archivos(section.form, "G-code, proyecto 3MF o modelo de PrusaSlicer (uno o varios)",
+                                        _TIPOS_ARCHIVO)
+        if not rutas:
             return
         boton.setEnabled(False)
         boton.setText("Leyendo…")
 
         def tarea():
-            try:
-                return prusaslicer.leer_trabajo(ruta)
-            except prusaslicer.ErrorSlicer as error:
-                return error
+            resultados = []
+            for ruta in rutas:
+                try:
+                    resultados.append(prusaslicer.leer_trabajo(ruta))
+                except prusaslicer.ErrorSlicer as error:
+                    nombre = f"«{os.path.basename(ruta)}»: " if len(rutas) > 1 else ""
+                    return prusaslicer.ErrorSlicer(f"{nombre}{error}")
+            return resultados
 
-        section.form.en_segundo_plano(tarea, lambda resultado: terminar(ruta, resultado))
+        section.form.en_segundo_plano(tarea, lambda resultado: terminar(rutas, resultado))
 
-    def terminar(ruta, resultado):
+    def terminar(rutas, resultado):
         if shiboken6.isValid(boton):
             boton.setEnabled(True)
             boton.setText(TEXTO_BOTON)
         if isinstance(resultado, Exception) or resultado is None:
             dialogos.error(section.form, "PrusaSlicer", str(resultado or "No se pudo leer el archivo."))
             return
+        if len(rutas) > 1 or bandejas.leer(section.form.vars['Bandejas'].get()):
+            importar_bandejas(section.form, rutas, resultado)
+            return
 
+        ruta, resultado = rutas[0], resultado[0]
         nuevos, avisos = {}, []
         if gramos_key and tiempo_key:
             nuevos[gramos_key] = resultado.gramos_texto
@@ -97,6 +111,69 @@ def boton_prusaslicer(section, gramos_key=None, tiempo_key=None, parametros=Fals
 
     boton.clicked.connect(lambda _marcado=False: importar())
     return boton
+
+
+def importar_bandejas(form, rutas, resultados):
+    """Una bandeja por archivo. Los parámetros salen del primero y se avisa si los demás no coinciden."""
+    anteriores = bandejas.leer(form.vars['Bandejas'].get())
+    if not anteriores and form.vars['Impresora_Num'].get().strip():
+        dialogos.aviso(form, "PrusaSlicer", "Esta boleta ya se puso a imprimir como una sola pieza.\n\nPara añadirle "
+                       "otra impresión, use «Dividir en bandejas…» en la Revisión.")
+        return
+    avisos = []
+    if not anteriores:
+        nuevos, avisos = _parametros(resultados[0])
+        avisos = _aplicar(form, nuevos) + avisos
+    avisos += _diferencias(form, rutas, resultados)
+    for ruta, resultado in zip(rutas, resultados):
+        if resultado.gramos_estimados:
+            avisos.append(f"«{os.path.basename(ruta)}»: el perfil no tiene densidad de filamento; los "
+                          f"{resultado.gramos_texto} g se estimaron con el volumen.")
+
+    nuevas = [bandejas.nueva(contenido=os.path.splitext(os.path.basename(ruta))[0], archivo=os.path.basename(ruta),
+                             gramos=resultado.gramos_texto, tiempo=resultado.tiempo_hhmm)
+              for ruta, resultado in zip(rutas, resultados)]
+    lista, actualizadas = bandejas.agregar(anteriores, nuevas)
+    form.vars['Bandejas'].set(bandejas.a_texto(lista))
+    avisos = [f"Se actualizó la bandeja de «{archivo}», que ya estaba." for archivo in actualizadas] + avisos
+
+    gramos, tiempo = bandejas.total_gramos(lista), bandejas.total_tiempo(lista)
+    totales = f": {gramos} g y {tiempo} h en total" if gramos and tiempo else ""
+    dialogos.info(form, "PrusaSlicer",
+                  f"La boleta tiene {len(lista)} bandejas{totales}.\n"
+                  "Puede cambiar el contenido de cada una en la Revisión."
+                  + ("\n\n" + "\n".join(f"• {aviso}" for aviso in avisos) if avisos else ""))
+
+
+def _diferencias(form, rutas, resultados):
+    """Avisos de los archivos cuyo material, resolución, relleno o impresora no son los de la boleta."""
+    avisos, tipos = [], set()
+    for ruta, resultado in zip(rutas, resultados):
+        propios, _avisos = _parametros(resultado)
+        if propios.get('Tipo_Impresora'):
+            tipos.add(propios['Tipo_Impresora'])
+        if propios.get('Material') != config.MATERIAL_OTRO:
+            propios.pop('Material_Otro_Detalle', None)
+        distintos = []
+        for clave, nombre in (('Material', "material"), ('Material_Otro_Detalle', "material"),
+                              ('Resolucion', "resolución"), ('Relleno', "relleno")):
+            actual = form.vars[clave].get().strip()
+            if propios.get(clave) and actual and propios[clave] != actual:
+                distintos.append(f"{nombre} {propios[clave]} (la boleta, {actual})")
+        if distintos:
+            avisos.append(f"⚠ «{os.path.basename(ruta)}» no coincide con la boleta: {', '.join(distintos)}. "
+                          "Si es correcto, haga otra boleta para ese archivo.")
+    tipo = form.vars['Tipo_Impresora']
+    pedido = tipo.get().strip()
+    if not config.USAR_TIPO_IMPRESORA or not tipos - {pedido} or pedido == config.TIPO_IMPRESORA_CUALQUIERA:
+        pass
+    elif not pedido and len(tipos) == 1:
+        tipo.set(tipos.pop())
+    else:
+        tipo.set(config.TIPO_IMPRESORA_CUALQUIERA)
+        avisos.append("Los archivos son para tipos de impresora distintos: se marcó «"
+                      f"{config.TIPO_IMPRESORA_CUALQUIERA}». Al iniciar cada bandeja, elija la que le corresponde.")
+    return avisos
 
 
 def _parametros(resultado):

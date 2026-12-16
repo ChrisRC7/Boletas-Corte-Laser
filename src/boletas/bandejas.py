@@ -106,15 +106,9 @@ def hhmm(minutos):
     return f"{minutos // 60}:{minutos % 60:02d}"
 
 
-def datos_faltantes(lista):
-    """['Bandeja 2: gramos', ...] de las bandejas sin gramos o sin tiempo."""
-    faltan = []
-    for n, bandeja in enumerate(lista, 1):
-        partes = [nombre for nombre, valor in (("gramos", gramos_de(bandeja)), ("tiempo", minutos_de(bandeja)))
-                  if valor is None]
-        if partes:
-            faltan.append(f"Bandeja {n}: {' y '.join(partes)}")
-    return faltan
+def sin_dato(lista, leer_dato):
+    """Números ('2, 3') de las bandejas a las que les falta `gramos_de` o `minutos_de`."""
+    return ', '.join(str(n) for n, bandeja in enumerate(lista, 1) if leer_dato(bandeja) is None)
 
 
 # --- Avance -------------------------------------------------------------------
