@@ -65,6 +65,17 @@ def mismo_servidor(url, otra):
         return False
 
 
+def direccion_valida(url):
+    """False si no puede ser la dirección de un servidor (sin equipo, un número suelto, puerto mal escrito)."""
+    try:
+        partes = urlsplit(normalizar_url(url))
+        equipo, _puerto = partes.hostname or "", partes.port
+    except ValueError:
+        return False
+    return (partes.scheme.lower() in ("http", "https") and bool(equipo) and not equipo.isdigit()
+            and not any(c.isspace() for c in equipo))
+
+
 # --- Primera conexión ---------------------------------------------------------------
 def _abrir(url, espera):
     partes = urlsplit(con_https(url))

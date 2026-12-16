@@ -605,6 +605,9 @@ registro de cada `/estado`; aislamiento en systemd; respaldos fuera de la Jetson
 - **Cuándo:** solo con `SinConexion` (red, tiempo agotado). Una clave mala (401), otro
   certificado u otra versión **no** activan la copia: se muestran como siempre. Ya sin
   conexión, la UI no vuelve a esperar a la red; solo `sincronizar()` la prueba en un hilo.
+- **Sin servidor ni copia** (primera vez, o dirección mal escrita): `ui/arranque.py` deja empezar con la
+  lista vacía, corregir la conexión o reintentar. Lo registrado antes de la primera conexión pasa a la
+  dirección nueva si se corrige (`RespaldoLocal.mudar`).
 - **Cifrado:** «la misma contraseña» (pedido de Chris) se entendió como la **clave del
   servidor**: de ella sale la llave (scrypt + AES-256-GCM). La contraseña de la
   configuración no sirve para esto porque la PC nunca la conoce; lo que ella protege

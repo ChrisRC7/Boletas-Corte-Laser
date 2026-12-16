@@ -72,6 +72,7 @@ class RepositorioRespaldado(RepositorioBase):
             if self._respaldo.tiene_copia:
                 self._motivo = str(error)
                 return
+            self._motivo = str(error)
             detalle = (f"Tampoco se puede usar la copia local: {self.aviso_respaldo}" if self.aviso_respaldo else
                        "Esta PC todavía no tiene una copia local: se crea sola la primera vez que se conecta.")
             raise SinConexion(f"{error}\n\n{detalle}") from None
@@ -84,6 +85,22 @@ class RepositorioRespaldado(RepositorioBase):
             except ErrorRespaldo as error:
                 self.aviso_respaldo = str(error)
         self._revisar_de_nuevo()
+
+    @property
+    def puede_empezar_sin_copia(self):
+        return self._respaldo.disponible and not self._respaldo.tiene_copia
+
+    def empezar_sin_copia(self):
+        """Sin servidor ni copia: se trabaja con la lista vacía y lo que se registre se envía al conectar."""
+        self._datos['boletas'] = []
+
+    def se_puede_mudar(self, url):
+        """True si lo pendiente puede enviarse a otra dirección (nunca se conectó con la de ahora)."""
+        return self._respaldo.se_puede_mudar(url)
+
+    def mudar(self, url):
+        with self._candado:
+            self._respaldo.mudar(url)
 
     def cerrar(self):
         """Se llama al cerrar la aplicación: suelta la copia local."""
