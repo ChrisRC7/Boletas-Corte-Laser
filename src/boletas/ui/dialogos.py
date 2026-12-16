@@ -87,7 +87,13 @@ def guardar_archivo(padre, titulo, nombre_inicial, tipos):
     return ruta
 
 
+def abrir_archivos(padre, titulo, tipos):
+    """Rutas de los archivos elegidos, uno o varios ([] si se canceló)."""
+    rutas, _filtro = QFileDialog.getOpenFileNames(padre, titulo, "", _filtros(tipos))
+    return rutas
+
+
 def abrir_archivo(padre, titulo, tipos):
-    """Ruta del archivo elegido (o "" si se canceló)."""
+    """Ruta del archivo elegido ("" si se canceló)."""
     ruta, _filtro = QFileDialog.getOpenFileName(padre, titulo, "", _filtros(tipos))
     return ruta

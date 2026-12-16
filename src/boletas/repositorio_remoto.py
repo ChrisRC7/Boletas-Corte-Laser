@@ -47,6 +47,7 @@ class RepositorioRemoto(RepositorioBase):
         self.tiene_semestres = False         # Ídem.
         self._tiene_apertura = False         # Ídem.
         self._tiene_autorizado = False       # Ídem.
+        self._tiene_bandejas = False         # Ídem.
 
     # --- Comunicación -------------------------------------------------------
     def _pedir(self, metodo, ruta, datos=None, parametros=None):
@@ -109,6 +110,7 @@ class RepositorioRemoto(RepositorioBase):
         self.tiene_semestres = bool(salud.get('semestres'))
         self._tiene_apertura = bool(salud.get('apertura'))
         self._tiene_autorizado = bool(salud.get('autorizado'))
+        self._tiene_bandejas = bool(salud.get('bandejas'))
 
     def all(self):
         self._ultima_lista = self._pedir('GET', protocolo.RUTA_BOLETAS)
@@ -155,8 +157,16 @@ class RepositorioRemoto(RepositorioBase):
                              "Actualice el servidor de la Jetson y vuelva a abrir la aplicación. Mientras tanto, "
                              "escriba la identificación junto al nombre y deje vacío su campo.")
 
+    def _exigir_bandejas(self, registro):
+        """Ídem con las bandejas: se perderían el detalle y el avance de cada una."""
+        if not self._tiene_bandejas and str(registro.get('Bandejas') or '').strip():
+            raise ErrorDatos("El servidor de boletas es de una versión anterior, que no guarda las bandejas. "
+                             "No se guardó la boleta.\n\n"
+                             "Actualice el servidor de la Jetson y vuelva a abrir la aplicación.")
+
     def add(self, record, semestre=None):
         self._exigir_autorizado(record)
+        self._exigir_bandejas(record)
         respuesta = self._pedir('POST', protocolo.RUTA_BOLETAS, datos=dict(record),
                                 parametros=self._del_semestre(semestre))
         record.update(respuesta.get('registro') or {})
@@ -164,6 +174,7 @@ class RepositorioRemoto(RepositorioBase):
 
     def update(self, boleta_id, form_data, semestre=None, huella=None):
         self._exigir_autorizado(form_data)
+        self._exigir_bandejas(form_data)
         parametros = self._del_semestre(semestre) or {}
         if huella:
             parametros['huella'] = huella

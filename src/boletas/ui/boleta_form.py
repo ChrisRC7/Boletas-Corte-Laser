@@ -332,7 +332,7 @@ class BoletaForm(Ventana):
         for indice in previas:
             if config.FASES[indice] in config.FASES_SIN_ORDEN:
                 continue
-            if self._campos_faltantes(indice):
+            if self.falta_para_avanzar(indice):
                 return indice
         return None
 
@@ -459,10 +459,15 @@ class BoletaForm(Ventana):
         if anterior is not None:
             self.set_current_phase(anterior)
 
-    def _validate_phase(self, phase_index):
-        """Valida los campos obligatorios y el formato de fecha/hora de una fase. True si está bien."""
+    def _validate_phase(self, phase_index, avanzar=True):
+        """Valida los campos obligatorios y el formato de fecha/hora de una fase. True si está bien.
+
+        `avanzar=False` (al guardar, en la fase más avanzada) no exige lo que
+        solo hace falta para pasar a la siguiente (`PhaseSection.falta_para_avanzar`).
+        """
         self._normalizar_fecha_hora(phase_index)
-        problemas = [f"Falta: {name}" for name in self._campos_faltantes(phase_index)]
+        faltan = self.falta_para_avanzar(phase_index) if avanzar else self._campos_faltantes(phase_index)
+        problemas = [f"Falta: {name}" for name in faltan]
         problemas += self._formatos_invalidos(phase_index)
         problemas += self.phases[phase_index].problemas()
         if problemas:
@@ -504,10 +509,19 @@ class BoletaForm(Ventana):
     def _campos_faltantes(self, phase_index):
         """Nombres legibles de los campos obligatorios vacíos de una fase."""
         return [
-            config.FIELD_NAMES.get(key, key)
+            self.phases[phase_index].nombre_campo(key)
             for key in catalogo.campos_obligatorios(phase_index)
             if key in self.vars and not str(self.vars[key].get()).strip()
         ]
+
+    def falta_para_avanzar(self, phase_index):
+        """Todo lo que falta en una fase para poder pasar a la siguiente (nombres legibles)."""
+        return self._campos_faltantes(phase_index) + self.phases[phase_index].falta_para_avanzar()
+
+    @property
+    def fase_maxima(self):
+        """Índice de la fase más avanzada a la que se llegó (sin contar la Cancelación)."""
+        return self._fase_maxima
 
     def _fase_alcanzada(self, boleta_data):
         """Fase más avanzada del avance normal (sin contar Cancelación) de una boleta guardada.
@@ -525,7 +539,7 @@ class BoletaForm(Ventana):
         if guardada in config.FASES:
             destino = config.FASES.index(guardada)
             if (not self._sin_orden(destino) and destino > alcanzada
-                    and all(not self._campos_faltantes(i) for i in range(destino))):
+                    and all(not self.falta_para_avanzar(i) for i in range(destino))):
                 alcanzada = destino
         return alcanzada
 
@@ -584,10 +598,10 @@ class BoletaForm(Ventana):
             return
         # La Recepción siempre debe estar completa (si no, se guardarían boletas
         # vacías); las demás fases, solo si ya tienen operador asignado.
+        iniciadas = [i for i in range(len(config.FASES)) if self.phases[i].is_started()]
+        alcanzada = max([self._fase_maxima] + [i for i in iniciadas if not self._sin_orden(i)])
         for i in range(len(config.FASES)):
-            operator_key = f'F{i + 1}_Operador'
-            iniciada = operator_key in self.vars and self.vars[operator_key].get().strip()
-            if (i == 0 or iniciada) and not self._validate_phase(i):
+            if (i == 0 or i in iniciadas) and not self._validate_phase(i, avanzar=i < alcanzada):
                 self.show_phase(i)
                 return
 

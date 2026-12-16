@@ -21,6 +21,9 @@ Contrato que puede implementar cada fase:
     on_collect(out)    -> añade datos específicos al diccionario a guardar (opcional)
     on_valores_externos(claves) -> reacciona a variables llenadas desde fuera,
                           p. ej. desde PrusaSlicer (opcional)
+    falta_para_avanzar() -> lo que falta para pasar a la fase siguiente pero no
+                          impide guardar (opcional)
+    nombre_campo(clave) -> cómo se llama un campo obligatorio vacío (opcional)
     problemas()        -> errores propios de la fase que impiden avanzar o
                           guardar (opcional)
 
@@ -29,12 +32,13 @@ El título y el color de la barra salen de config.FASES y theme.PHASE_COLORS.
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QCheckBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QPlainTextEdit, QVBoxLayout, QWidget)
+                               QPlainTextEdit, QRadioButton, QVBoxLayout, QWidget)
 
 from ... import config
 from ...fechas import normalizar_fecha, normalizar_hora
 from .. import dialogos, theme
 from ..componentes import boton, texto
+from ..duracion import CampoDuracion
 from ..enlaces import (GrupoOpciones, al_perder_foco, enlazar_casilla, enlazar_texto, enlazar_texto_largo,
                        restringir)
 from ..variables import Variable, VariableBool
@@ -49,9 +53,6 @@ ANCHO_ETIQUETA = 190  # Igual en todas las fases, para que los campos queden ali
 # valores a medio escribir.
 PATRON_FECHA = r"[\d/]{0,10}"                                      # dd/mm/aaaa
 PATRON_HORA = r"[\d:]{0,5}|\d{1,2}:\d{2}(\s?[aApP]\.?\s?[mM]?\.?|\s)"  # hh:mm am/pm (am/pm tras hh:mm)
-PATRON_DIAS = r"\d{0,2}"                                           # tiempo: días
-PATRON_HORAS = r"\d{0,3}"                                          # tiempo: horas (30 -> 1 d 6 h)
-PATRON_MINUTOS = r"\d{0,4}"                                        # tiempo: minutos (90 -> 1 h 30)
 PATRON_ENTERO = r"\d{0,4}"                                         # cantidades (copias)
 PATRON_DECIMAL = r"\d{0,6}([.,]\d{0,2})?"                          # gramos (12.5 o 12,5)
 PATRON_TELEFONO = r"[\d\s+()-]{0,20}"                              # dígitos, espacios, +, -, ()
@@ -142,6 +143,8 @@ class PhaseSection:
         self.form = form
         self.expanded = False
         self._next_grid_row = 0
+        self._campos_fecha = []      # Campos FECHA y HORA de la fase.
+        self._fecha_a_mano = False   # El operador escribió la fecha u hora (o pulsó «Ahora»).
 
     @property
     def vars(self):
@@ -187,6 +190,7 @@ class PhaseSection:
         columna.addWidget(self.body)
 
         self.build_widgets(self.body)
+        self._llenar_fecha_al_editar()
 
         operador = self.vars.get(f'F{self.index + 1}_Operador')
         if operador is not None:
@@ -196,6 +200,31 @@ class PhaseSection:
 
     def build_widgets(self, frame):
         raise NotImplementedError
+
+    # --- Fecha y hora automáticas -----------------------------------------------
+    def _llenar_fecha_al_editar(self):
+        """Cuando el operador cambia cualquier campo de la fase, pone la fecha y hora si están vacías.
+
+        Solo usa señales del operador: cargar una boleta o llenar datos desde
+        PrusaSlicer no pone la hora.
+        """
+        for campo in self.body.findChildren(QLineEdit):
+            if campo not in self._campos_fecha:
+                campo.textEdited.connect(lambda _texto: self.fecha_si_vacia())
+        for opcion in self.body.findChildren(QCheckBox) + self.body.findChildren(QRadioButton):
+            opcion.clicked.connect(lambda _marcada=False: self.fecha_si_vacia())
+        for cuadro in self.body.findChildren(QPlainTextEdit):
+            # QPlainTextEdit no distingue quién cambió el texto: si lo escribe el operador, tiene el foco.
+            cuadro.textChanged.connect(lambda c=cuadro: self.fecha_si_vacia() if c.hasFocus() else None)
+
+    def fecha_si_vacia(self):
+        """Pone la fecha y hora de ahora solo si las dos están vacías."""
+        claves = [f'F{self.index + 1}_{parte}' for parte in ('Fecha', 'Hora')]
+        if not any(self.vars[clave].get().strip() for clave in claves):
+            self.form.set_datetime(*claves)
+
+    def _marcar_fecha_a_mano(self):
+        self._fecha_a_mano = True
 
     def is_locked(self):
         """True si la fase todavía no se puede usar (está después de la actual)."""
@@ -207,7 +236,7 @@ class PhaseSection:
         elif self.is_locked():
             pendiente = self.form.primera_fase_incompleta(self.index)
             pendiente = config.FASES[pendiente if pendiente is not None else self.form.current_index()]
-            faltan = self.form._campos_faltantes(config.FASES.index(pendiente))
+            faltan = self.form.falta_para_avanzar(config.FASES.index(pendiente))
             dialogos.info(
                 self.form, "Fase bloqueada",
                 f"Primero complete la fase «{pendiente}».\n\nFaltan:\n"
@@ -229,9 +258,9 @@ class PhaseSection:
             self.refresh_header()
 
     def refresh_header(self):
-        """Actualiza la barra: flecha o candado, ✓ si tiene operador y marca de fase actual."""
+        """Actualiza la barra: flecha o candado, ✓ si tiene operador y no le falta nada, y marca de fase actual."""
         self.header.actualizar(self.title, abierta=self.expanded, bloqueada=self.is_locked(),
-                               completa=self.is_started(), actual=self.form.current_index() == self.index)
+                               completa=self.is_started() and not self.falta_para_avanzar(), actual=self.form.current_index() == self.index)
 
     def is_started(self):
         operador = self.vars.get(f'F{self.index + 1}_Operador')
@@ -246,6 +275,18 @@ class PhaseSection:
 
     def on_valores_externos(self, claves):
         """Se llama tras llenar `vars[clave]` desde fuera (p. ej. PrusaSlicer) para refrescar la fase."""
+
+    def falta_para_avanzar(self):
+        """Lo que falta para pasar a la fase siguiente (además de los obligatorios).
+
+        A diferencia de `problemas`, no impide guardar: p. ej. con varias bandejas
+        se puede guardar con unas impresas y otras pendientes.
+        """
+        return []
+
+    def nombre_campo(self, clave):
+        """Nombre legible de un campo obligatorio de la fase."""
+        return config.FIELD_NAMES.get(clave, clave)
 
     def problemas(self):
         """Errores propios de la fase (además de obligatorios y fecha/hora), como textos legibles."""
@@ -366,7 +407,11 @@ class PhaseSection:
         hora.setPlaceholderText("hh:mm am/pm")
         al_perder_foco(hora, lambda: self._normalizar(hora_key, normalizar_hora))
         celda.poner(hora)
+        for campo in (fecha, hora):
+            self._campos_fecha.append(campo)
+            campo.textEdited.connect(lambda _texto: self._marcar_fecha_a_mano())
         ahora = self.boton_fase("Ahora", lambda: self.form.set_datetime(fecha_key, hora_key))
+        ahora.clicked.connect(lambda _marcado=False: self._marcar_fecha_a_mano())
         ahora.setToolTip("Poner la fecha y la hora actuales")
         celda.poner(ahora)
 
@@ -378,89 +423,10 @@ class PhaseSection:
             self.vars[key].set(normalizado)
 
     def duration_field(self, row, col, key, text):
-        """Etiqueta + tres campos (días, horas y minutos) que se guardan juntos como "H:MM" en `vars[key]`.
-
-        Los días (como los muestra PrusaSlicer) solo son de la pantalla: 1 d 2 h 5 min se
-        guarda "26:05", igual que siempre, y un "26:05" guardado se muestra con su día.
-
-        Al teclear solo se aceptan números. Si alguno no es un número
-        (p. ej. un valor viejo ya guardado), `vars[key]` queda vacío (y la
-        validación de obligatorios lo marca). Los minutos de más se pasan a
-        horas (0 h 90 min -> "1:30"). Al salir del campo se reparten en la pantalla (30 h -> 1 d 6 h).
-        """
+        """Etiqueta + días, horas y minutos (ver `CampoDuracion`), guardados como "H:MM" en `vars[key]`."""
         self.label(row, col, text, "Días, horas y minutos")
-        celda = self.cell(row, col + 1, sticky="ew")
-        var = self.vars[key] = Variable()
-        dias, horas, minutos = Variable(), Variable(), Variable()
-        sincronizando = [False]
-
-        for parte, unidad, patron in ((dias, "d", PATRON_DIAS), (horas, "h", PATRON_HORAS),
-                                     (minutos, "min", PATRON_MINUTOS)):
-            campo = enlazar_texto(QLineEdit(), parte)
-            campo.setFixedWidth(48)
-            campo.setAlignment(Qt.AlignCenter)
-            celda.poner(self.restringir(campo, patron))
-            al_perder_foco(campo, lambda: repartir())
-            celda.poner(texto(unidad))
-
-        def desde_campos():
-            if sincronizando[0]:
-                return
-            partes = [parte.get().strip() for parte in (dias, horas, minutos)]
-            sincronizando[0] = True
-            try:
-                if not any(partes):
-                    var.set('')
-                elif all((parte or "0").isdigit() for parte in partes):
-                    d, h, m = (int(parte or 0) for parte in partes)
-                    total = (d * 24 + h) * 60 + m
-                    var.set(f"{total // 60}:{total % 60:02d}" if total else '')
-                else:
-                    var.set('')
-            finally:
-                sincronizando[0] = False
-
-        def desde_variable():
-            if sincronizando[0]:
-                return
-            sincronizando[0] = True
-            try:
-                partes = var.get().strip().split(":")
-                if len(partes) == 2 and all(parte.strip().isdigit() for parte in partes):
-                    total = int(partes[0]) * 60 + int(partes[1])
-                    d, h, m = total // 1440, total % 1440 // 60, total % 60
-                    dias.set(str(d) if d else '')
-                    horas.set(str(h))
-                    minutos.set(f"{m:02d}")
-                elif len(partes) == 2:
-                    dias.set('')
-                    horas.set(partes[0].strip())
-                    minutos.set(partes[1].strip())
-                else:
-                    dias.set('')
-                    horas.set(var.get().strip())
-                    minutos.set('')
-            finally:
-                sincronizando[0] = False
-
-        def repartir():
-            # Solo si sobran horas o minutos: no se toca lo que se está escribiendo en los demás campos.
-            h, m = horas.get().strip(), minutos.get().strip()
-            if not var.get() or not (h or "0").isdigit() or not (m or "0").isdigit():
-                return  # Vacío, o un valor viejo que no es un número.
-            if int(h or 0) < 24 and int(m or 0) < 60:
-                return
-            desde_variable()
-            if not m:
-                sincronizando[0] = True
-                minutos.set('')  # Seguía sin escribirse.
-                sincronizando[0] = False
-
-        dias.observar(desde_campos)
-        horas.observar(desde_campos)
-        minutos.observar(desde_campos)
-        var.observar(desde_variable)
-        return celda
+        self.vars[key] = Variable()
+        return self.poner(CampoDuracion(self.vars[key]), row, col + 1)
 
     def text_area(self, row, key, text, hint=None, height=110):
         """Etiqueta + cuadro de texto multilínea que ocupa el resto de la fila.

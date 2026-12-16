@@ -376,6 +376,11 @@ class BoletaRepository(RepositorioBase):
                 if all(self._como_texto(fila[c]) == self._como_texto(form_data[c]) for c in claves):
                     return True
                 raise BoletaCambiada("Otra PC cambió esta boleta mientras estaba abierta aquí.")
+            if 'Bandejas' not in form_data and self._como_texto(fila['Bandejas']).strip():
+                # Una app anterior multiplicaría el precio por las copias, que ya están en las bandejas.
+                raise ErrorDatos("Esta boleta se imprime en varias bandejas y esta versión de la aplicación no las "
+                                 "conoce. No se guardó nada: actualice la aplicación en esta PC "
+                                 "(⚙ Configuración → Buscar actualizaciones…).")
             cursor = conexion.execute(
                 f"UPDATE {TABLA} SET {', '.join(f'{_q(c)} = ?' for c in claves)} WHERE {_q(ID)} = ?",
                 [self._como_texto(form_data[c]) for c in claves] + [int(boleta_id)])
