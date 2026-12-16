@@ -61,7 +61,9 @@ en la esquina derecha (Guardar cambios, Guardar configuración, Imprimir orden,
 Abrir boleta). La acción principal se ve atenuada mientras no se puede usar.
 Las ventanas abren con un tamaño que cabe en la pantalla (también en laptops
 de 768 px de alto) y, si una tabla no cabe a lo ancho, aparece una barra para
-desplazarse a las columnas de la derecha.
+desplazarse a las columnas de la derecha. La ventana de la **boleta** siempre
+ocupa toda la pantalla (sin tapar la barra de tareas): se puede minimizar o
+cambiar a otra ventana, pero no reducir.
 
 ---
 

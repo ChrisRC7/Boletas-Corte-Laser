@@ -56,6 +56,8 @@ DURACION_DESPLAZAMIENTO_MS = 260
 class BoletaForm(Ventana):
     """Ventana para crear o editar una boleta."""
 
+    siempre_maximizada = True
+
     def __init__(self, parent_app, boleta_id=None, copiar_de=None, apertura=None, solo_lectura=False):
         """`copiar_de`: ID de una boleta cuya Recepción se copia en esta (nueva).
 

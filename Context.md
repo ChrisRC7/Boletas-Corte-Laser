@@ -327,6 +327,8 @@ desde el campo Nombre y reemplazo de datos al cambiar de persona.
   pantalla (en 1366×768 el formulario abre a 678 px de alto en vez de 860) y
   las tablas anchas (orden, historial) muestran una barra horizontal solo
   cuando no caben. Revisado con capturas de cada ventana a su tamaño mínimo.
+- La boleta va siempre maximizada (`Ventana.siempre_maximizada`). No quitarle el
+  botón de maximizar: sin él, Windows la extiende sobre la barra de tareas.
 
 ## Interfaz en PySide6 / Qt (2026-12-01)
 

@@ -7,7 +7,7 @@ Así todas las ventanas se ven y se ordenan igual:
 - un tamaño inicial que nunca es mayor que la pantalla (laptops de 768 px).
 """
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QEvent, Qt, QTimer
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
@@ -40,9 +40,15 @@ class Ventana(QWidget):
     (p. ej. dos boletas) y cambiar entre ellas. `Ventana.abiertas` las guarda
     mientras existen; `cerrar_todas()` se usa al cerrar la principal. El
     contenido va en `self.layout_principal` (vertical, sin márgenes).
+
+    Con `siempre_maximizada = True` (atributo de la subclase) ocupa toda la
+    pantalla menos la barra de tareas y no se puede reducir, solo minimizar.
+    Conserva el botón de restaurar (que no la reduce): sin él, Windows maximiza
+    la ventana tapando también la barra de tareas.
     """
 
     abiertas = set()
+    siempre_maximizada = False
 
     def __init__(self, padre, titulo, ancho, alto, min_ancho, min_alto):
         super().__init__(None, Qt.Window)
@@ -58,9 +64,22 @@ class Ventana(QWidget):
 
     def mostrar(self):
         """Muestra la ventana al frente (en Windows, una ventana nueva puede quedar detrás)."""
-        self.show()
+        if self.siempre_maximizada:
+            self.showMaximized()
+        else:
+            self.show()
         self.raise_()
         self.activateWindow()
+
+    def changeEvent(self, evento):
+        super().changeEvent(evento)
+        if self.siempre_maximizada and evento.type() == QEvent.WindowStateChange:
+            QTimer.singleShot(0, self, self._volver_a_maximizar)
+
+    def _volver_a_maximizar(self):
+        """Si se restauró (con su botón, arrastrando el título...), vuelve a ocupar la pantalla."""
+        if self.isVisible() and not self.isMaximized() and not self.isMinimized():
+            self.showMaximized()
 
     @classmethod
     def cerrar_todas(cls):
