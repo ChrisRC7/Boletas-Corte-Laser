@@ -67,8 +67,9 @@ _Última revisión: 2026-12-15._
   (`FASES_SIN_ORDEN`) solo exige la Recepción y **no desbloquea nada**: estando
   en ella las demás fases siguen bloqueadas, «Anterior» vuelve a la fase más
   avanzada alcanzada (`_fase_maxima`) y «Siguiente» termina en la Entrega. Al guardar, `Fase Actual` =
-  máx(fase más avanzada alcanzada, fase detectada por operadores), así volver
-  atrás no retrocede la boleta. Al abrir se respeta la `Fase Actual` guardada
+  máx(fase más avanzada alcanzada, fase detectada por operadores, Cancelación si es
+  la actual): volver atrás no retrocede la boleta, salvo que las fases que se dejan
+  no tengan operador (`_descartar_fases_sin_empezar`). Al abrir se respeta la `Fase Actual` guardada
   si las fases previas están completas.
 - Tiempo de impresión (Revisión): tres campos (días/horas/minutos) que se guardan
   juntos en `Tiempo_Impresion_HHMM` como `H:MM` (`PhaseSection.duration_field`).
