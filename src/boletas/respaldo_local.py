@@ -11,14 +11,16 @@
 Solo guarda y recupera: qué hacer con esos datos lo deciden
 `repositorio_respaldado.py` y `sincronizacion.py`.
 
-- Hay un archivo por servidor (`respaldo_local-<resumen de la dirección>.dat`, en la carpeta
-  de la aplicación): lo pendiente de un servidor nunca se envía a otro.
+- Hay un archivo por servidor (`respaldo_local-<resumen de la dirección>.dat`, en la
+  subcarpeta `config.CARPETA_RESPALDO`): lo pendiente de un servidor nunca se envía a otro.
+  Las copias que versiones anteriores dejaban junto a la aplicación se mueven ahí al abrir.
 - Se escribe en un temporal y se reemplaza: si se va la luz queda la copia anterior.
-- Mientras la aplicación está abierta tiene el archivo `.lock` bloqueado: una
-  segunda ventana de la aplicación no puede pisar los cambios pendientes.
+- Mientras la aplicación está abierta tiene el archivo `.lock` bloqueado (`bloqueo.py`): una
+  segunda ventana no puede pisar los cambios pendientes. Al cerrar se borra.
 """
 
 import copy
+import glob
 import hashlib
 import json
 import os
@@ -27,9 +29,13 @@ from datetime import datetime
 from urllib.parse import urlsplit
 
 from . import config
+from .bloqueo import Bloqueo, EnUso, borrar_sueltos
 from .cifrado import Cofre, ErrorCifrado
 from .conexion_segura import con_https
 from .repositorio_base import ID, ErrorDatos
+
+_PATRON = "respaldo_local-*"
+_EN_USO = "La aplicación ya está abierta en otra ventana, que es la que usa la copia local."
 
 _VACIO = {
     'momento': None,        # Última vez que se comprobó con el servidor (ISO).
@@ -47,11 +53,11 @@ class ErrorRespaldo(ErrorDatos):
 
 class RespaldoLocal:
 
-    def __init__(self, url, clave, carpeta=""):
-        self._carpeta = carpeta
+    def __init__(self, url, clave, carpeta=None):
+        self._carpeta = config.CARPETA_RESPALDO if carpeta is None else carpeta
         self.ruta = self._ruta_de(url)
         self._cofre = Cofre(clave)
-        self._bloqueo = None
+        self._bloqueo = Bloqueo(self.ruta)
         self._escrito = 0.0       # Momento (monotonic) de la última escritura.
         self._cerrado = False
         self.disponible = False   # False = otra ventana la usa, o no se pudo leer.
@@ -67,6 +73,8 @@ class RespaldoLocal:
     def abrir(self):
         """Bloquea y lee la copia. Lanza `ErrorRespaldo` si no se puede usar."""
         self._bloquear()
+        self._traer_anteriores()
+        borrar_sueltos(os.path.join(self._carpeta, _PATRON))
         try:
             with open(self.ruta, "rb") as archivo:
                 contenido = archivo.read()
@@ -95,31 +103,42 @@ class RespaldoLocal:
         return destino
 
     def _bloquear(self):
-        if self._bloqueo is not None:
-            return
         try:
-            archivo = open(self.ruta + ".lock", "a+b")
+            os.makedirs(self._carpeta or ".", exist_ok=True)
+            self._bloqueo.tomar()
+        except EnUso:
+            raise ErrorRespaldo(_EN_USO) from None
         except OSError as error:
             raise ErrorRespaldo(f"No se puede guardar la copia local en esta carpeta: {error}") from None
-        try:
-            if os.name == "nt":
-                import msvcrt
-                archivo.seek(0)
-                msvcrt.locking(archivo.fileno(), msvcrt.LK_NBLCK, 1)
-            else:
-                import fcntl
-                fcntl.flock(archivo, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            archivo.close()
-            raise ErrorRespaldo("La aplicación ya está abierta en otra ventana, que es la que usa la copia "
-                                "local.") from None
-        self._bloqueo = archivo
+
+    def _traer_anteriores(self):
+        """Pasa a la carpeta las copias que las versiones anteriores dejaban junto a la aplicación.
+
+        Nunca reemplaza una copia que ya esté en la carpeta. Si la de este servidor no se puede
+        traer lanza `ErrorRespaldo`: empezar otra dejaría olvidados sus cambios sin enviar.
+        """
+        origen = os.path.dirname(os.path.normpath(self._carpeta))
+        if not self._carpeta:
+            return
+        for anterior in glob.glob(os.path.join(origen, _PATRON)):
+            destino = os.path.join(self._carpeta, os.path.basename(anterior))
+            if anterior.endswith((".lock", ".tmp")) or os.path.exists(destino):
+                continue
+            bloqueo = Bloqueo(anterior)  # Puede tenerla abierta una ventana de la versión anterior.
+            try:
+                bloqueo.tomar()
+                os.replace(anterior, destino)
+            except (EnUso, OSError) as error:
+                if os.path.basename(destino) == os.path.basename(self.ruta):
+                    raise ErrorRespaldo(_EN_USO if isinstance(error, EnUso) else
+                                        f"No se pudo mover la copia local '{anterior}': {error}") from None
+            finally:
+                bloqueo.soltar()
+        borrar_sueltos(os.path.join(origen, _PATRON))
 
     def cerrar(self):
-        """Suelta el bloqueo (el sistema también lo hace al terminar el programa)."""
-        if self._bloqueo is not None:
-            self._bloqueo.close()
-            self._bloqueo = None
+        """Suelta el bloqueo y borra su archivo (si el programa termina mal, lo suelta el sistema)."""
+        self._bloqueo.soltar()
         self._cerrado, self.disponible = True, False
 
     # --- Guardar --------------------------------------------------------------

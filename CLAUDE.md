@@ -97,6 +97,7 @@ src/boletas/repositorio_base.py → RepositorioBase (interfaz común) + consulta
 src/boletas/repositorio_remoto.py → RepositorioRemoto: misma interfaz vía HTTP al servidor de la Jetson (urllib)
 src/boletas/repositorio_respaldado.py → RepositorioRespaldado: remoto + copia local; sin conexión lee de la copia y anota lo pendiente
 src/boletas/respaldo_local.py → RespaldoLocal: archivo cifrado por servidor (lo último leído + altas/cambios por enviar), con bloqueo
+src/boletas/bloqueo.py      → Bloqueo: archivo `.lock` de la copia local (una sola ventana la usa); se borra al soltarlo
 src/boletas/cifrado.py      → Cofre: AES-256-GCM con la clave del servidor (`cryptography`; solo en las PCs, nunca en la Jetson)
 src/boletas/envio_pendientes.py → EnvioPendientes: envía lo hecho sin conexión, sin duplicar ni pisar
 src/boletas/sincronizacion.py → reglas puras: fusión de tres vías, altas ya enviadas, nombres con el número definitivo

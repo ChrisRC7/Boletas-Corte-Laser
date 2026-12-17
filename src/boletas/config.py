@@ -41,6 +41,8 @@ SEGUNDOS_ACTUALIZACION = 10
 # Copia local para trabajar sin conexión (`respaldo_local.py`): se guarda cada vez que cambian los
 # datos y, aunque no cambien, al menos cada tantos segundos (para que su hora esté al día).
 SEGUNDOS_RESPALDO = 300
+# Subcarpeta (junto a `configuracion.json`) donde se guardan esas copias.
+CARPETA_RESPALDO = "respaldo"
 # Segundos que se espera al servidor al arrancar o al revisar si volvió, si ya hay copia local.
 SERVIDOR_TIMEOUT_REVISION = 5
 # Primer número de las boletas creadas sin conexión. Es provisional y, a propósito, imposible de
