@@ -23,8 +23,6 @@ Contrato que puede implementar cada fase:
                           p. ej. desde PrusaSlicer (opcional)
     falta_para_avanzar() -> lo que falta para pasar a la fase siguiente pero no
                           impide guardar (opcional)
-    admite_vacia()     -> True si se puede guardar en esta fase aunque esté
-                          vacía (opcional)
     se_puede_borrar()  -> False si lo registrado en la fase no se debe borrar
                           (opcional)
     nombre_campo(clave) -> cómo se llama un campo obligatorio vacío (opcional)
@@ -288,14 +286,6 @@ class PhaseSection:
         se puede guardar con unas impresas y otras pendientes.
         """
         return []
-
-    def admite_vacia(self):
-        """True si la boleta puede quedar en esta fase sin nada escrito (p. ej. espera reimprimirse)."""
-        return False
-
-    def en_espera(self):
-        """True si la fase está sin empezar y se puede guardar así."""
-        return False
 
     def se_puede_borrar(self):
         """True si se puede vaciar la fase para dejar la boleta en la anterior."""

@@ -104,8 +104,9 @@ cambiar a otra ventana, pero no reducir.
   (`001`, `061`, `1000`).
 - **Semestres** (ver [🎓 Semestres](#-semestres)): guardar las boletas con un
   nombre, empezar de cero y consultar o exportar las anteriores.
-- **↩ Regresar a Impresión** (en el Despegado y la Entrega): devuelve la pieza
-  a la Impresión para volver a imprimirla. Hay que elegir el **motivo** de una lista
+- **↩ Volver a imprimir** (en el Despegado y la Entrega): devuelve la boleta
+  a **Revisión y Preparación**, en espera de volver a imprimirse (así no aparece en
+  Impresión mientras nada se imprime). Hay que elegir el **motivo** de una lista
   (editable en ⚙ Configuración → Opciones; con «Otro» se escribe) e indicar el
   operador; se puede añadir un detalle. El estudiante ve el motivo en el portal. El intento anterior (impresora, operador, fecha, filamento,
   gramos, tiempo y datos del despegado/entrega) queda archivado en la boleta
@@ -161,7 +162,8 @@ cambiar a otra ventana, pero no reducir.
   - En la Impresión cada bandeja se inicia (impresora, operador y hora) y se marca
     impresa por separado. Se puede guardar a medias; al Despegado solo se pasa con
     todas impresas. Si falla una, se vuelve a imprimir solo esa (Más ▾).
-  - «↩ Regresar a Impresión» pregunta qué bandejas repetir. En el orden de impresión
+  - «↩ Volver a imprimir» pregunta qué bandejas repetir; la boleta
+    sigue en Impresión si queda alguna iniciada. En el orden de impresión
     cada bandeja pendiente es un trabajo aparte, y el portal muestra cuántas van.
   - **Actualice primero el servidor de la Jetson y luego todas las PCs**: una
     aplicación anterior no puede guardar cambios en una boleta con bandejas.
@@ -251,9 +253,8 @@ gramos/tiempo aparecen en "Sin programar".
 - **No se puede guardar con la fase actual incompleta.** Al intentarlo, la app dice
   qué falta y ofrece **Borrar la fase y guardar** (la boleta queda en la fase
   anterior) o **Seguir completando**. Los fallos y reimpresiones nunca se borran, y
-  una Impresión con bandejas ya iniciadas solo se puede completar. Se exceptúa la pieza regresada a
-  Impresión, que se guarda en espera de reimprimirse; con varias bandejas basta
-  haber iniciado una.
+  una Impresión con bandejas ya iniciadas solo se puede completar. Con varias
+  bandejas basta haber iniciado una para guardar en Impresión.
 - El **tiempo de impresión** se escribe en tres campos (días, horas y minutos) y se
   guarda como `H:MM` (1 d 2 h 5 min = `26:05`). Esos campos solo aceptan números.
 - Los campos de **fecha** y **hora** de todas las fases solo aceptan números y
@@ -532,7 +533,7 @@ Boletas Corte Laser/
     │       ├── colores_por_material.py # Colores por material en secciones plegables (Configuración)
     │       ├── importar_slicer.py # Botón «Desde PrusaSlicer…» (Recepción → también Revisión)
     │       ├── enviar_correo.py # Botones «✉ …» que abren los correos en Outlook (Impresión, Despegado)
-    │       ├── regresar_impresion.py # Botón «↩ Regresar a Impresión» (Despegado, Entrega)
+    │       ├── regresar_impresion.py # Botón «↩ Volver a imprimir» (Despegado, Entrega)
     │       ├── historial_window.py # Ventana «Historial y demanda» (dos pestañas)
     │       ├── actualizar.py  # Botón «Buscar actualizaciones…» de la Configuración
     │       └── phases/        # Una fase por archivo (cada sección es independiente)

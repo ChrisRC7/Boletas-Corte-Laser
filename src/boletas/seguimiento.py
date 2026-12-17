@@ -18,6 +18,7 @@ terminarla, salvo en la Impresión, donde marcan el **inicio** de la impresión)
     Recepción                   -> Recibida (sigue la revisión)
     Revisión sin operador       -> En revisión
     Revisión con operador       -> Revisada (costo calculado; sigue la impresión)
+      con reimpresiones         -> En cola de impresión (espera volver a imprimirse)
     Impresión sin impresora     -> En cola de impresión
     Impresión con impresora     -> Imprimiendo (con fin estimado)
       con bandejas              -> En cola / Imprimiendo / Impresión terminada, según cómo vayan todas
@@ -159,6 +160,8 @@ def _estado(registro, fase):
     registrada = bool(_operador(registro, fase))
     if fase == RECEPCION:
         return RECIBIDA, REVISION
+    if fase == REVISION and registrada and reimpresion.leer(registro.get('Reimpresiones')):
+        return EN_COLA, IMPRESION  # Ya se imprimió y espera volver a imprimirse.
     if fase == REVISION:
         return (REVISADA, IMPRESION) if registrada else (EN_REVISION, REVISION)
     lista = bandejas.de(registro)

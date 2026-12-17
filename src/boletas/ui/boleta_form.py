@@ -21,8 +21,7 @@ Reglas de navegación:
   La excepción es una fase sin operador: al volver atrás se deja de contar.
 - No se puede guardar si la fase que quedaría como `Fase Actual` está incompleta:
   se completa o se borra lo escrito en ella y la boleta queda en la anterior (la
-  app lo ofrece al guardar). Solo se admite vacía la Impresión de una pieza que
-  espera reimprimirse (`PhaseSection.en_espera`).
+  app lo ofrece al guardar).
 
 Número de una boleta nueva: se reserva en cuanto se abre la ventana
 (`repo.abrir_boleta`), así dos PCs que crean boletas a la vez ya tienen números
@@ -435,7 +434,7 @@ class BoletaForm(Ventana):
         """
         while self._fase_maxima > index:
             fase = self.phases[self._fase_maxima]
-            if fase.is_started() or fase.en_espera():
+            if fase.is_started():
                 break
             self._fase_maxima -= 1
 
@@ -638,14 +637,13 @@ class BoletaForm(Ventana):
             self._validate_phase(index, avanzar=False)  # Solo queda completarla.
             return False
         problemas = self._problemas_fase(index, avanzar=False)
-        # Una pieza que espera reimprimirse sigue en la Impresión, vacía.
-        destino = index if fase.admite_vacia() else self._fase_anterior(index)
+        destino = self._fase_anterior(index)
         eleccion = dialogos.elegir(
             self, "Fase incompleta",
             f"La fase «{config.FASES[index]}» está incompleta y la boleta no se puede guardar así:\n\n"
             + "\n".join(f"• {problema}" for problema in problemas)
             + "\n\nPuede seguir completándola, o borrar lo escrito en esa fase y dejar la boleta en "
-            + (f"«{config.FASES[destino]}»." if destino != index else "espera de reimprimirse."),
+            + f"«{config.FASES[destino]}».",
             ["Borrar la fase y guardar", "Seguir completando"])
         if eleccion != 0:
             return False
@@ -665,7 +663,7 @@ class BoletaForm(Ventana):
         alcanzada = max([self._fase_maxima] + [i for i in iniciadas if not self._sin_orden(i)])
         for i in range(len(config.FASES)):
             if i == destino:
-                if self.phases[i].en_espera() or not self._problemas_fase(i, avanzar=False):
+                if not self._problemas_fase(i, avanzar=False):
                     continue
                 self.show_phase(i)
                 if self._resolver_fase_incompleta(i):

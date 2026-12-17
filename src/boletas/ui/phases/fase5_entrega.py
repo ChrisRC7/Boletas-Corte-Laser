@@ -1,6 +1,6 @@
 """Fase 5: Entrega de Piezas.
 
-«↩ Regresar a Impresión» devuelve la pieza a la Impresión con un motivo
+«↩ Volver a imprimir» devuelve la boleta a la Revisión con un motivo
 (p. ej. si el usuario la rechaza).
 """
 

@@ -235,12 +235,15 @@ REQUIRED_FIELDS = {
 }
 
 
-# --- Regresar a Impresión (reimpresión) -------------------------------------
+# --- Volver a imprimir (reimpresión) -------------------------------------
 # Desde estas fases se puede devolver la pieza a la Impresión (escribiendo el
 # motivo). El intento anterior se archiva en la columna `Reimpresiones` (JSON)
 # y luego se vacían estos campos para registrar la impresión nueva. Los fallos,
 # las notas y la confirmación del usuario se conservan.
 FASE_REIMPRESION = "3. Impresión"
+# Donde queda la boleta mientras espera volver a imprimirse: una fase completa, para
+# que no aparezca en la Impresión sin que nada se esté imprimiendo.
+FASE_TRAS_REIMPRESION = "2. Revisión y Preparación"
 FASES_PUEDEN_REIMPRIMIR = ["4. Despegado de Piezas", "5. Entrega de Piezas"]
 # Motivos que se ofrecen al reimprimir (editables). El estudiante los ve en el portal.
 # `MOTIVO_OTRO` siempre se ofrece al final y pide escribir el motivo.

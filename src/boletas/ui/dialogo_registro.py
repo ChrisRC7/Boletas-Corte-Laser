@@ -1,6 +1,6 @@
 """Diálogo «operador + texto» para registros que no se pueden eliminar.
 
-Lo usan «+ Registrar fallo» (Impresión) y «↩ Regresar a Impresión»
+Lo usan «+ Registrar fallo» (Impresión) y «↩ Volver a imprimir»
 (Despegado y Entrega): piden quién lo registra y una descripción o motivo,
 ambos obligatorios. Con `opciones` (reimpresiones) el motivo se elige de una
 lista y el texto es un detalle opcional, salvo con «Otro».
