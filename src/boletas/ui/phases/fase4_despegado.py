@@ -5,7 +5,7 @@ está lista para retirar y marca la casilla de notificación de finalización.
 La casilla «Verificar la cantidad de piezas» recuerda contar que se
 imprimieron la original y todas las copias pedidas en la Recepción (o, si la
 boleta tiene bandejas, las piezas de todas ellas).
-«↩ Regresar a Impresión» devuelve la pieza a la Impresión con un motivo.
+«↩ Volver a imprimir» devuelve la boleta a la Revisión con un motivo.
 """
 
 from ... import bandejas, correos

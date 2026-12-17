@@ -1,4 +1,4 @@
-"""Botón «↩ Regresar a Impresión» (Despegado y Entrega).
+"""Botón «↩ Volver a imprimir» (Despegado y Entrega).
 
 Abre un diálogo que pide el operador y el **motivo** (obligatorio: uno de
 `config.MOTIVOS_REIMPRESION`, con un detalle opcional, u «Otro») y, al
@@ -7,10 +7,13 @@ confirmar:
 1. Archiva el intento actual en la lista de reimpresiones de la fase de
    Impresión (`reimpresion.nueva_entrada`).
 2. Vacía los campos del intento anterior (`reimpresion.valores_vacios`).
-3. Regresa la boleta a la Impresión (`BoletaForm.regresar_a_fase`).
+3. Regresa la boleta a `config.FASE_TRAS_REIMPRESION` (`BoletaForm.regresar_a_fase`):
+   queda como una pieza revisada que espera impresora. Al volver a ponerla a
+   imprimir se pasa a la Impresión como siempre.
 
 Si la boleta tiene bandejas, se elige cuáles repetir: solo esas quedan
-pendientes y las demás conservan su impresora y su estado
+pendientes y las demás conservan su impresora y su estado; la boleta sigue en la
+Impresión si queda alguna iniciada
 (`reimprimir_bandejas`). La fase de Impresión usa lo mismo cuando falla una.
 
 Todo queda en el formulario: se guarda con «Guardar Cambios» (si se cierra sin
@@ -24,7 +27,7 @@ from . import dialogos, theme
 from .componentes import boton, texto
 from .dialogo_registro import pedir_registro
 
-TEXTO_BOTON = "↩  Regresar a Impresión"
+TEXTO_BOTON = "↩  Volver a imprimir"
 
 
 def fila_regresar_impresion(section):
@@ -51,12 +54,12 @@ def _poner_valores(form, valores):
 
 
 def aplicar_reimpresion(form, motivo, operador, fase_origen):
-    """Archiva el intento actual, vacía sus campos y regresa la boleta a la Impresión."""
+    """Archiva el intento actual, vacía sus campos y regresa la boleta a la Revisión."""
     datos = {clave: var.get() for clave, var in form.vars.items()}
     entrada = reimpresion.nueva_entrada(datos, motivo, operador, fase_origen)
     _fase_impresion(form).agregar_reimpresion(entrada)
     _poner_valores(form, reimpresion.valores_vacios())
-    form.regresar_a_fase(config.FASES.index(config.FASE_REIMPRESION))
+    form.regresar_a_fase(config.FASES.index(config.FASE_TRAS_REIMPRESION))
 
 
 def reimprimir_bandejas(form, numeros, motivo, operador, fase_origen):
@@ -71,7 +74,7 @@ def reimprimir_bandejas(form, numeros, motivo, operador, fase_origen):
     # Los datos de la Impresión salen de las bandejas que siguen iniciadas; si no queda ninguna, se vacían.
     quedan = bandejas.resumen_impresion(lista)
     _poner_valores(form, dict(reimpresion.valores_vacios(conservar_impresion=quedan is not None), **(quedan or {})))
-    destino = config.FASES.index(config.FASE_REIMPRESION)
+    destino = config.FASES.index(config.FASE_REIMPRESION if quedan else config.FASE_TRAS_REIMPRESION)
     if form.fase_maxima > destino:
         form.regresar_a_fase(destino)
 
@@ -98,7 +101,7 @@ def _selector_bandejas(lista):
 
 
 def pedir_reimpresion(section, numero=None):
-    """Pide el motivo y regresa la pieza a la Impresión. `numero`: la bandeja, si ya se sabe cuál."""
+    """Pide el motivo y deja la pieza lista para volver a imprimirse. `numero`: la bandeja, si ya se sabe cuál."""
     form = section.form
     fase_origen = config.FASES[section.index]
     lista = bandejas.leer(form.vars['Bandejas'].get())
@@ -113,13 +116,13 @@ def pedir_reimpresion(section, numero=None):
 
         extra = (zona, falta)
 
-    titulo = f"Volver a imprimir la bandeja {numero}" if numero else "Regresar a Impresión"
+    titulo = f"Volver a imprimir la bandeja {numero}" if numero else "Volver a imprimir"
     operador_actual = form.vars.get(f'F{section.index + 1}_Operador')
     registro = pedir_registro(
         form, titulo, operador_actual.get().strip() if operador_actual else '',
         "Motivo de la reimpresión", "Queda guardado en la boleta y en el historial; no se puede eliminar.\n"
         "El estudiante lo ve en el portal.",
-        "Volver a imprimir" if numero else "Regresar a Impresión", "peligro",
+        "Volver a imprimir", "peligro",
         falta_texto="Escriba el motivo de la reimpresión.", falta_operador="Indique el operador.",
         opciones=config.MOTIVOS_REIMPRESION, extra=extra)
     if registro is None:
@@ -133,7 +136,10 @@ def pedir_reimpresion(section, numero=None):
         mensaje = f"{cuales} de volver a imprimirse y el intento anterior quedó en el historial."
     else:
         aplicar_reimpresion(form, motivo, operador, fase_origen)
-        mensaje = "La pieza regresó a la Impresión y el intento anterior quedó en el historial."
+        mensaje = "El intento anterior y el motivo quedaron en el historial."
+    if config.FASES.index(config.FASE_TRAS_REIMPRESION) == form.fase_maxima:
+        mensaje += (f"\n\nLa boleta regresó a «{config.FASE_TRAS_REIMPRESION}». Cuando la ponga a imprimir, "
+                    "pase a la Impresión y llene los datos.")
     dialogos.info(form, titulo, f"{mensaje}\n\nPulse «Guardar cambios» para confirmarlo.")
 
 

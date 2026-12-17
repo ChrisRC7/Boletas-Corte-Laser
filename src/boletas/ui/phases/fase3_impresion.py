@@ -25,7 +25,7 @@ descripción, fecha, hora y operador (`{"descripcion", "fecha", "hora",
 se siguen mostrando.
 
 Las **reimpresiones** (pieza devuelta desde el Despegado o la Entrega con el
-botón «↩ Regresar a Impresión», ver `ui/regresar_impresion.py`) se muestran
+botón «↩ Volver a imprimir», ver `ui/regresar_impresion.py`) se muestran
 aquí en una lista de solo lectura y se guardan como JSON en la columna
 `Reimpresiones` (ver `reimpresion.py`). Tampoco se pueden eliminar.
 """
@@ -169,6 +169,13 @@ class Phase3Impresion(PhaseSection):
             return []
         return [f"Terminar de imprimir todas las bandejas ({bandejas.texto_avance(lista)})"]
 
+    def se_puede_borrar(self):
+        """Con bandejas ya iniciadas no: se perdería el registro de lo impreso.
+
+        Los fallos y las reimpresiones no son campos de la fase: se conservan siempre.
+        """
+        return all(b["estado"] == bandejas.PENDIENTE for b in self._bandejas())
+
     def nombre_campo(self, clave):
         if clave == 'Impresora_Num' and self._bandejas():
             return "Iniciar al menos una bandeja"
@@ -247,7 +254,7 @@ class Phase3Impresion(PhaseSection):
 
     # --- Reimpresiones --------------------------------------------------------
     def agregar_reimpresion(self, entrada):
-        """Archiva un intento anterior (lo llama el botón «Regresar a Impresión»)."""
+        """Archiva un intento anterior (lo llama el botón «Volver a imprimir»)."""
         self.reimpresiones.append(entrada)
         self._refrescar_reimpresiones()
 

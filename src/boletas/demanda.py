@@ -4,7 +4,7 @@ Responde "¿cuánto se necesita de cada material y color?":
 
 - **Pendiente**: boletas que todavía no se han puesto a imprimir (Recepción,
   Revisión, o Impresión sin impresora asignada), sin contar las canceladas.
-  Una pieza regresada a la Impresión vuelve a contar aquí. Se suman los gramos
+  Una pieza que hay que reimprimir vuelve a contar aquí. Se suman los gramos
   conocidos (de la Revisión) y se cuentan las que aún no tienen gramos.
 - **En impresión**: boletas en la Impresión con impresora asignada.
 - **Consumido**: gramos de todas las impresiones del historial (incluidos los

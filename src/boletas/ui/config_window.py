@@ -188,7 +188,7 @@ class ConfigWindow(Ventana):
         self._fila(p, 11, 'CONFIRMACION_OPTIONS', "Confirmación del usuario",
                    _lista_texto(v['CONFIRMACION_OPTIONS']), "Opciones de la Fase 3 (Impresión).")
         # En una tabla y no separados por comas: un motivo puede llevar comas.
-        self._nota(p, 13, "Motivos que se ofrecen al pulsar «Regresar a Impresión». "
+        self._nota(p, 13, "Motivos que se ofrecen al pulsar «Volver a imprimir». "
                           f"«{config.MOTIVO_OTRO}» se añade siempre al final. El estudiante ve el motivo en el portal.")
         self.tabla_motivos = TablaEditable([
             {"clave": "motivo", "titulo": "Motivo de reimpresión", "tipo": "texto", "ancho": 380},

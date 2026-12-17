@@ -139,7 +139,7 @@ src/boletas/ui/exportar.py  → exportar_reporte(): guardar como + reporte.gener
 src/boletas/ui/menu_boton.py → botón «Texto ▾» que agrupa acciones (Herramientas, Vista) y menús de clic derecho
 src/boletas/ui/componentes.py → piezas comunes: Ventana (secundaria, no modal), encabezado, barra de botones, boton(), texto(), tamaño según la pantalla
 src/boletas/ui/variables.py → Variable/VariableBool: valor observable de cada campo (sin widgets)
-src/boletas/ui/desplegable.py → Desplegable (ignora la rueda del ratón) y DesplegableFiltrable (se escribe y filtra); usarlas siempre en lugar de QComboBox
+src/boletas/ui/desplegable.py → Desplegable (ignora la rueda del ratón), DesplegableFiltrable (se escribe y filtra) y DesplegableColores (cada opción con su color); usarlas siempre en lugar de QComboBox
 src/boletas/ui/enlaces.py   → enlaza widgets <-> variables, GrupoOpciones (radios), restringir (patrón), al_perder_foco
 src/boletas/ui/segundo_plano.py → en_segundo_plano(dueño, tarea, al_terminar): hilo + resultado en la UI
 src/boletas/ui/dialogos.py  → info/aviso/error/confirmar y selectores de archivo (textos en español)
@@ -154,7 +154,7 @@ src/boletas/ui/importar_slicer.py → botón «Desde PrusaSlicer…» (Recepció
 src/boletas/ui/enviar_correo.py → botones «✉ …» de correo (Impresión y Despegado)
 src/boletas/ui/bandejas_revision.py · bandejas_impresion.py → editar las bandejas (Revisión) e iniciarlas/terminarlas (Impresión)
 src/boletas/ui/duracion.py  → CampoDuracion: días, horas y minutos guardados como "H:MM"
-src/boletas/ui/regresar_impresion.py → botón «↩ Regresar a Impresión» (Despegado y Entrega)
+src/boletas/ui/regresar_impresion.py → botón «↩ Volver a imprimir» (Despegado y Entrega)
 src/boletas/ui/actualizar.py → botón «Buscar actualizaciones…» de la Configuración (pregunta antes de instalar)
 src/boletas/ui/historial_window.py → ventana «🕘 Historial y demanda» (dos pestañas, solo consulta)
 src/boletas/ui/phases/      → una PhaseSection por fase + registro PHASE_CLASSES

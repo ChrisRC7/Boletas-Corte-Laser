@@ -25,8 +25,8 @@ _Última revisión: 2026-12-15._
 | 1 | Recepción | operador, fecha/hora, nombre del usuario, cuenta, carrera, carné, teléfono, uso (+detalle), pieza, **color del filamento**, observaciones, copias, material, resolución, relleno, persona autorizada a recoger (identificación y nombre) |
 | 2 | Revisión y Preparación | gramos de material, tiempo de impresión, **precio** (= g de una pieza × `PRECIO_POR_GRAMO` (50 ₡) × piezas, con piezas = copias + 1), **tipo de impresora** (MK4S / Core One Plus / XL / Cualquiera) con sus dimensiones, **bandejas** (opcional; JSON en `Bandejas`) |
 | 3 | Impresión | **filamento** (material y color de la Recepción, solo lectura), confirmación del usuario (botón ✉ solicitar autorización), impresora (solo del tipo pedido), envío de correo (botón ✉ inicio), **lista de fallos** con fecha/hora/operador (solo se agregan, no se eliminan; JSON en `Fallo_Lista`), **notas de impresión**, **reimpresiones** (solo lectura; JSON en `Reimpresiones`). Con bandejas, la impresora y el inicio son de cada una |
-| 4 | Despegado de Piezas | observaciones, ¿imprimió bien?, **verificar la cantidad de piezas** (`F4_Piezas_Verificadas`; el texto dice cuántas: original + copias), correo (botón ✉ finalización), botón ↩ Regresar a Impresión |
-| 5 | Entrega de Piezas | verificación de cobro, recibido conforme, botón ↩ Regresar a Impresión |
+| 4 | Despegado de Piezas | observaciones, ¿imprimió bien?, **verificar la cantidad de piezas** (`F4_Piezas_Verificadas`; el texto dice cuántas: original + copias), correo (botón ✉ finalización), botón ↩ Volver a imprimir |
+| 5 | Entrega de Piezas | verificación de cobro, recibido conforme, botón ↩ Volver a imprimir |
 | 6 | Cancelación | motivo de cancelación |
 
 - **La fase «Reimpresión» se eliminó.** Al importar un Excel con el formato de
@@ -36,16 +36,17 @@ _Última revisión: 2026-12-15._
   Reimpresión se conservan en columnas `Reimpresion_Antigua_*` de la base de
   datos (se descartan si estaban vacías).
 
-- **Regresar a Impresión (reimpresión):** desde `config.FASES_PUEDEN_REIMPRIMIR`
+- **Volver a imprimir (reimpresión):** desde `config.FASES_PUEDEN_REIMPRIMIR`
   (Despegado, Entrega) el botón de `ui/regresar_impresion.py` pide motivo y
   operador, archiva el intento actual con `reimpresion.nueva_entrada` en la
   lista de la Fase 3 (columna `Reimpresiones`, solo se agregan), vacía
   `config.CAMPOS_REINICIO_REIMPRESION` (F3 operador/fecha/hora/impresora/correo
   y todo F4/F5; fallos, notas y confirmación se conservan) y llama a
-  `BoletaForm.regresar_a_fase(2)`, el único caso en que una boleta retrocede
-  (`_fase_maxima` baja). Se aplica al pulsar «Guardar cambios». Como F3 queda
-  sin operador, `PhaseDetector` da Revisión, pero `Fase Actual` se guarda
-  como Impresión y el planificador la vuelve a listar como pendiente.
+  `BoletaForm.regresar_a_fase` con `config.FASE_TRAS_REIMPRESION` (Revisión). Se
+  aplica al pulsar «Guardar cambios». La boleta espera en Revisión, no en una
+  Impresión vacía que confundía a los operadores; el planificador la lista como
+  pendiente y el portal la muestra «En cola de impresión». Con bandejas sigue en
+  Impresión mientras quede alguna iniciada.
 
 - La fase actual se guarda en `Fase Actual`; `PhaseDetector` puede deducirla
   como la fase más avanzada con operador.
@@ -53,7 +54,12 @@ _Última revisión: 2026-12-15._
   (Curso/Evento → Asistencia → Personal) y luego por fecha de recepción.
 - Validación de campos obligatorios al avanzar de fase y al guardar
   (`catalogo.campos_obligatorios`, basado en `config.REQUIRED_FIELDS`). La
-  Recepción se valida siempre al guardar; las demás fases, si tienen operador.
+  Recepción se valida siempre al guardar, igual que la fase que quedaría como
+  `Fase Actual` (`BoletaForm._fase_a_guardar`); las demás fases, si tienen operador.
+  Si está incompleta se ofrece borrarla y guardar en la anterior
+  (`_resolver_fase_incompleta`, `PhaseSection.borrar`), salvo que no se deba borrar
+  (`se_puede_borrar`: bandejas ya iniciadas). También se puede volver con «Anterior»:
+  las fases sin operador dejan de contar como alcanzadas.
 - Fecha y hora: al salir del campo (y al validar) se normalizan con
   `fechas.py` («1/2/2026» → «01/02/2026», «2:30 p.m.» o «14:30» → «02:30 PM»);
   si no se pueden leer, la validación lo indica.
@@ -63,8 +69,9 @@ _Última revisión: 2026-12-15._
   (`FASES_SIN_ORDEN`) solo exige la Recepción y **no desbloquea nada**: estando
   en ella las demás fases siguen bloqueadas, «Anterior» vuelve a la fase más
   avanzada alcanzada (`_fase_maxima`) y «Siguiente» termina en la Entrega. Al guardar, `Fase Actual` =
-  máx(fase más avanzada alcanzada, fase detectada por operadores), así volver
-  atrás no retrocede la boleta. Al abrir se respeta la `Fase Actual` guardada
+  máx(fase más avanzada alcanzada, fase detectada por operadores, Cancelación si es
+  la actual): volver atrás no retrocede la boleta, salvo que las fases que se dejan
+  no tengan operador (`_descartar_fases_sin_empezar`). Al abrir se respeta la `Fase Actual` guardada
   si las fases previas están completas.
 - Tiempo de impresión (Revisión): tres campos (días/horas/minutos) que se guardan
   juntos en `Tiempo_Impresion_HHMM` como `H:MM` (`PhaseSection.duration_field`).

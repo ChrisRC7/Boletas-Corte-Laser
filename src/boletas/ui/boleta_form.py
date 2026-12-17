@@ -18,6 +18,10 @@ Reglas de navegación:
   se había llegado y "Siguiente" termina en la Entrega (no pasa a Cancelación).
 - Volver a una fase anterior no "retrocede" la boleta: al guardar, `Fase Actual`
   es la fase más avanzada a la que se llegó (o la detectada por operadores).
+  La excepción es una fase sin operador: al volver atrás se deja de contar.
+- No se puede guardar si la fase que quedaría como `Fase Actual` está incompleta:
+  se completa o se borra lo escrito en ella y la boleta queda en la anterior (la
+  app lo ofrece al guardar).
 
 Número de una boleta nueva: se reserva en cuanto se abre la ventana
 (`repo.abrir_boleta`), así dos PCs que crean boletas a la vez ya tienen números
@@ -46,7 +50,7 @@ from ..repositorio_base import es_provisional
 from ..services import PhaseDetector
 from . import dialogos, theme
 from .componentes import Ventana, boton, separador_vertical, texto
-from .desplegable import Desplegable
+from .desplegable import DesplegableColores
 from .menu_boton import MenuBoton
 from .phases import build_phases
 from .segundo_plano import en_segundo_plano
@@ -238,8 +242,7 @@ class BoletaForm(Ventana):
         fila.addSpacing(6)
         self.prev_button = boton("◀  Anterior", self._previous_phase, ancho=100)
         fila.addWidget(self.prev_button)
-        self.fase_menu = Desplegable()
-        self.fase_menu.addItems(config.FASES)
+        self.fase_menu = DesplegableColores(zip(config.FASES, theme.PHASE_COLORS))
         self.fase_menu.setFixedWidth(240)
         theme.marcar(self.fase_menu, selector=True, color=theme.color_fase(0))
         self.fase_menu.activated.connect(lambda indice: self._on_fase_menu(config.FASES[indice]))
@@ -413,6 +416,7 @@ class BoletaForm(Ventana):
         self._fase_confirmada = index
         if config.FASES[index] not in config.FASES_SIN_ORDEN:
             self._fase_maxima = max(self._fase_maxima, index)
+            self._descartar_fases_sin_empezar(index)
         theme.marcar(self.fase_menu, color=theme.color_fase(index))
         for phase in self.phases:
             if phase.is_locked():
@@ -421,6 +425,18 @@ class BoletaForm(Ventana):
         self.prev_button.setEnabled(self._fase_anterior(index) is not None)
         self.next_button.setEnabled(self._fase_siguiente(index) is not None)
         self.show_phase(index)
+
+    def _descartar_fases_sin_empezar(self, index):
+        """Al volver a `index`, las fases posteriores sin operador dejan de contar como alcanzadas.
+
+        Así se puede guardar tras pulsar "Siguiente" sin completar la fase nueva.
+        Lo escrito en ellas se conserva.
+        """
+        while self._fase_maxima > index:
+            fase = self.phases[self._fase_maxima]
+            if fase.is_started():
+                break
+            self._fase_maxima -= 1
 
     def _fase_siguiente(self, index):
         """Fase a la que lleva "Siguiente" (None si no hay): nunca a la Cancelación."""
@@ -473,11 +489,7 @@ class BoletaForm(Ventana):
         `avanzar=False` (al guardar, en la fase más avanzada) no exige lo que
         solo hace falta para pasar a la siguiente (`PhaseSection.falta_para_avanzar`).
         """
-        self._normalizar_fecha_hora(phase_index)
-        faltan = self.falta_para_avanzar(phase_index) if avanzar else self._campos_faltantes(phase_index)
-        problemas = [f"Falta: {name}" for name in faltan]
-        problemas += self._formatos_invalidos(phase_index)
-        problemas += self.phases[phase_index].problemas()
+        problemas = self._problemas_fase(phase_index, avanzar)
         if problemas:
             dialogos.aviso(
                 self, "Campos obligatorios",
@@ -487,6 +499,13 @@ class BoletaForm(Ventana):
             )
             return False
         return True
+
+    def _problemas_fase(self, phase_index, avanzar):
+        """Lo que falta o está mal en una fase, como textos legibles (ver `_validate_phase`)."""
+        self._normalizar_fecha_hora(phase_index)
+        faltan = self.falta_para_avanzar(phase_index) if avanzar else self._campos_faltantes(phase_index)
+        return ([f"Falta: {name}" for name in faltan] + self._formatos_invalidos(phase_index)
+                + self.phases[phase_index].problemas())
 
     @staticmethod
     def _claves_fecha_hora(phase_index):
@@ -601,22 +620,61 @@ class BoletaForm(Ventana):
         recepcion.on_populate(boleta_data)
         recepcion._update_part_name(forzar=True)
 
+    def _fase_a_guardar(self):
+        """Índice de la fase con la que quedaría la boleta al guardar ahora.
+
+        Si se volvió a una fase anterior, la boleta sigue en la más avanzada.
+        """
+        datos = {key: var.get() for key, var in self.vars.items()}
+        detectada = config.FASES.index(PhaseDetector.detectar_fase_actual(datos))
+        actual = self.current_index()
+        return max(self._fase_maxima, detectada, actual if self._sin_orden(actual) else 0)
+
+    def _resolver_fase_incompleta(self, index):
+        """La fase con la que quedaría la boleta está incompleta: ofrece borrarla. True si se borró."""
+        fase = self.phases[index]
+        if index == 0 or not fase.se_puede_borrar():
+            self._validate_phase(index, avanzar=False)  # Solo queda completarla.
+            return False
+        problemas = self._problemas_fase(index, avanzar=False)
+        destino = self._fase_anterior(index)
+        eleccion = dialogos.elegir(
+            self, "Fase incompleta",
+            f"La fase «{config.FASES[index]}» está incompleta y la boleta no se puede guardar así:\n\n"
+            + "\n".join(f"• {problema}" for problema in problemas)
+            + "\n\nPuede seguir completándola, o borrar lo escrito en esa fase y dejar la boleta en "
+            + f"«{config.FASES[destino]}».",
+            ["Borrar la fase y guardar", "Seguir completando"])
+        if eleccion != 0:
+            return False
+        fase.borrar()
+        fase.collapse()
+        self.set_current_phase(destino)
+        return True
+
     def guardar_cambios(self):
         if self.solo_lectura:
             return
         # La Recepción siempre debe estar completa (si no, se guardarían boletas
-        # vacías); las demás fases, solo si ya tienen operador asignado.
+        # vacías), igual que la fase con la que va a quedar la boleta; las demás
+        # fases, solo si ya tienen operador asignado.
+        destino = self._fase_a_guardar()
         iniciadas = [i for i in range(len(config.FASES)) if self.phases[i].is_started()]
         alcanzada = max([self._fase_maxima] + [i for i in iniciadas if not self._sin_orden(i)])
         for i in range(len(config.FASES)):
+            if i == destino:
+                if not self._problemas_fase(i, avanzar=False):
+                    continue
+                self.show_phase(i)
+                if self._resolver_fase_incompleta(i):
+                    self.guardar_cambios()  # Ya sin esa fase: se valida la anterior y se guarda.
+                return
             if (i == 0 or i in iniciadas) and not self._validate_phase(i, avanzar=i < alcanzada):
                 self.show_phase(i)
                 return
 
         form_data = {key: var.get() for key, var in self.vars.items()}
-        # Si se volvió a una fase anterior, la boleta sigue en la más avanzada.
-        detectada = config.FASES.index(PhaseDetector.detectar_fase_actual(form_data))
-        form_data['Fase Actual'] = config.FASES[max(self._fase_maxima, detectada)]
+        form_data['Fase Actual'] = config.FASES[destino]
         # Una boleta nueva se guarda con el número que se reservó al abrirla.
         form_data.pop('ID Boleta', None)
         if not self.boleta_id:

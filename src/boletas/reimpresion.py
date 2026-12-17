@@ -2,7 +2,7 @@
 
 Cuando una pieza ya está en el Despegado o en la Entrega y hay que volver a
 imprimirla (salió mal, se rompió, el usuario la rechazó...), la boleta vuelve a
-la fase `config.FASE_REIMPRESION`. Para no perder lo que pasó:
+`config.FASE_TRAS_REIMPRESION` (Revisión) a esperar impresora. Para no perder lo que pasó:
 
 - El intento anterior se **archiva** como una entrada de la lista JSON de la
   columna `Reimpresiones`: qué impresora se usó, quién y cuándo la puso, con
