@@ -469,6 +469,7 @@ Boletas Corte Laser/
     │   ├── repositorio_remoto.py # Repositorio que habla con el servidor de la Jetson (HTTP)
     │   ├── repositorio_respaldado.py # Servidor + copia local: sigue funcionando sin conexión
     │   ├── respaldo_local.py  # Copia local cifrada: lo último leído y lo pendiente de enviar
+    │   ├── bloqueo.py         # Archivo .lock: una sola ventana usa la copia local
     │   ├── cifrado.py         # Cifra la copia local con la clave del servidor (AES-256-GCM)
     │   ├── envio_pendientes.py # Envía al servidor lo que se hizo sin conexión
     │   ├── sincronizacion.py  # Reglas para juntar los cambios de esta PC con los del servidor
@@ -720,7 +721,11 @@ registre se envía al conectarse), **cambiar la conexión** (dirección y clave)
 - Si cierra la app con cambios sin enviar, quedan guardados en esa PC y se
   envían la próxima vez que la abra ahí con conexión.
 
-La copia es el archivo `respaldo_local-….dat`, junto a `configuracion.json`.
+La copia es el archivo `respaldo/respaldo_local-….dat`, en la carpeta de
+`configuracion.json`. Hay una por cada dirección de servidor que se haya usado. Las
+que versiones anteriores dejaban fuera de `respaldo/` se mueven ahí solas al abrir la app.
+Mientras la app está abierta hay también un `.lock` vacío, que se borra al cerrarla
+(si quedó alguno por un cierre inesperado, se borra la próxima vez).
 Está **cifrada con la misma clave del servidor** (AES-256): sin la clave no se
 puede leer. Si la clave cambia en ⚙ Configuración, la copia se vuelve a cifrar
 con la nueva. Si algún día no se puede abrir, no se borra: queda como

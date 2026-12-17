@@ -41,6 +41,8 @@ SEGUNDOS_ACTUALIZACION = 10
 # Copia local para trabajar sin conexión (`respaldo_local.py`): se guarda cada vez que cambian los
 # datos y, aunque no cambien, al menos cada tantos segundos (para que su hora esté al día).
 SEGUNDOS_RESPALDO = 300
+# Subcarpeta (junto a `configuracion.json`) donde se guardan esas copias.
+CARPETA_RESPALDO = "respaldo"
 # Segundos que se espera al servidor al arrancar o al revisar si volvió, si ya hay copia local.
 SERVIDOR_TIMEOUT_REVISION = 5
 # Primer número de las boletas creadas sin conexión. Es provisional y, a propósito, imposible de
@@ -96,7 +98,7 @@ DENSIDAD_FILAMENTO = 1.24
 # Versión de esta aplicación. Antes de compilar un .exe para publicarlo, súbala
 # y cree en GitHub un release con la etiqueta "v" + VERSION_APP (p. ej. v1.1.0)
 # con el .exe adjunto. No es editable desde la Configuración.
-VERSION_APP = "1.6.2"
+VERSION_APP = "1.6.3"
 # Repositorio de GitHub ("dueño/nombre") donde se publican los releases.
 GITHUB_REPO = "ChrisRC7/Boletas-Corte-Laser"
 # Segundos máximos de espera al consultar o descargar una actualización.

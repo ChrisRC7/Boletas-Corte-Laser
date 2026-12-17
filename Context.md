@@ -633,6 +633,9 @@ registro de cada `/estado`; aislamiento en systemd; respaldos fuera de la Jetson
   boleta (`es_misma_boleta`), se aplica normal.
 - Un archivo por servidor (`respaldo_local-<resumen>.dat`), para no enviar a uno lo de otro;
   `.lock` evita que dos ventanas de la app se pisen.
+- Desde el 2026-12-17 todo eso va en `respaldo/`. Al abrir se traen las copias que estaban junto a
+  la app (nunca encima de una que ya exista) y, si la del servidor actual no se puede traer, se avisa
+  en lugar de empezar otra. Los `.lock` se borran al cerrar, y los sueltos al abrir (`bloqueo.py`).
 
 ## Notas de diseño para lo que viene
 
