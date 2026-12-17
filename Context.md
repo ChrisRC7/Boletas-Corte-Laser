@@ -53,7 +53,11 @@ _Última revisión: 2026-12-15._
   (Curso/Evento → Asistencia → Personal) y luego por fecha de recepción.
 - Validación de campos obligatorios al avanzar de fase y al guardar
   (`catalogo.campos_obligatorios`, basado en `config.REQUIRED_FIELDS`). La
-  Recepción se valida siempre al guardar; las demás fases, si tienen operador.
+  Recepción se valida siempre al guardar, igual que la fase que quedaría como
+  `Fase Actual` (`BoletaForm._fase_a_guardar`); las demás fases, si tienen operador.
+  Para guardar sin completar la fase nueva se vuelve con «Anterior»: las fases sin
+  operador dejan de contar como alcanzadas. Excepción: la Impresión vacía de una
+  reimpresión (`PhaseSection.en_espera`).
 - Fecha y hora: al salir del campo (y al validar) se normalizan con
   `fechas.py` («1/2/2026» → «01/02/2026», «2:30 p.m.» o «14:30» → «02:30 PM»);
   si no se pueden leer, la validación lo indica.

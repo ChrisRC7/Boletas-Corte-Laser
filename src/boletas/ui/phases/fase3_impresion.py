@@ -169,6 +169,11 @@ class Phase3Impresion(PhaseSection):
             return []
         return [f"Terminar de imprimir todas las bandejas ({bandejas.texto_avance(lista)})"]
 
+    def en_espera(self):
+        """Pieza regresada a la Impresión que todavía no se ha vuelto a empezar."""
+        return bool(self.reimpresiones) and not any(
+            self.vars[clave].get().strip() for clave in ('F3_Operador', 'F3_Fecha', 'F3_Hora', 'Impresora_Num'))
+
     def nombre_campo(self, clave):
         if clave == 'Impresora_Num' and self._bandejas():
             return "Iniciar al menos una bandeja"

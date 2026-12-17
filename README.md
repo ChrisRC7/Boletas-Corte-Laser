@@ -246,7 +246,13 @@ gramos/tiempo aparecen en "Sin programar".
   **Siguiente**). El selector de Fase Actual tampoco deja saltar fases
   incompletas; la **Cancelación** solo exige la Recepción completa.
 - Volver a una fase anterior para corregir algo no retrocede la boleta: al
-  guardar, queda en la fase más avanzada a la que se llegó.
+  guardar, queda en la fase más avanzada a la que se llegó (sin contar las que
+  no tienen operador).
+- **No se puede guardar con la fase actual incompleta.** Si se avanzó a una fase
+  que todavía no se va a completar, pulse **◀ Anterior** y guarde: la boleta queda
+  en la fase anterior y se conserva lo escrito. Se exceptúa la pieza regresada a
+  Impresión, que se guarda en espera de reimprimirse; con varias bandejas basta
+  haber iniciado una.
 - El **tiempo de impresión** se escribe en tres campos (días, horas y minutos) y se
   guarda como `H:MM` (1 d 2 h 5 min = `26:05`). Esos campos solo aceptan números.
 - Los campos de **fecha** y **hora** de todas las fases solo aceptan números y
