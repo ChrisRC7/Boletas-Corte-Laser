@@ -55,8 +55,10 @@ _Última revisión: 2026-12-15._
   (`catalogo.campos_obligatorios`, basado en `config.REQUIRED_FIELDS`). La
   Recepción se valida siempre al guardar, igual que la fase que quedaría como
   `Fase Actual` (`BoletaForm._fase_a_guardar`); las demás fases, si tienen operador.
-  Para guardar sin completar la fase nueva se vuelve con «Anterior»: las fases sin
-  operador dejan de contar como alcanzadas. Excepción: la Impresión vacía de una
+  Si está incompleta se ofrece borrarla y guardar en la anterior
+  (`_resolver_fase_incompleta`, `PhaseSection.borrar`), salvo que no se deba borrar
+  (`se_puede_borrar`: bandejas ya iniciadas). También se puede volver con «Anterior»:
+  las fases sin operador dejan de contar como alcanzadas. Excepción: la Impresión vacía de una
   reimpresión (`PhaseSection.en_espera`).
 - Fecha y hora: al salir del campo (y al validar) se normalizan con
   `fechas.py` («1/2/2026» → «01/02/2026», «2:30 p.m.» o «14:30» → «02:30 PM»);

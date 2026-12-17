@@ -248,9 +248,10 @@ gramos/tiempo aparecen en "Sin programar".
 - Volver a una fase anterior para corregir algo no retrocede la boleta: al
   guardar, queda en la fase más avanzada a la que se llegó (sin contar las que
   no tienen operador).
-- **No se puede guardar con la fase actual incompleta.** Si se avanzó a una fase
-  que todavía no se va a completar, pulse **◀ Anterior** y guarde: la boleta queda
-  en la fase anterior y se conserva lo escrito. Se exceptúa la pieza regresada a
+- **No se puede guardar con la fase actual incompleta.** Al intentarlo, la app dice
+  qué falta y ofrece **Borrar la fase y guardar** (la boleta queda en la fase
+  anterior) o **Seguir completando**. Los fallos y reimpresiones nunca se borran, y
+  una Impresión con bandejas ya iniciadas solo se puede completar. Se exceptúa la pieza regresada a
   Impresión, que se guarda en espera de reimprimirse; con varias bandejas basta
   haber iniciado una.
 - El **tiempo de impresión** se escribe en tres campos (días, horas y minutos) y se

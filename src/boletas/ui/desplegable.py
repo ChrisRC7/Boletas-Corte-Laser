@@ -4,15 +4,19 @@
   sigue desplazando la ventana, así no se cambia un dato sin querer).
 - `DesplegableFiltrable`: además se puede escribir. Lo escrito filtra la lista
   (sin distinguir mayúsculas ni tildes) y se acepta aunque no esté en ella.
+- `DesplegableColores`: cada opción se ve con su propio color de fondo (p. ej.
+  las fases de la boleta).
 """
 
-from PySide6.QtCore import QEvent, QStringListModel, Qt, QTimer
-from PySide6.QtWidgets import QComboBox, QCompleter
+from PySide6.QtCore import QEvent, QSize, QStringListModel, Qt, QTimer
+from PySide6.QtWidgets import QComboBox, QCompleter, QStyle, QStyledItemDelegate
 
 from .. import textos
+from . import theme
 
 OPCIONES_VISIBLES = 12
 ANCHO_MAXIMO_LISTA = 520
+ALTO_OPCION_COLOR = 30
 
 
 class Desplegable(QComboBox):
@@ -24,6 +28,35 @@ class Desplegable(QComboBox):
 
     def wheelEvent(self, evento):
         evento.ignore()  # Llega a la ventana, que se desplaza.
+
+
+class _OpcionDeColor(QStyledItemDelegate):
+    """Dibuja la opción con su color y letra blanca; la señalada, más oscura y con una marca a la izquierda."""
+
+    def sizeHint(self, opcion, indice):
+        return QSize(super().sizeHint(opcion, indice).width(), ALTO_OPCION_COLOR)
+
+    def paint(self, pintor, opcion, indice):
+        color = indice.data(Qt.UserRole)
+        senalada = bool(opcion.state & (QStyle.State_Selected | QStyle.State_MouseOver))
+        pintor.save()
+        pintor.fillRect(opcion.rect, theme.qcolor(theme.darken(color, 0.3) if senalada else color))
+        if senalada:
+            pintor.fillRect(opcion.rect.adjusted(0, 0, 4 - opcion.rect.width(), 0), Qt.white)
+        pintor.setPen(Qt.white)
+        pintor.setFont(theme.font(bold=True))
+        pintor.drawText(opcion.rect.adjusted(12, 0, -8, 0), Qt.AlignLeft | Qt.AlignVCenter, indice.data())
+        pintor.restore()
+
+
+class DesplegableColores(Desplegable):
+    """Lista de opciones [(texto, color "#RRGGBB")], cada una con su color."""
+
+    def __init__(self, opciones):
+        super().__init__()
+        for nombre, color in opciones:
+            self.addItem(nombre, color)
+        self.setItemDelegate(_OpcionDeColor(self))
 
 
 class DesplegableFiltrable(Desplegable):

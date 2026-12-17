@@ -139,7 +139,7 @@ src/boletas/ui/exportar.py  → exportar_reporte(): guardar como + reporte.gener
 src/boletas/ui/menu_boton.py → botón «Texto ▾» que agrupa acciones (Herramientas, Vista) y menús de clic derecho
 src/boletas/ui/componentes.py → piezas comunes: Ventana (secundaria, no modal), encabezado, barra de botones, boton(), texto(), tamaño según la pantalla
 src/boletas/ui/variables.py → Variable/VariableBool: valor observable de cada campo (sin widgets)
-src/boletas/ui/desplegable.py → Desplegable (ignora la rueda del ratón) y DesplegableFiltrable (se escribe y filtra); usarlas siempre en lugar de QComboBox
+src/boletas/ui/desplegable.py → Desplegable (ignora la rueda del ratón), DesplegableFiltrable (se escribe y filtra) y DesplegableColores (cada opción con su color); usarlas siempre en lugar de QComboBox
 src/boletas/ui/enlaces.py   → enlaza widgets <-> variables, GrupoOpciones (radios), restringir (patrón), al_perder_foco
 src/boletas/ui/segundo_plano.py → en_segundo_plano(dueño, tarea, al_terminar): hilo + resultado en la UI
 src/boletas/ui/dialogos.py  → info/aviso/error/confirmar y selectores de archivo (textos en español)

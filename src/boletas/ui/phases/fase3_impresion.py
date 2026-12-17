@@ -169,9 +169,19 @@ class Phase3Impresion(PhaseSection):
             return []
         return [f"Terminar de imprimir todas las bandejas ({bandejas.texto_avance(lista)})"]
 
+    def admite_vacia(self):
+        """Una pieza regresada a la Impresión espera aquí hasta que se vuelve a empezar."""
+        return bool(self.reimpresiones)
+
+    def se_puede_borrar(self):
+        """Con bandejas ya iniciadas no: se perdería el registro de lo impreso.
+
+        Los fallos y las reimpresiones no son campos de la fase: se conservan siempre.
+        """
+        return all(b["estado"] == bandejas.PENDIENTE for b in self._bandejas())
+
     def en_espera(self):
-        """Pieza regresada a la Impresión que todavía no se ha vuelto a empezar."""
-        return bool(self.reimpresiones) and not any(
+        return self.admite_vacia() and not any(
             self.vars[clave].get().strip() for clave in ('F3_Operador', 'F3_Fecha', 'F3_Hora', 'Impresora_Num'))
 
     def nombre_campo(self, clave):

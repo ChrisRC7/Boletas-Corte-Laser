@@ -23,8 +23,10 @@ Contrato que puede implementar cada fase:
                           p. ej. desde PrusaSlicer (opcional)
     falta_para_avanzar() -> lo que falta para pasar a la fase siguiente pero no
                           impide guardar (opcional)
-    en_espera()        -> True si se puede guardar en esta fase aunque esté
+    admite_vacia()     -> True si se puede guardar en esta fase aunque esté
                           vacía (opcional)
+    se_puede_borrar()  -> False si lo registrado en la fase no se debe borrar
+                          (opcional)
     nombre_campo(clave) -> cómo se llama un campo obligatorio vacío (opcional)
     problemas()        -> errores propios de la fase que impiden avanzar o
                           guardar (opcional)
@@ -145,6 +147,7 @@ class PhaseSection:
         self.form = form
         self.expanded = False
         self._next_grid_row = 0
+        self.keys = set()            # Campos propios (los pone BoletaForm al construir la fase).
         self._campos_fecha = []      # Campos FECHA y HORA de la fase.
         self._fecha_a_mano = False   # El operador escribió la fecha u hora (o pulsó «Ahora»).
 
@@ -286,9 +289,23 @@ class PhaseSection:
         """
         return []
 
-    def en_espera(self):
-        """True si la boleta puede guardarse en esta fase aunque esté vacía (p. ej. espera reimprimirse)."""
+    def admite_vacia(self):
+        """True si la boleta puede quedar en esta fase sin nada escrito (p. ej. espera reimprimirse)."""
         return False
+
+    def en_espera(self):
+        """True si la fase está sin empezar y se puede guardar así."""
+        return False
+
+    def se_puede_borrar(self):
+        """True si se puede vaciar la fase para dejar la boleta en la anterior."""
+        return True
+
+    def borrar(self):
+        """Vacía los campos propios de la fase."""
+        for clave in self.keys:
+            self.vars[clave].set(False if self.vars[clave].es_bool else '')
+        self._fecha_a_mano = False
 
     def nombre_campo(self, clave):
         """Nombre legible de un campo obligatorio de la fase."""
